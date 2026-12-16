@@ -3,16 +3,22 @@ import simd
 
 enum Mat: Int, CaseIterable {
     case parkPavers, parkSand, pierTimber, rescueOrange, rescueWhite
-    case entranceShade, platformTile, stationBlue, stationGlazing, terminalRoad, cafeOak, cafePlaster, auditoriumWall, auditoriumBlue, velour, stageMaple, acoustic, acousticGlow, fabricLight
+    case galleryDuct, galleryWindow, hallFascia, seatPlate, entranceShade, platformTile, stationBlue, stationGlazing, terminalRoad, cafeOak, cafePlaster, auditoriumWall, auditoriumBlue, velour, stageMaple, acoustic, acousticGlow, fabricLight
     case whiteAuto, lotAsphalt, lotStripe, annexFloor, annexMetal, annexGrate, safetyYellow, columnShade
-    case southLining, southFascia, southCover, southTimber, southStone, southCove, southGlow, southSlot, solar, southBeam, meetingCarpet, clearPane
-    case galleryDining, galleryScreen, galleryStone, streetLanding, galleryLanding, galleryAisle, galleryStripe
+    case deskOak, southBlocks
+    case walkwayCeiling, walkwayPanel, walkwayStone, walkwayLanding
+    case yardPanel, yardRibs, yardAsphalt
+    case southConcrete, southPit, southLamp, southHalo
+    case southCabinet, southOfficeTile, southLining, southFascia, southCover, southTimber, southStone, southReveal, southShutter, southCove, southGlow, southSlot, solar, southBeam, meetingCarpet, clearPane, westMeetingFloor, westMeetingWall
+    case galleryMarble, galleryDecal, galleryGuide, galleryDining, galleryScreen, galleryStone, streetLanding, galleryLanding, galleryAisle, galleryStripe
     case linkBand, linkFloor, linkLiner, linkFrame, bridgePier, bridgeTile, bridgePanel, galleriaShade, diningTile, bridgeMetal, portalTile, water, ground, asphalt, paving, deck, grass, path
     case eastAlcove, eastLining, eastDisplay, eastEndPanel, eastReveal, eastExitLight, eastSoffit, eastReturn, eastLampHalo, eastDaylight, officeFloor, officeWall, eastConcrete, eastPit, eastSteel, eastBand, eastGlow, eastLamp
     case hallFloor, lobbyFloor, atriumGlass, westCover, westDeck, westLining, westRoofSheet, roofResin, roofTimber, westLamp, westDuct
     case crownGreen, concrete, wallPanel, glass, roof, slab, cityGlass, cityConcrete
-    case crossingBrick, palmBark, palmShade, palmSun, clippedHedge, gardenLawn, portalPost, portalRod, soffitSheet, escalatorPane, shellMetal, steel, pierFrame, pierPane, towerBay, towerBrace, towerCurtain, bayTrim, cedar, plazaLeaf, plazaField, plazaTile, plazaScreen, towerSkin, titanium, darkGlass, red, dark, light, rail, stair, step, truss, shutter, wood, carpet, seat, ceiling, partition, pit, hallWall, hallBase, checker, atriumFloor, darkCeiling, brick, canopy, pink, triPaving, chevron, louvre, slatWood, teal, khaki, deckCeiling, hallStone, northStone, northGlass, concourseStone, concourseRoof, shopStock, shopVent, cafeWrap, serviceWrap, ivory, terrazzo, pastelCarpet, roomCarpet, taupeCarpet, relief, triCeiling
+    case crossingBrick, palmBark, palmShade, palmSun, clippedHedge, gardenLawn, portalPost, portalRod, approachGlass, soffitSheet, escalatorPane, shellMetal, steel, pierFrame, pierPane, towerBay, towerBrace, towerCurtain, bayTrim, cedar, plazaLeaf, plazaField, plazaTile, plazaInlay, plazaChrome, plazaScreen, towerSkin, titanium, darkGlass, red, dark, light, rail, stair, step, truss, shutter, wood, carpet, seat, ceiling, partition, pit, hallWall, hallBase, checker, atriumFloor, darkCeiling, brick, canopy, pink, triPaving, chevron, louvre, slatWood, teal, khaki, deckCeiling, hallStone, northStone, northGlass, concourseStone, concourseRoof, shopStock, shopVent, cafeWrap, serviceWrap, ivory, terrazzo, pastelCarpet, roomCarpet, taupeCarpet, relief, triCeiling
     case westPassageGlass, westSash, westEave, westSkylight, westSoffit, westNozzle
+    case foyerCarpet, foyerWine, loungeFrost, diningFloor, diningChair, diningCeiling, diningLinen
+    case suiteBlue, suiteSoffit, suiteVault, suitePlaster, galleryLobbyGlass
 }
 
 // Four paired openings, with the central pier separating the two banks.
@@ -86,10 +92,21 @@ struct PrismItem {
     var mat: Mat
 }
 
+struct AuditoriumBooth {
+    var origin: V3
+    let tangent: P2
+}
+
 struct AuditoriumSeat {
     var origin: V3
     let rear: P2
     let movable: Bool
+    let startsBank: Bool
+    let row: Int
+    let number: Int
+    static func address(row:Int,number:Int) -> String {
+        String(UnicodeScalar(65+row)!)+String(number)
+    }
 }
 
 struct Beam {
@@ -98,6 +115,21 @@ struct Beam {
     var width: Float
     var height: Float
     var mat: Mat
+}
+
+// South 1F inland row, registered to the divider at 322 m. The
+// column strips take half a stall each. Six runs have a wider return.
+enum SouthYard {
+    static let posts:[Float] = (0...19).map { 322+(Float($0)-10.5)*8.825 }
+    static let returns:Set<Int> = [2,4,6,10,12,14]
+    static let transition = posts[11]
+    static let pitch:Float = 2.52
+    static let lane:Float = -3.18
+
+    static func stalls(_ i:Int) -> [Float] {
+        let first = posts[i]+0.635+pitch/2
+        return returns.contains(i) ? [first] : [first,first+pitch,first+2*pitch]
+    }
 }
 
 enum SouthGarage {
@@ -129,7 +161,8 @@ final class Elevator {
     var through = false
     var dir = 1
     var shipTerminal = false
-    var compactDoors: Bool { parkingCar || shipTerminal }
+    var westArrival = false
+    var compactDoors: Bool { parkingCar || shipTerminal || westArrival }
     var parkingCar = false
     var bankNumber: Int?
     var half: Float = 4.5
@@ -526,6 +559,7 @@ final class World {
 
     var prisms: [PrismItem] = []
     var receptionChairs: [P2] = []
+    var auditoriumBooths: [AuditoriumBooth] = []
     var auditoriumSeats: [AuditoriumSeat] = []
     var beams: [Beam] = []
     var elevators: [Elevator] = []
@@ -544,7 +578,7 @@ final class World {
     var eastBanks:[EastBank] = []
     var eastRoofs: [EastRoof] = []
     // Already registered in world metres like the bridge planter instances.
-    var shelfInserts: [(center:V3, variant:Int)] = []
+    var shelfInserts: [(center:V3, variant:Int, yaw:Float)] = []
     var yardEnds: [(x:Float, z:Float, side:Float, normal:Float)] = []
     var ribbons: [Ribbon] = []
     var solids: [Solid] = []
@@ -556,11 +590,13 @@ final class World {
     var galleryScreens: [(P2,P2,P2)] = []
     var bridgeFaces: [(V3,V3,V3,V3,Mat)] = []
     var eventSkylights: [(V3,V3,V3)] = []
+    var westApproachPanels: [(V3,V3,V3,Mat)] = []
     var northPanels: [(V3,V3,V3,Mat)] = []
     var terraceRoof: [(V3,V3,V3,V3)] = []
     var bridgePiers: [BridgePier] = []
     var bridgePlanters: [V3] = []
     var rooftopPlants: [V3] = []
+    var towerFaces: [(V3,V3,V3,V3,Mat)] = []
     var crownSheets: [(V3,V3,V3)] = []
     var stationVault: [(V3,V3,V3,V3)] = []
     var roofLantern: [(V3,V3,V3)] = []
@@ -674,10 +710,12 @@ final class World {
         }
     }
 
+    static let beltSpeed:Float = 0.75
+
     func escalator(from a: P2, to b: P2, y0: Float, y1: Float, lanes: Int = 2, openFrame: Bool = false) {
         let laneWidth: Float = 1.05, gap: Float = 0.28
         let width = laneWidth * Float(lanes) + gap * Float(lanes + 1)
-        rampSolid(a, b, width: width, y0: y0, y1: y1, hollow: true, conveyor: 0.75)
+        rampSolid(a, b, width: width, y0: y0, y1: y1, hollow: true, conveyor: World.beltSpeed)
         solids[solids.count - 1].oneWay = lanes == 1
         let run = simd_distance(a, b)
         let d = (b - a) / run
@@ -687,15 +725,8 @@ final class World {
         let depth:Float = openFrame ? 0.43 : 1.05
         beams.append(Beam(p0: v(a, y0 - depth), p1: v(b, y1 - depth), width: width, height: depth-0.1, mat: .truss))
 
-        let count = max(1, Int(run / 0.4))
-        let tread = run / Float(count)
         for lane in 0..<lanes {
             let off = -width / 2 + gap + Float(lane) * (laneWidth + gap)
-            for i in 0..<count {
-                let top = y0 + (y1 - y0) * (Float(i) + 0.5) / Float(count) + 0.04
-                prism(strip(a, d, tread * Float(i), tread * Float(i + 1) - 0.02, off, off + laneWidth),
-                      top - 0.3, top, .step, solid: false)
-            }
             for (origin, y, dir) in [(a, y0, Float(-1)), (b, y1, Float(1))] {
                 prism(strip(origin, d, min(0, dir * 1.3), max(0, dir * 1.3), off, off + laneWidth), y, y + 0.03,
                       .steel, solid: false)
@@ -707,8 +738,6 @@ final class World {
             let ends: [(P2, Float, P2, Float)] = [(p - d * 1.3, y0, p, y0), (p, y0, q, y1), (q, y1, q + d * 1.3, y1)]
             for (s, sy, e, ey) in ends {
                 beams.append(Beam(p0: v(s, sy), p1: v(e, ey), width: gap - 0.04, height: 0.16, mat: .steel))
-                beams.append(Beam(p0: v(s, sy + 0.16), p1: v(e, ey + 0.16), width: 0.04, height: 0.8, mat: .glass))
-                beams.append(Beam(p0: v(s, sy + 0.96), p1: v(e, ey + 0.96), width: 0.1, height: 0.07, mat: .dark))
             }
         }
     }
@@ -725,11 +754,16 @@ final class World {
 
     func snapshot() -> [Int] {
         [prisms.count, beams.count, frusta.count, gables.count, solids.count, railedDecks.count, areas.count, signs.count,
-         elevators.count, eastRoofs.count, ribbons.count, trees.count, auditoriumSeats.count, crownSheets.count]
+         elevators.count, eastRoofs.count, ribbons.count, trees.count, auditoriumSeats.count, crownSheets.count, auditoriumBooths.count,towerFaces.count]
     }
 
     func translate(since m: [Int], by t: P2) {
         let v = V3(t.x, 0, t.y)
+        for i in m[15]..<towerFaces.count {
+            let (a,b,c,d,mat) = towerFaces[i]
+            towerFaces[i] = (a+v,b+v,c+v,d+v,mat)
+        }
+        for i in m[14]..<auditoriumBooths.count { auditoriumBooths[i].origin += v }
         for i in m[13]..<crownSheets.count {
             let (a,b,c) = crownSheets[i]
             crownSheets[i] = (a+v,b+v,c+v)
@@ -840,7 +874,7 @@ final class World {
         for (i, index) in e.barriers.enumerated() {
             let open = e.barrierOpen(i)
             solids[index].y0 = open ? -60 : e.stops[i]
-            solids[index].y1 = open ? -59 : e.stops[i] + (e.shipTerminal ? 2.13 : 3)
+            solids[index].y1 = open ? -59 : e.stops[i] + (e.compactDoors ? 2.13 : 3)
         }
     }
 

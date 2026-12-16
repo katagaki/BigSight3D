@@ -126,12 +126,14 @@ final class HUDScene: SKScene {
         }
         let ship = world.elevators.first { $0.shipTerminal && $0.containsRider(player) }
         if let car = ship { lift = "Ariake   "+(car.moving ? "→ " : "")+String(car.at+1)+"F" }
+        let west = world.elevators.first { $0.westArrival && $0.containsRider(player) }
+        if let car = west { lift = "West   "+(car.moving ? "→ " : "")+Area.floorNames[car.at] }
         let key = (lift ?? "") + (area?.name ?? "") + (area?.floorLabel ?? "") + (player.flying ? "f" : "")
         if key != lastArea {
             lastArea = key
             if let lift {
                 areaLabel.text = lift
-                subLabel.text = ship != nil ? "E  ↑   Q  ↓     1F 桟橋   2F 待合所   3F 連絡橋" : garage != nil ? "E  ↑   Q  ↓     2F → 南1·2    5F → 南3·4" : "E  ↑   Q  ↓     1F · 2F · 6F · 7F · 8F"
+                subLabel.text = west != nil ? "E  ↑   Q  ↓     1F 西1·2   2F 連絡通路   4F 西3·4" : ship != nil ? "E  ↑   Q  ↓     1F 桟橋   2F 待合所   3F 連絡橋" : garage != nil ? "E  ↑   Q  ↓     2F → 南1·2    5F → 南3·4" : "E  ↑   Q  ↓     1F · 2F · 6F · 7F · 8F"
             } else if let area {
                 areaLabel.text = area.name
                 subLabel.text = "\(area.jp) · \(area.floorLabel)"

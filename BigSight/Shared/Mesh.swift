@@ -40,6 +40,25 @@ final class MeshBuilder {
         indices += [base, base + 1, base + 2, base, base + 2, base + 3]
     }
 
+    // Fit complete lids between the ends of a trench. Keep the UV axes
+    // aligned with its edges even on the two diagonal gallery returns.
+    func southPit(_ p:PrismItem) {
+        let start = uvs.count
+        prism(p.pts,y0:p.y0,y1:p.y1,bottom:false)
+        let origin = p.pts[0]
+        let a = p.pts[1]-origin, b = p.pts[3]-origin
+        let along = abs(a.x)>abs(b.x) ? a : b
+        let across = abs(a.x)>abs(b.x) ? b : a
+        let turn = abs(across.y)>2
+        let n = max(1,(simd_length(turn ? across : along)/0.96).rounded())
+        for i in start..<uvs.count {
+            let v = positions[i]
+            let dx = (Float(v.x)-origin.x)/along.x
+            let dz = (Float(v.z)-origin.y-dx*along.y)/across.y
+            uvs[i] = CGPoint(x:CGFloat(n*(turn ? dz : dx)),y:CGFloat(turn ? dx : dz))
+        }
+    }
+
     // Measure from the lobby-side corner so reflected fittings follow
     // each room's own grid, including the rotated north row.
     func officeFloor(_ p:[P2], y:Float) {
@@ -153,6 +172,45 @@ final class MeshBuilder {
             band(self,b.p1,r+0.018,b.p1,r-0.029)
             band(inside,b.p1,r-0.029,inner,r-0.029)
             back.tri(inner,inner+a*(r-0.029),inner+c*(r-0.029))
+        }
+    }
+
+    // One circular transfer just inside each handrail return. Keep the
+    // face tangent to the glass and the graphic upright at either end.
+    func galleryTransfer(_ b:Beam) {
+        let base = uvs.count
+        let x = simd_normalize(b.p1-b.p0)*b.width/2, y = V3(0,b.height/2,0)
+        let c = b.p0
+        quad(c-x-y,c+x-y,c+x+y,c-x+y)
+        uvs[base] = CGPoint(x:0,y:1)
+        uvs[base+1] = CGPoint(x:1,y:1)
+        uvs[base+2] = CGPoint(x:1,y:0)
+        uvs[base+3] = CGPoint(x:0,y:0)
+    }
+
+    // Folded sheet metal with a raised band around the end of each
+    // segment. The section runs counterclockwise in the y,z plane.
+    func galleryDuct(_ beam:Beam, band:MeshBuilder) {
+        let center = beam.p0
+        let ry = beam.height/2, rz = beam.width/2
+        let ring = [P2(-1,-0.55),P2(-0.52,-1),P2(0.74,-1),P2(1,-0.76),
+                    P2(1,0.76),P2(0.74,1),P2(-0.52,1),P2(-1,0.55)]
+        func point(_ x:Float,_ i:Int,_ scale:Float) -> V3 {
+            let q = ring[i%ring.count]*scale
+            return V3(x,center.y+ry*q.x,center.z+rz*q.y)
+        }
+        let a = center.x, b = beam.p1.x
+        for i in ring.indices {
+            let p = point(a,i,1), q = point(a,i+1,1)
+            let u = point(b,i,1), v = point(b,i+1,1)
+            quad(p,q,v,u)
+            tri(center,q,p)
+            tri(beam.p1,u,v)
+            let l = point(a,i,1.055), m = point(a,i+1,1.055)
+            let n = point(a+0.085,i+1,1.055), r = point(a+0.085,i,1.055)
+            band.quad(l,m,n,r)
+            band.quad(p,q,m,l)
+            band.quad(r,n,point(a+0.085,i+1,1),point(a+0.085,i,1))
         }
     }
 
@@ -322,14 +380,33 @@ final class MeshBuilder {
             let lipX = V3(axisX+sx*47,52.6,axisZ)
             tri(lip,V3(axisX,50.63,axisZ+sz*45.8),V3(axisX+sx*15.8,27.3,axisZ+sz*31.26))
             tri(lipX,V3(axisX+sx*45.8,50.63,axisZ),V3(axisX+sx*31.26,27.3,axisZ+sz*15.8))
-            tri(V3(axisX,52.57,axisZ+sz*46.98),
-                V3(axisX,46.43,axisZ+sz*41.26),
-                V3(axisX+sx*5.72,43.54,axisZ+sz*41.26))
-            tri(V3(axisX+sx*46.98,52.57,axisZ),
-                V3(axisX+sx*41.26,46.43,axisZ),
-                V3(axisX+sx*41.26,43.54,axisZ+sz*5.72))
-            quad(point(-b, b, y0), point(-t, t, y1), point(-t, back - 23.5, y1), point(-b, back - 23.5, y0))
-            quad(point(b, -b, y0), point(t, -t, y1), point(back - 23.5, -t, y1), point(back - 23.5, -b, y0))
+            // The 6F window is recessed much farther than the 7F gallery.
+            // Step the return inside the floor slab so the outer sheets
+            // cannot slice through the occupied gallery at walking height.
+            let split:Float = 43.18
+            let middle = b + (t-b)*(split-y0)/(y1-y0)
+            func cheeks(_ low:Float,_ high:Float,_ bottom:Float,_ top:Float,_ depth:Float) {
+                let inner = depth-23.5
+                quad(point(-bottom,bottom,low),point(-top,top,high),
+                     point(-top,inner,high),point(-bottom,inner,low))
+                quad(point(bottom,-bottom,low),point(top,-top,high),
+                     point(inner,-top,high),point(inner,-bottom,low))
+            }
+            cheeks(y0,split,b,middle,back)
+            // Fold the upper returns back from the mouth of the aperture,
+            // not from the roof lip. Join both halves on a recessed ridge.
+            // Each outer edge lies on the diagonal crease at the front.
+            for across in [false,true] {
+                func bay(_ u:Float,_ h:Float,_ r:Float) -> V3 {
+                    V3(axisX+sx*(across ? r : u),h,axisZ+sz*(across ? u : r))
+                }
+                let tip = bay(0,50.63,45.8)
+                let ridge = bay(0,47.65,40.42)
+                let shoulder = bay(23.5-middle,split,40.42)
+                let edge = bay(23.5-middle,split,23.5+middle)
+                tri(tip,ridge,shoulder)
+                tri(tip,shoulder,edge)
+            }
         }
         if outerOnly && cx > 0 && cz < 0 {
             let lintel: Float = 39.1
@@ -503,10 +580,10 @@ final class MeshBuilder {
         }
     }
 
-    func lampHalo(_ center:P2, y:Float) {
+    func lampHalo(_ center:P2, y:Float, radius:Float = 0.96) {
         let base = uvs.count
         func at(_ u:Float,_ v:Float) -> V3 { V3(center.x+u,y,center.y+v) }
-        quad(at(-0.96,-0.96),at(0.96,-0.96),at(0.96,0.96),at(-0.96,0.96))
+        quad(at(-radius,-radius),at(radius,-radius),at(radius,radius),at(-radius,radius))
         uvs[base] = .zero
         uvs[base+1] = CGPoint(x:1,y:0)
         uvs[base+2] = CGPoint(x:1,y:1)
@@ -647,16 +724,84 @@ final class MeshBuilder {
                 }
             }
         }
-        profile(.dark, Poly.rect(-0.11, 0.16, 0, 0.45), -0.06, 0.06)
-        profile(.velour, [P2(-0.19, 0.39), P2(0.16, 0.39), P2(0.16, 0.49), P2(-0.16, 0.52)], -0.24, 0.24)
-        profile(.seat, [P2(0.065, 0.37), P2(0.16, 0.37), P2(0.25, 1.01), P2(0.155, 1.01)], -0.245, 0.245)
-        profile(.velour, [P2(0.05, 0.49), P2(0.09, 0.49), P2(0.16, 0.97), P2(0.12, 0.97)], -0.24, 0.24)
-        builder(.seat).tri(point(P2(0.115, 0.97), 0.235), point(P2(0.115, 0.97), -0.235), point(P2(0.08, 0.745), 0))
-        profile(.seat, [P2(0.085, 0.96), P2(0.21, 0.96), P2(0.24, 1.065), P2(0.20, 1.11),
-                        P2(0.1, 1.11), P2(0.065, 1.06)], -0.251, 0.251)
-        for z: Float in [-0.263, 0.263] {
-            profile(.velour, [P2(-0.14, 0.32), P2(0.16, 0.32), P2(0.16, 0.64), P2(-0.2, 0.64)], z - 0.021, z + 0.021)
-            profile(.dark, Poly.rect(-0.21, 0.17, 0.64, 0.675), z - 0.025, z + 0.025)
+        // The pan folds against the back when vacant. A dark shell wraps
+        // the rear of the cushion and the two arm panels carry the pivots.
+        profile(.dark, Poly.rect(-0.11,0.16,0,0.43),-0.06,0.06)
+        profile(.seat, [P2(0.055,0.34),P2(0.16,0.34),P2(0.247,0.99),P2(0.135,1.02)],-0.244,0.244)
+        profile(.velour, [P2(0.028,0.47),P2(0.09,0.47),P2(0.163,0.97),P2(0.109,0.97)],-0.24,0.24)
+        let navy = builder(.seat)
+        navy.tri(point(P2(0.103,0.97),0.235),point(P2(0.103,0.97),-0.235),point(P2(0.058,0.702),0))
+        profile(.velour,[P2(-0.172,0.385),P2(0.04,0.376),P2(0.053,0.446),
+                         P2(-0.106,0.617),P2(-0.174,0.601),P2(-0.201,0.55)],-0.233,0.233)
+        profile(.dark,[P2(-0.209,0.386),P2(-0.17,0.37),P2(-0.167,0.56),P2(-0.211,0.54)],-0.216,0.216)
+        // Smooth bolster with fabric end caps and a small pale seat plate.
+        let center = P2(0.155,1.026)
+        navy.tube(point(center,-0.249),point(center,0.249),diameter:0.174)
+        for i in 0..<12 {
+            let a = Float(i)*Float.pi/6, b = Float(i+1)*Float.pi/6
+            let p = center+P2(cos(a),sin(a))*0.087
+            let q = center+P2(cos(b),sin(b))*0.087
+            navy.tri(point(center,0.249),point(p,0.249),point(q,0.249))
+            navy.tri(point(center,-0.249),point(q,-0.249),point(p,-0.249))
+        }
+        // One atlas shared by every row and bank. From behind a chair,
+        // decreasing transverse coordinate runs toward the viewer's right.
+        let tag = builder(.seatPlate)
+        let a = P2(0.148,1.115), b = P2(0.196,1.108)
+        let base = tag.uvs.count
+        tag.quad(point(a,-0.044),point(a,0.044),point(b,0.044),point(b,-0.044))
+        let l = (CGFloat(seat.number-1)+0.035)/54
+        let r = (CGFloat(seat.number)-0.035)/54
+        let t = (CGFloat(seat.row)+0.05)/24
+        let bottom = (CGFloat(seat.row)+0.95)/24
+        tag.uvs[base] = CGPoint(x:r,y:t)
+        tag.uvs[base+1] = CGPoint(x:l,y:t)
+        tag.uvs[base+2] = CGPoint(x:l,y:bottom)
+        tag.uvs[base+3] = CGPoint(x:r,y:bottom)
+        // One shared divider per pitch, with a second end at the aisle.
+        for z:Float in [-0.295,0.295] where z>0 || seat.startsBank {
+            profile(.velour,[P2(-0.156,0.286),P2(0.147,0.31),P2(0.17,0.634),
+                             P2(-0.177,0.634),P2(-0.205,0.562)],z-0.031,z+0.031)
+            profile(.dark,[P2(-0.214,0.61),P2(0.163,0.624),P2(0.17,0.678),
+                           P2(-0.176,0.678),P2(-0.214,0.657)],z-0.037,z+0.037)
+            profile(.steel,Poly.rect(-0.213,-0.205,0.48,0.535),z-0.022,z+0.022)
+        }
+    }
+
+    // The local positive depth axis points from the acoustic wall into
+    // the room. All three glazed galleries share the same section.
+    static func auditoriumBooth(_ booth: AuditoriumBooth, builder: (Mat) -> MeshBuilder) {
+        let d = booth.tangent
+        func p(_ x:Float,_ h:Float,_ r:Float) -> V3 {
+            booth.origin+V3(x*d.x-r*d.y,h,x*d.y+r*d.x)
+        }
+        let trim = builder(.wallPanel), dark = builder(.dark), glass = builder(.darkGlass)
+        let metal = builder(.steel)
+        // Tilted glass, splayed returns, and a bevel underneath the sill.
+        trim.quad(p(-5.66,6.04,0.36),p(5.66,6.04,0.36),p(6,6.64,1.14),p(-6,6.64,1.14))
+        glass.quad(p(-6,6.64,1.14),p(6,6.64,1.14),p(6,8.49,0.69),p(-6,8.49,0.69))
+        for s:Float in [-1,1] {
+            let a = p(s*6,6.64,1.14), b = p(s*6,8.49,0.69)
+            let c = p(s*6,8.49,0.34), e = p(s*5.66,6.04,0.34)
+            if s>0 { trim.quad(a,e,c,b) } else { trim.quad(a,b,c,e) }
+        }
+        for j in -4...4 {
+            let x = Float(j)*1.5
+            metal.tube(p(x,6.62,1.16),p(x,8.51,0.71),diameter:0.067)
+        }
+        for j in -3...3 {
+            let x = Float(j)*1.64
+            // A short, dark circular grille with a projecting metal rim.
+            func ring(_ i:Int,_ radius:Float,_ r:Float) -> V3 {
+                let a = Float(i)*Float.pi/10
+                return p(x+radius*cos(a),5.48+radius*sin(a),r)
+            }
+            for i in 0..<20 {
+                let a = ring(i,0.291,0.63), b = ring(i+1,0.291,0.63)
+                dark.quad(ring(i,0.291,0.35),ring(i+1,0.291,0.35),b,a)
+                metal.quad(a,b,ring(i+1,0.255,0.63),ring(i,0.255,0.63))
+                dark.tri(p(x,5.48,0.55),ring(i,0.264,0.63),ring(i+1,0.264,0.63))
+            }
         }
     }
 
@@ -881,6 +1026,107 @@ final class MeshBuilder {
             quad(p(b,0,1),p(b,h,1),p(a,h,1),p(a,0,1))
             quad(p(a,0,1),p(a,h,1),p(a,h,-1),p(a,0,-1))
             quad(p(b,0,-1),p(b,h,-1),p(b,h,1),p(b,0,1))
+        }
+    }
+
+    // Both rails are built looking along the direction of travel. The
+    // centre divider on a paired flight carries two opposing belts.
+    func handBelts(start:V3, direction:P2, run:Float, rise:Float, paired:Bool,
+                   glass:MeshBuilder, trim:MeshBuilder) {
+        let axis = V3(direction.x,0,direction.y)
+        let across = V3(direction.y,0,-direction.x)
+        let up = V3(0,1,0)
+        let radius:Float = 0.415
+        let slope = atan2(rise,run)
+        let count = 24
+        // Roll the shoulders of the rubber profile into a narrower shoe.
+        let profile:[P2] = [
+            P2(-0.046,-0.017),P2(-0.036,-0.032),P2(0.036,-0.032),P2(0.046,-0.017),
+            P2(0.048,0.009),P2(0.044,0.022),P2(0.034,0.03),P2(0,0.033),
+            P2(-0.034,0.03),P2(-0.044,0.022),P2(-0.048,0.009)
+        ]
+        let stride = profile.count+1
+        for x:Float in [paired ? -0.606 : -0.665,0.665] {
+            let origin = start+across*x
+            func point(_ z:Float,_ y:Float) -> V3 { origin+axis*z+up*y }
+            var previous:Int32?
+            func ring(_ center:V3,_ normal:V3,_ distance:Float) {
+                let base = Int32(positions.count)
+                for j in 0...profile.count {
+                    let i = j%profile.count
+                    let t = profile[(i+1)%profile.count]-profile[(i+profile.count-1)%profile.count]
+                    let n = simd_normalize(across*t.y-normal*t.x)
+                    push(center+across*profile[i].x+normal*profile[i].y,n)
+                    uvs[uvs.count-1] = CGPoint(x:CGFloat(j)/CGFloat(profile.count),y:CGFloat(distance))
+                }
+                if let previous {
+                    for j in 0..<Int32(stride-1) {
+                        let a = previous+j, b = base+j
+                        indices += [a,b+1,b,a,a+1,b+1]
+                    }
+                }
+                previous = base
+            }
+            // The distance coordinate is horizontal through the incline so
+            // a rider and the rubber directly beside them stay in phase.
+            for end in 0...1 {
+                let upper = end==1
+                let z:Float = upper ? run+1.3 : -1.3
+                let y:Float = upper ? rise : 0
+                let hub = point(z,y+0.58)
+                var last:V3?
+                for k in 0...count {
+                    let angle = Float(upper ? k : k-count)*Float.pi/Float(count)
+                    let radial = up*cos(angle)+axis*sin(angle)
+                    ring(hub+radial*radius,radial,z+radius*angle)
+                    let edge = hub+radial*(radius-0.018)
+                    if let last {
+                        for dx:Float in [-0.018,0.018] {
+                            let offset = across*dx
+                            glass.tri(hub+offset,last+offset,edge+offset)
+                        }
+                    }
+                    last = edge
+                }
+                trim.beam(point(z-0.14,y+0.105),point(z+0.14,y+0.105),width:0.109,height:0.125)
+                if !upper {
+                    let joint = up-axis*tan(slope/2)
+                    ring(point(0,0.995),joint,0)
+                    ring(point(run,rise+0.995),joint,run)
+                }
+            }
+            let path = [point(-1.3,0),point(0,0),point(run,rise),point(run+1.3,rise)]
+            for (a,b) in zip(path,path.dropFirst()) {
+                trim.beam(a+up*0.927,b+up*0.927,width:0.059,height:0.041)
+                for dx:Float in [-0.018,0.018] {
+                    let p = a+across*dx, q = b+across*dx
+                    glass.quad(p+up*0.16,q+up*0.16,q+up*0.93,p+up*0.93)
+                }
+            }
+        }
+    }
+
+    // Include one spare tread behind the comb for the start of each cycle.
+    // Half-width stays just below half pitch so the vertex shader can
+    // identify a step's centre even at the ends of a long moving walk.
+    func treadBelt(run:Float,rise:Float,pitch:Float) {
+        let depth = abs(rise/run)*pitch+0.025
+        func panel(_ a:V3,_ b:V3,_ c:V3,_ d:V3) {
+            quad(a,b,c,d)
+            for i in (uvs.count-4)..<uvs.count {
+                uvs[i] = CGPoint(x:CGFloat(run),y:CGFloat(rise))
+            }
+        }
+        for index in -1...Int(ceil(run/pitch)) {
+            let z = Float(index)*pitch
+            let y = 0.068+z*(rise/run)
+            let a = V3(-0.525,y,z-pitch*0.497)
+            let b = V3(-0.525,y,z+pitch*0.497)
+            let c = b+V3(1.05,0,0), d = a+V3(1.05,0,0)
+            panel(a,b,c,d)
+            let drop = V3(0,depth,0)
+            if rise>0 { panel(a,d,d-drop,a-drop) }
+            else { panel(c,b,b-drop,c-drop) }
         }
     }
 

@@ -22,6 +22,10 @@ final class GameView: SCNView, SCNSceneRendererDelegate {
     private var lastTime: TimeInterval?
     private var displayStart: TimeInterval?
     private var displaySlot = 0
+    private var beltMaterial: SCNMaterial?
+    private var beltTravel:Float = 0
+    private var handrailTravel:Float = 0
+    private var handrailMaterial:SCNMaterial?
     private var plazaDisplay: SCNNode?
 
     private static let numberKeys: [UInt16: Int] = [18: 0, 19: 1, 20: 2, 21: 3, 23: 4, 22: 5, 26: 6, 28: 7, 25: 8,
@@ -30,6 +34,8 @@ final class GameView: SCNView, SCNSceneRendererDelegate {
     override init(frame: NSRect, options: [String: Any]? = nil) {
         super.init(frame: frame, options: options)
         scene = SceneBuilder.makeScene(world: world)
+        handrailMaterial = scene?.rootNode.childNode(withName:"Moving handrails",recursively:false)?.geometry?.firstMaterial
+        beltMaterial = scene?.rootNode.childNode(withName:"Moving treads",recursively:false)?.geometry?.firstMaterial
         plazaDisplay = scene?.rootNode.childNode(withName:"Plaza LED",recursively:false)
         scene?.rootNode.addChildNode(cameraNode)
         pointOfView = cameraNode
@@ -231,6 +237,10 @@ final class GameView: SCNView, SCNSceneRendererDelegate {
         player.pitch = min(max(player.pitch - Float(dy) * 0.0025, -1.5), 1.5)
         world.updateElevators(dt: dt, player: player, direction: Int(axis(14,12)))
         player.step(input, dt: dt, world: world)
+        handrailTravel = SceneBuilder.advanceHandrails(handrailTravel,dt:dt)
+        handrailMaterial?.setValue(NSNumber(value:handrailTravel),forKey:"handrailTravel")
+        beltTravel = SceneBuilder.advanceTreads(beltTravel,dt:dt)
+        beltMaterial?.setValue(NSNumber(value:beltTravel),forKey:"beltTravel")
         if let root = scene?.rootNode { SceneBuilder.syncElevators(world, root: root) }
 
         cameraNode.simdPosition = player.pos + V3(0, Player.eye, 0)

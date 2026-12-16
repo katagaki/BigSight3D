@@ -155,11 +155,12 @@ walk("station steps to ground", from: V3(-123.5, d, -160), [(-125, -153.5), (-15
 walk("rail holds on plaza edge", from: V3(22, d, -90), [(60, -90)], barrier: true, expectY: d, area: "Entrance Approach")
 walk("yagura bridge to ground", from: V3(-25, d, -100), [(3, -112), (3, -262)], expectY: 0, area: "-")
 walk("plaza->elevator up", from: V3(42, d, -25.8), [(30.6, -25.8)], wait: 7.6, expectY: 35.15, area: "6F")
-walk("leave car->6F east corridor", from: nil, [(38.5, -25.8), (38.5, -18.5), (33, -15), (29, -13)], expectY: 35.15, area: "6F")
+walk("leave car->6F east corridor", from: nil, [(38.5, -25.8), (38.5, -18.5), (30.6, -17.55), (29, -13)], expectY: 35.15, area: "6F")
 walk("escalator 6F->7F", from: nil, [(31, -18.2), (34.2, -17.8), (34.2, -14.5)], wait: 50, expectY: 43.55, area: "7F")
 walk("7F->conference hall", from: nil, [(34.2, 8.6), (30, 8.6), (30, -3.4), (24.2, -3.4)], expectY: 43.55, area: "International")
 walk("7F->elevator->8F", from: nil, [(29.2, -3.4), (29.2, -0.4), (27.7, 8.6), (38, 10), (38, 17.5), (30.6, 17.5)], wait: 5, expectY: 52.6, area: "8F")
-walk("8F room 801", from: nil, [(37.5, 17.5), (37.5, 13), (27.5, 13), (24.7, 13.4), (23.2, 16.2), (14.9, 16.2), (14.9, 22.64), (12.2, 22.64)], expectY: 52.6, area: "801")
+// Leave car 4 and go around the south core to 801's west entrance.
+walk("8F room 801", from: nil, [(30.1,20.9),(30.1,28.66),(-6.2,28.66),(-6.2,26.04),(-3.24,26.04)], expectY:52.6, area:"801", worldSpace:true, tolerance:0.1)
 walk("called elevator arrives", from: V3(38, 35.15, 19), [], wait: 12, expectY: 35.15, area: "6F")
 if let index = world.teleports.firstIndex(where: { $0.name == "Information Counter" }) {
     print("Information startArea",index+1)
@@ -269,7 +270,7 @@ walk("Terrace closed stair enclosure",from:V3(139.5,d,12),[(139.5,17)],barrier:t
 walk("Central hall clear through former desk",from:V3(54,d,-4),[(130,-4)],expectY:d,area:"Entrance Hall",worldSpace:true)
 walk("Entrance Hall->tower escalator->3F landing", from: V3(104, d, -10), [(103, -23.55), (99, -23.55)], wait: 40, expectY: 12.6, area: "-")
 walk("3F landing->escalator->6F", from: nil, [(84, -23.55)], wait: 100, expectY: 35.15, area: "-")
-walk("6F arrival->room 601 corridor", from: nil, [(41, -23.55), (38, -24.3), (38, -18.5), (33, -15), (24.8, -19.65), (19, -19.65)], expectY: 35.15, area: "6F")
+walk("6F arrival->room 601 corridor", from: nil, [(41, -23.55), (38, -24.3), (38, -18.5), (30.6, -17.55), (24.8, -19.65), (19, -19.65)], expectY: 35.15, area: "6F")
 walk("6F corridor into 601", from: nil, [(15.36, -19.9), (15.7, -24.55)], expectY: 35.15, area: "Room 601")
 walk("6F->escalator down->3F landing", from: V3(38, 35.15, -24.3), [(44, -25.05), (47.5, -25.05)], wait: 100, expectY: 12.6, area: "-")
 walk("3F landing->escalator down->Entrance Hall", from: nil, [(88.6, -21.65)], wait: 40, expectY: d, area: "Entrance Hall")
@@ -382,6 +383,31 @@ for (code,w,h) in [("E-1",Float(7.6),Float(4.2)),("E-2",8.03,4.37),("W-2",8.03,4
         verify(normal.x < -0.68 && normal.z < -0.68,code+" faces the concourse")
     }
 }
+let foldedEdges = world.bridgeFaces.filter { $0.4 == .hallFascia }
+verify(foldedEdges.count == 2*11*4*7,"Seven faces on each folded entrance hall panel")
+for side:Float in [-1,1] {
+    let folds = foldedEdges.filter { a,b,c,e,_ in
+        abs((a.y<c.y ? a.z : c.z) - (-4.15+side*(11.65-1.225)))<0.002 && abs(c.y-a.y)>0.33 &&
+        abs(a.x-c.x)>0.95 && min(a.y,c.y)>10.2
+    }
+    verify(folds.count==44,"Continuous upper folds along hall side \(side)")
+    let row = world.prisms.filter { item in
+        item.mat == .light && abs(item.y0-16.53)<0.001 &&
+        abs(item.pts[0].y-(-4.15+side*4.08))<0.17
+    }
+    let centers = row.map { item in item.pts.reduce(P2.zero,+)/Float(item.pts.count) }
+    let ends:[Float] = [50]+(0...9).map { 58.3+Float($0)*8.8 }+[141.9]
+    var matched = 0
+    for (a,b) in zip(ends,ends.dropFirst()) {
+        for t:Float in [0.25,0.75] {
+            for offset:Float in [-0.32,0.32] {
+                let x = a+(b-a)*t+offset
+                if centers.contains(where:{ abs($0.x-x)<0.002 }) { matched += 1 }
+            }
+        }
+    }
+    verify(matched==44,"Reflected lamps align with regular and end spans \(side)")
+}
 if let i = world.teleports.firstIndex(where:{$0.name=="Entrance Hall Truss"}) {
     print("Truss startArea",i+1)
     walk("Hall truss to East turn",from:world.teleports[i].pos,[(98,-4),(106,-4)],
@@ -419,6 +445,26 @@ if let i = world.teleports.firstIndex(where:{$0.name=="North Concourse"}) {
          [streetXY(45,13.4),streetXY(46,31),(172,-64),(182,-60)],expectY:d,area:"Connecting Bridge",worldSpace:true)
 } else { verify(false,"North Concourse Go destination") }
 walk("North window bench aisle",from:streetPos(4,35,d),[streetXY(36,35)],expectY:d,area:"North Concourse",worldSpace:true)
+let northBeamPosts = world.beams.filter { b in
+    b.mat == .steel && b.width==0.112 && b.height==0.85 && abs(b.p0.y-d-0.21)<0.002 &&
+    b.p0.x>109 && b.p0.x<130 && b.p0.z < -50 && b.p0.z > -70
+}
+verify(northBeamPosts.count==21,"North stair opening has 21 glazing posts")
+let northCouplers = world.beams.filter { b in
+    b.mat == .portalRod && b.width==0.098 && abs(b.p0.y-11.23)<0.002 && abs(simd_distance(b.p0,b.p1)-0.74)<0.002
+}
+verify(northCouplers.count==4,"North roof tie midpoint sleeves")
+let northLights = world.prisms.filter { $0.mat == .light && $0.pts.count==16 && $0.y1-$0.y0<0.012 }
+for (height,count) in [(Float(5.962),24),(5.905,20),(3.604,24),(4.51,13),(5.22,13)] {
+    let matches = northLights.filter { light in
+        let center = (light.pts[0]+light.pts[8])/2-P2(109,-55)
+        let t = (center.x-center.y)/sqrt(2), w = (center.x+center.y)/sqrt(2)
+        return t>1.99 && t<56.01 && w>6 && w<36 && abs(light.y0-d-0.06-height)<0.006
+    }
+    verify(matches.count==count,"North reflection row \(height) matches \(count) lamp faces")
+}
+walk("North landing behind drums",from:streetPos(6,9.27,d),[streetXY(20,9.27)],expectY:d,area:"North Concourse",worldSpace:true,tolerance:0.08)
+walk("North stair glass return",from:streetPos(21,7,d),[streetXY(17,7)],barrier:true,expectY:d,area:"North Concourse",worldSpace:true,tolerance:0.08)
 let northRibs = world.beams.filter { $0.mat == .wallPanel && abs($0.width-0.39)<0.001 &&
     abs($0.p0.y-11.32)<0.001 && abs($0.p1.y-13.73)<0.001 }
 verify(northRibs.count==4 && northRibs.allSatisfy { simd_length($0.p1-$0.p0)>21 },"Four projecting North Concourse fold ribs")
@@ -432,35 +478,307 @@ walk("S escalator hall 1F->4F", from: V3(-78.25, 0, 219), [(-78.25, 224), (-86, 
 walk("S escalator hall mid->4F->South 3", from: nil, [(-70.78, 227.52), (-72.48, 225.82), (-74.39, 227.73), (-75.45, 228.79)], wait: 45, expectY: u, area: "South Escalator Hall")
 walk("L corridor->deck->atrium 2F->4F", from: V3(-85, d, 218), [(-74, 221), (-69.2, 226.2), (-70.92, 227.66), (-72.62, 225.96), (-74.39, 227.73), (-75.45, 228.79)], wait: 45, expectY: u, area: "South Escalator Hall")
 walk("S escalator hall->gallery->South 3", from: nil, [(-84, 240), (-94, 240), (-94, 277.2), (-70, 277.2)], expectY: u, area: "South 3")
+func landingPoint(_ a:Float,_ b:Float) -> (Float,Float) {
+    (-70.5-(a+b)*0.7071,229.5+(a-b)*0.7071)
+}
+let southLanding = "South Escalator Hall"
+for lane:Float in [4.035,5.365] {
+    for offset:Float in [0.02,0.45,0.88,1.25] {
+        let (x,z) = landingPoint(14.5+offset,lane)
+        let p = P2(x,z)
+        verify(world.solids.contains { abs($0.y1-u)<0.001 && !$0.isRamp && $0.inBounds(p,margin:0) && Poly.contains($0.pts,p) },
+               "South 4F comb landing "+String(lane)+" at "+String(offset))
+    }
+}
+for (b,outer) in [(Float(1.6),Float(-1)),(7.7,10)] {
+    let (x,z) = landingPoint(15.32,b)
+    walk("South landing side "+String(b),from:V3(x,u,z),[landingPoint(8,b),landingPoint(2.25,b)],expectY:u,area:southLanding,worldSpace:true,tolerance:0.105)
+    walk("South end glass "+String(b),from:nil,[landingPoint(0.27,b)],barrier:true,expectY:u,area:southLanding,worldSpace:true)
+    let (a,c) = landingPoint(7,b)
+    walk("South outer glass "+String(b),from:V3(a,u,c),[landingPoint(7,outer)],barrier:true,expectY:u,area:southLanding,worldSpace:true)
+    walk("South well glass "+String(b),from:V3(a,u,c),[landingPoint(7,4.7)],barrier:true,expectY:u,area:southLanding,worldSpace:true)
+}
+walk("South 4F gallery to 2F landing",from:V3(-94,u,240),[(-87,240),landingPoint(16.3,5.365),landingPoint(13.65,5.365)],wait:42,expectY:d,area:southLanding,worldSpace:true,tolerance:0.14)
+walk("South 2F transfer to 1F landing",from:nil,[landingPoint(-0.67,5.365),landingPoint(-0.67,0.935),landingPoint(2,0.935)],wait:32,expectY:0,area:southLanding,worldSpace:true,tolerance:0.14)
 walk("S atrium->lobby->South 1", from: V3(-86, 0, 239.5), [(-82.2, 240.8), (-82.2, 244.8), (-75, 247), (-64.5, 243.7), (-60.5, 243.7), (-57.5, 250), (-57.5, 262)], expectY: 0, area: "South 1")
 walk("S 2F deck->South 1", from: V3(-84, d, 222), [(-96, 218), (-96, 240), (-94.5, 313), (-84.9, 313), (-84.9, 306.3), (-84.9, 293)], expectY: 0, area: "South 1")
 walk("S 2F deck->South 2", from: V3(-94.5, d, 330), [(-94.5, 383.6), (-84.9, 383.6), (-84.9, 376.9), (-84.9, 363.6)], expectY: 0, area: "South 2")
-walk("S 4F South 3 front", from: V3(-50, u, 270), [(-57, 253), (-57, 249.5)], expectY: u, area: "-")
+for x:Float in [-77,-69,-60,-40,-24] {
+    let pt = P2(x,252.73)
+    let finish = world.prisms.filter { ($0.mat == .lobbyFloor || $0.mat == .hallFloor) && abs($0.y1-u-0.06)<0.001 && Poly.contains($0.pts,pt) }
+    verify(finish.count==1 && finish.first?.mat == .hallFloor,"South 3 continuous floor at "+String(x))
+}
+let southThreeDoors:[[Float]] = [[-78.35,-71.87],[-69.32,-65.82],[-41.45],[-36.52],[-31.63],[-26.12],[-21.12]]
+let southThreeAreas:[Float] = [39,25,27,27,35,27,27]
+for (i,doors) in southThreeDoors.enumerated() {
+    let room = "South 3 Meeting Room "+String(i+1)
+    let clear = world.areas.first { $0.name == room }.map { abs(Poly.area($0.pts)) }
+    verify(abs((clear ?? 0)-southThreeAreas[i])<0.01,room+" clear area excluding piers")
+    let line:Float = i<2 ? 250.69 : 249.75
+    for x in doors {
+        walk(room+" enter "+String(x),from:V3(x,u,258.3),[(x,line)],expectY:u,area:room,worldSpace:true,tolerance:0.085)
+        if doors.count==1 {
+            walk(room+" rear wall",from:nil,[(x,245.33)],expectY:u,area:room,worldSpace:true,tolerance:0.1)
+        }
+        let exitX = doors.count==1 ? x : (x==doors[0] ? doors[1] : doors[0])
+        walk(room+" leave "+String(exitX),from:nil,[(exitX,line),(exitX,258.3)],expectY:u,area:"South 3",worldSpace:true,tolerance:0.085)
+    }
+}
+walk("South gallery to Room 2",from:V3(-94,u,277.2),[(-69.32,277.2),(-69.32,250.7),(-67.61,250.7),(-67.61,247.45)],expectY:u,area:"South 3 Meeting Room 2",worldSpace:true,tolerance:0.08)
+walk("South Room 2 to Room 3",from:nil,[(-67.61,250.72),(-65.82,250.72),(-65.82,257.4),(-41.45,257.4),(-41.45,247.1)],expectY:u,area:"South 3 Meeting Room 3",worldSpace:true,tolerance:0.08)
+walk("S 4F South 3 front", from: V3(-50, u, 270), [(-57, 253), (-57, 249.5)], expectY: u, area: "South 3 Loading Passage")
+let yard4 = "South Truck Yard 4F"
+walk("West road to South 3-C",from:V3(-57.15,u,209),[(-57.15,234),(-57.15,250)],expectY:u,area:"South 3 Loading Passage",worldSpace:true,tolerance:0.1)
+walk("South 3-C into exhibition",from:nil,[(-57.15,266)],expectY:u,area:"South 3",worldSpace:true)
+walk("South 3-C return across deck",from:nil,[(-57.15,234),(-4.3,234),(-4.3,209)],expectY:u,area:"West 4F Truck Road",worldSpace:true,tolerance:0.1)
+walk("West apron onto South truck road",from:nil,[(-4.3,279.5)],expectY:u,area:yard4,worldSpace:true)
+walk("South 1-C exterior to lobby",from:V3(-57.5,0,219),[(-57.5,246)],expectY:0,area:"South 1 Loading Passage",worldSpace:true)
+walk("South 1-C inner to exhibition",from:nil,[(-57.5,265)],expectY:0,area:"South 1",worldSpace:true)
+walk("South 1-C return",from:nil,[(-57.5,232)],expectY:0,area:"South 1 Loading Passage",worldSpace:true)
+for x:Float in [-49,-11] {
+    walk("Truck road light well "+String(x),from:V3(x,u,222),[(-30,222)],barrier:true,expectY:u,area:yard4,worldSpace:true)
+}
+let southGates:[(String,Float,Float,Float)] = [
+    ("1-A",279,10.3,0),("2-A",349,10.3,0),("3-A",279.5,7.2,u),("3-B",294,7.2,u),
+    ("4-A",349.9,7.2,u),("4-B",364.3,6.8,u)
+]
+for (id,z,width,y) in southGates {
+    let name = "South "+id
+    let h:Float = y==0 ? 4.1 : 4.6
+    verify(world.prisms.contains { p in
+        guard p.mat == .shutter, abs(p.y0-y-h)<0.001 else { return false }
+        let zs = p.pts.map { $0.y }
+        return abs(p.pts[0].x+8.5)<0.4 && abs(zs.min()!-z+width/2)<0.001 && abs(zs.max()!-z-width/2)<0.001
+    },name+" clear opening")
+    for sign:Float in [-1,1] {
+        let lane = z+sign*(width/2-0.53)
+        walk(name+" outside to inside "+String(sign),from:V3(-5,y,lane),[(-23,lane)],expectY:y,area:"South "+String(id.prefix(1)),worldSpace:true,tolerance:0.095)
+        walk(name+" inside to yard "+String(sign),from:nil,[(-5,lane)],expectY:y,area:"South Truck Yard",worldSpace:true,tolerance:0.095)
+    }
+}
+// Check visible geometry as well as collision. Non-solid cladding must
+// stay outside the gates across the full rated width and headroom.
+let roadSkin = world.prisms.filter { ($0.mat == .yardPanel || $0.mat == .yardRibs) && $0.pts[0].x > -20 }
+verify(roadSkin.filter { $0.mat == .yardPanel }.count == 8,"South road cladding between openings")
+for (id,z,width,y) in southGates {
+    let h:Float = y==0 ? 4.1 : 4.6
+    let blocked = roadSkin.contains { p in
+        p.y1>y && p.y0<y+h && p.pts.contains { $0.y>z-width/2 } && p.pts.contains { $0.y<z+width/2 }
+    }
+    verify(!blocked,"South "+id+" full clearance past facade")
+    let plates = world.signs.filter { $0.text=="南"+id && $0.pos.x > -8.1 }
+    verify(plates.count==(y==0 ? 2 : 1) && plates.allSatisfy { $0.pos.y < y+(y==0 ? 4.1 : 7.2) },
+           "South "+id+" visible exterior identification")
+}
+let inlandColumns = world.prisms.filter { p in
+    p.mat == .wallPanel && p.y0==0 && abs(p.y1-u+0.8)<0.001 &&
+    p.pts.allSatisfy { $0.x>0.47 && $0.x<1.39 && $0.y>228 && $0.y<398 }
+}
+verify(inlandColumns.count==20,"Inland parking row and end columns")
+for i in 0..<18 {
+    let start:Float = 229.3375+Float(i)*8.825
+    let count = [2,4,6,10,12,14].contains(i) ? 1 : 3
+    for j in 0..<count {
+        let z = start+1.895+2.52*Float(j)
+        walk("Inland parking \(i) stall \(j)",from:V3(-4.1,0,z),[(0.49,z)],expectY:0,area:"South Truck Yard",worldSpace:true,tolerance:0.09)
+    }
+}
+walk("Inland S2 screen",from:V3(0.51,0,348.5),[(3,348.5)],barrier:true,expectY:0,area:"South Truck Yard",worldSpace:true)
+walk("Inland S1 exit return",from:V3(-1.1,0,288),[(-1.1,292)],barrier:true,expectY:0,area:"South Truck Yard",worldSpace:true)
+walk("South outer drive length",from:V3(4.75,0,231),[(4.75,295),(4.75,362),(4.75,390)],expectY:0,area:"South Outer Drive",worldSpace:true)
+walk("Outer drive S2 screen outside",from:V3(4.75,0,355),[(-5,355)],barrier:true,expectY:0,area:"South Truck Yard",worldSpace:true)
+walk("Outer drive to S2 forecourt",from:V3(4.75,0,390),[(4.75,358.8),(-5,358.8),(-5,349),(-26,349)],expectY:0,area:"South 2",worldSpace:true,tolerance:0.09)
+if let outlook = world.teleports.first(where: { $0.name == "South 4F Rail Outlook" }) {
+    walk("Rail outlook to South truck deck",from:outlook.pos,[(-2,327.8),(-2,305)],expectY:u,area:yard4,worldSpace:true)
+} else { verify(false,"Missing South rail outlook") }
+let guideways = world.beams.filter { $0.mat == .concrete && abs($0.width-3.28)<0.001 && $0.p0.z>115 && $0.p0.x<155 }
+verify(guideways.contains { min($0.p0.y,$0.p1.y)<0.03 && max($0.p0.y,$0.p1.y)>0.1 } &&
+       guideways.contains { max($0.p0.y,$0.p1.y)>11.5 } &&
+       guideways.filter { abs($0.p0.y-0.02)<0.001 && abs($0.p1.y-0.02)<0.001 }.count>30,
+       "Ariake depot descent meets ground-level sidings")
+verify(!world.ribbons.contains { r in r.mat == .concrete && r.y>8 && r.line.contains { $0.x>30 && $0.x<100 && $0.y>310 && $0.y<380 } },
+       "No suspended ribbons over depot")
+verify(world.prisms.filter { $0.mat == .whiteAuto && $0.y0==1.22 && $0.y1==3.92 && $0.pts[0].y>280 && $0.pts[0].y<400 }.count==36,
+       "Ariake depot six parked trains")
+verify(world.beams.filter { $0.mat == .roof && $0.width>70 && $0.p0.z>498 && $0.p0.x<0 && $0.p0.y==10.38 }.count==4,
+       "Ariake depot twin maintenance roofs")
+walk("South road exposed to screened parking",from:V3(-3.2,0,262),[(-3.2,321),(-3.2,389)],expectY:0,area:"South Truck Yard",worldSpace:true)
+walk("South road at upper exit panels",from:V3(-2,u,256),[(-2,321),(-2,389)],expectY:u,area:yard4,worldSpace:true)
+walk("Truck road well cross guard",from:V3(-33,u,228),[(-33,223)],barrier:true,expectY:u,area:yard4,worldSpace:true)
+for (x,z,width,y,h) in [(Float(-57.5),Float(229),Float(6.9),Float(0),Float(4.1)),(-57.5,251.61,7,0,4.1),(-57.15,247.42,8.3,u,4.6)] {
+    verify(world.prisms.contains { p in
+        guard p.mat == .shutter, abs(p.y0-y-h)<0.001 else { return false }
+        let xs = p.pts.map { $0.x }
+        return abs(p.pts[0].y-z)<0.15 && abs(xs.min()!-x+width/2)<0.001 && abs(xs.max()!-x-width/2)<0.001
+    },"South C opening at "+String(z))
+}
+
+for (i,z) in [Float(257.54),327.93].enumerated() {
+    let name = "South \(i+1) Organizer"
+    if let index = world.teleports.firstIndex(where:{$0.name==name+" Office"}) {
+        print(name+" startArea",index+1)
+        walk(name+" menu to rack",from:world.teleports[index].pos,[(-87.04,z+6.74)],expectY:0,area:name,worldSpace:true,tolerance:0.08)
+        walk(name+" cabinet barrier",from:nil,[(-87.04,z+7.83)],barrier:true,expectY:0,area:name,worldSpace:true)
+    } else { verify(false,name+" menu destination") }
+    walk(name+" hall entry",from:V3(-76,0,z+0.7),[(-85.12,z+0.7),(-85.12,z+1.23),(-87.04,z+1.23),(-87.04,z+4.12)],expectY:0,area:name,worldSpace:true,tolerance:0.08)
+    walk(name+" sink",from:nil,[(-87.04,z+5.92),(-88.01,z+5.92),(-88.01,z+6.72)],expectY:0,area:name,worldSpace:true,tolerance:0.08)
+    walk(name+" return to hall",from:nil,[(-88.01,z+5.92),(-87.04,z+5.92),(-87.04,z+1.23),(-85.12,z+1.23),(-85.12,z+0.7),(-76,z+0.7)],expectY:0,area:"South \(i+1)",worldSpace:true,tolerance:0.08)
+    walk(name+" shelf barrier",from:V3(-87.04,0,z+3.53),[(-88.88,z+3.53)],barrier:true,expectY:0,area:name,worldSpace:true)
+}
 walk("S1 west stairs 1F->2F", from: V3(-70, 0, 290), [(-84.9, 292.5), (-84.9, 307), (-84, 312)], expectY: d, area: "South Hall 2F Rooms")
 walk("S1 west esc up", from: V3(-70, 0, 290), [(-79.75, 293), (-79.75, 296)], wait: 20, expectY: d, area: "South Hall 2F Rooms")
 walk("S1 west esc down", from: V3(-83, d, 312), [(-82.3, 308), (-82.3, 303)], wait: 20, expectY: 0, area: "South 1")
 walk("S2 west stairs 1F->2F", from: V3(-70, 0, 360.6), [(-84.9, 363.1), (-84.9, 377.6), (-84, 382)], expectY: d, area: "South Hall 2F Rooms")
-for (i,end) in [Float(299.5),370].enumerated() {
+for (i,end) in [Float(297.5),368.1].enumerated() {
     let name = "South gallery \(i+1)"
-    let start = end-15.8
-    walk(name+" up",from:V3(-98.235,d,start-3),[(-98.235,start+2)],wait:23,expectY:u,area:"South Gallery",worldSpace:true)
-    walk(name+" landing",from:nil,[(-98.235,end+2.5),(-99.565,end+2.5)],expectY:u,area:"South Gallery",worldSpace:true,tolerance:0.1)
-    walk(name+" down",from:nil,[(-99.565,end-2)],wait:23,expectY:d,area:"South Concourse 2F",worldSpace:true)
-    walk(name+" return to concourse",from:nil,[(-99.565,start-2.5),(-94.5,start-2.5)],expectY:d,area:"South Concourse 2F",worldSpace:true)
+    let start = end-17.55
+    walk(name+" up",from:V3(-98.795,d,start-3),[(-98.795,start+2)],wait:23,expectY:u,area:"South Gallery",worldSpace:true)
+    walk(name+" landing",from:nil,[(-98.795,end+2.5),(-100.125,end+2.5)],expectY:u,area:"South Gallery",worldSpace:true,tolerance:0.1)
+    walk(name+" down",from:nil,[(-100.125,end-2)],wait:23,expectY:d,area:"South Concourse 2F",worldSpace:true)
+    walk(name+" return to concourse",from:nil,[(-100.125,start-2.5),(-94.5,start-2.5)],expectY:d,area:"South Concourse 2F",worldSpace:true)
     let door = 307+Float(i)*70.6
     walk(name+" to exhibition floor",from:nil,[(-94.5,door),(-84.9,door),(-84.9,door-14)],expectY:0,area:"South \(i+1)",worldSpace:true)
 }
+if let stop = world.teleports.firstIndex(where:{$0.name=="South Information"}) {
+    print("South desk startArea",stop+1)
+    walk("South desk to site map",from:world.teleports[stop].pos,[(-93,222.6),(-89,222.6),(-89,223.24)],expectY:d,area:"South",worldSpace:true,tolerance:0.09)
+    walk("South desk second map",from:nil,[(-89,225.19)],expectY:d,area:"South",worldSpace:true,tolerance:0.09)
+    walk("South map stand solid",from:nil,[(-87.62,225.19)],barrier:true,expectY:d,area:"South",worldSpace:true,tolerance:0.09)
+    walk("South directory back to concourse",from:V3(-89,d,225.19),[(-89,222.6),(-94,222.6),(-94,238.3),(-95,244)],expectY:d,area:"South Concourse 2F",worldSpace:true,tolerance:0.13)
+} else { verify(false,"South information viewpoint exists") }
+if let view = world.teleports.firstIndex(where:{$0.name=="South Concourse 2F"}) {
+    print("South windows startArea",view+1)
+}
+for hall in 1...2 {
+    let front:Float = hall==1 ? 249 : 394
+    let aisle = front-2.08
+    let corridor = "South \(hall) Meeting Corridor"
+    if hall==1 {
+        walk(corridor+" from landing",from:V3(-70,d,241),[(-70,aisle),(-43,aisle)],expectY:d,area:corridor,worldSpace:true,tolerance:0.11)
+    } else {
+        walk(corridor+" from concourse",from:V3(-94,d,383),[(-82,383),(-82,aisle),(-71,aisle)],expectY:d,area:corridor,worldSpace:true,tolerance:0.11)
+    }
+    let centers:[Float] = hall==1 ? [-34.24,-20] : [-65.6,-57.4,-41.6,-33.4]
+    for (i,x) in centers.enumerated() {
+        let name = "South \(hall) Meeting Room \(i+3)"
+        let offset:Float = hall==1 ? 6.14 : 3.14
+        let far = front+(hall==1 ? 4.8 : 1.97)
+        guard let spot = world.teleports.firstIndex(where:{$0.name==name}) else {
+            verify(false,name+" destination")
+            continue
+        }
+        print(name+" startArea",spot+1)
+        walk(name+" menu",from:world.teleports[spot].pos,[(x,far)],expectY:d,area:name,worldSpace:true,tolerance:0.1)
+        walk(name+" rear wall",from:nil,[(x,far+2)],barrier:true,expectY:d,area:name,worldSpace:true)
+        walk(name+" enter",from:V3(hall==1 ? -43 : -71,d,aisle),[(x-offset,aisle),(x-offset,far),(x+offset,far)],expectY:d,area:name,worldSpace:true,tolerance:0.1)
+        walk(name+" exit",from:nil,[(x+offset,aisle)],expectY:d,area:corridor,worldSpace:true,tolerance:0.1)
+        if hall==1 {
+            walk(name+" sill",from:V3(x+3.91,d,far),[(x+3.91,front+0.2)],barrier:true,expectY:d,area:name,worldSpace:true)
+        }
+    }
+}
+walk("South A+B door clearance",from:V3(-46,d,246.92),[(-18,246.92)],expectY:d,area:"South 1 Meeting Corridor",worldSpace:true,tolerance:0.11)
+verify(world.signs.contains { $0.text=="南1ホール  South Hall 1" && $0.pos.y+($0.height ?? 6)/2 < d-0.8 },"South Hall 1 header below restroom slab")
+let wcWomen = "South 2F Women's Restroom", wcMen = "South 2F Men's Restroom"
+for (title,door,c) in [(wcWomen,Float(-48.78),Float(-49.255)),(wcMen,-74.42,-73.99)] {
+    walk(title+" from escalator",from:V3(-70,d,241),[(-70,247.51),(door,247.51),(door,251.19),(c,251.19),(c,253.19)],expectY:d,area:title,worldSpace:true,tolerance:0.08)
+    walk(title+" return",from:nil,[(c,251.19),(door,251.19),(door,247.52)],expectY:d,area:"South 1 Meeting Corridor",worldSpace:true,tolerance:0.08)
+}
+walk("South women's aisle",from:V3(-48.78,d,251.32),[(-50.98,251.32),(-51.52,251.88),(-59.45,251.88)],expectY:d,area:wcWomen,worldSpace:true,tolerance:0.08)
+walk("South women's cubicle door",from:nil,[(-59.45,253.7)],barrier:true,expectY:d,area:wcWomen,worldSpace:true)
+walk("South women's counter",from:V3(-51,d,251.32),[(-51,249.14)],barrier:true,expectY:d,area:wcWomen,worldSpace:true)
+walk("South men's island circuit",from:V3(-74.42,d,251.12),[(-72.2,251.12),(-64.36,251.12),(-64.36,253.24),(-72.19,253.24),(-72.19,251.12)],expectY:d,area:wcMen,worldSpace:true,tolerance:0.08)
+walk("South men's island barrier",from:V3(-69.6,d,251.12),[(-69.6,253.24)],barrier:true,expectY:d,area:wcMen,worldSpace:true)
+walk("South men's cubicle row",from:V3(-64.21,d,251.95),[(-60.94,251.95)],expectY:d,area:wcMen,worldSpace:true,tolerance:0.08)
+walk("South washroom divider",from:nil,[(-59,251.95)],barrier:true,expectY:d,area:wcMen,worldSpace:true)
+let suite = "South Conference Room "
+verify(world.prisms.filter { $0.mat == .suiteVault }.count==8,"South A+B eight light wells")
+for (letter,metres) in [("A",Float(170)),("B",220)] {
+    let title = suite+letter
+    if let shape = world.areas.first(where:{$0.name==title}) {
+        verify(abs(abs(Poly.area(shape.pts))-metres)<0.01,title+" published area")
+    } else { verify(false,title+" footprint") }
+    if let spot = world.teleports.firstIndex(where:{$0.name==title}) {
+        print(title+" startArea",spot+1)
+        walk(title+" open partition",from:world.teleports[spot].pos,[(letter=="A" ? -43 : -22,238)],expectY:d,area:suite+(letter=="A" ? "B" : "A"),worldSpace:true,tolerance:0.1)
+    } else { verify(false,title+" destination") }
+}
+for x:Float in [-42.64,-33.62,-28.72,-20.98] {
+    let title = suite+(x < -31 ? "B" : "A")
+    walk(title+" door "+String(x),from:V3(-70,d,241),[(-70,247.52),(x,247.52),(x,232)],expectY:d,area:title,worldSpace:true,tolerance:0.1)
+    walk(title+" back wall",from:nil,[(x,230)],barrier:true,expectY:d,area:title,worldSpace:true)
+    walk(title+" return",from:nil,[(x,247.52)],expectY:d,area:"South 1 Meeting Corridor",worldSpace:true,tolerance:0.11)
+}
+// Decorative panels do not block the player, but would obscure the
+// view between the two entrances and the clock on the far wall.
+for x:Float in [-34.24,-20] {
+    let obstructions = world.prisms.filter { p in
+        guard (p.mat == .wallPanel || p.mat == .southFascia),
+              p.y0 < d+2.55, p.y1 > d+1.2 else { return false }
+        return p.pts.contains { $0.y > 249.1 && $0.y < 254.96 }
+            && p.pts.contains { $0.x < x+6.9 } && p.pts.contains { $0.x > x-6.9 }
+    }
+    verify(obstructions.isEmpty,"South 1 hall lining clear of room at "+String(x))
+}
+for (idx,mid) in [Float(277.93),348.32].enumerated() {
+    for number in 1...2 {
+        let title = "South \(idx+1) Meeting Room \(number)"
+        let side:Float = number==1 ? -1 : 1
+        let z = mid+side*0.95
+        guard let view = world.teleports.firstIndex(where:{$0.name==title}) else {
+            verify(false,title+" destination")
+            continue
+        }
+        print(title+" startArea",view+1)
+        walk(title+" aisle",from:world.teleports[view].pos,[(-82.88,z)],expectY:d,area:title,worldSpace:true,tolerance:0.08)
+        walk(title+" screen",from:nil,[(-81.68,z)],barrier:true,expectY:d,area:title,worldSpace:true)
+        walk(title+" entry",from:V3(-95,d,z),[(-89.27,z),(-83.03,z)],expectY:d,area:title,worldSpace:true,tolerance:0.08)
+        walk(title+" exit",from:nil,[(-89.27,z),(-95,z)],expectY:d,area:"South Concourse 2F",worldSpace:true,tolerance:0.08)
+        walk(title+" partition",from:V3(-85.7,d,z),[(-85.7,mid-side)],barrier:true,expectY:d,area:title,worldSpace:true)
+        walk(title+" desk",from:V3(-86.01,d,z),[(-86.01,mid+side*3.35)],barrier:true,expectY:d,area:title,worldSpace:true)
+    }
+}
+let southHeads = world.beams.filter { $0.mat == .southReveal }
+verify(southHeads.count==42 && southHeads.allSatisfy {
+    $0.p0.y > d+2.6 && $0.p1.y > $0.p0.y && $0.p1.x < -101
+},"South splayed window heads above clear aisle")
+verify(world.prisms.filter { $0.mat == .southShutter && $0.y0<u }.count==4,"South four ribbed service shutters")
+walk("South first window bays",from:V3(-95.2,d,248),[(-100.55,248),(-100.55,253),(-95.2,253)],expectY:d,area:"South Concourse 2F",worldSpace:true,tolerance:0.11)
+let upperTimber = world.prisms.filter { $0.mat == .southBlocks && $0.y0>u }
+verify(Set(upperTimber.map { $0.y0 }).count==5 && upperTimber.count>1000,"South 3 and 4 five courses of timber")
+verify(world.prisms.filter { $0.mat == .southShutter && $0.y0>u+2.85 }.count==2,"South two raised entrance shutters")
+let relief = world.prisms.filter { $0.mat == .southBlocks && $0.y0<u }
+verify(relief.count>6500 && Set(relief.map { $0.y0 }).count==10,"South timber relief in ten staggered courses")
+for shutter:Float in [286.1,317.5,356.5,388.1] {
+    verify(!relief.contains { block in block.pts.contains { abs($0.y-shutter)<2.3 } },
+           "South timber clear of shutter at \(shutter)")
+}
+verify(world.signs.filter { $0.text=="South site directory" || $0.text=="South level directory" }.count==2,"South reception paired map boards")
 walk("South information counter",from:V3(-96,d,225),[(-89,225)],barrier:true,expectY:d,area:"South Information",worldSpace:true)
 walk("South deck approach",from:V3(-96,d,218),[(-95,240)],expectY:d,area:"South West Deck 2F",worldSpace:true)
 walk("South continuous 2F concourse",from:nil,[(-95,387)],expectY:d,area:"South Concourse 2F",worldSpace:true)
-for (i,end) in [Float(299.5),370].enumerated() {
+for (i,end) in [Float(297.5),368.1].enumerated() {
     let t = Float(i)*70.6
     let hall = "South "+String(i+3)
-    walk(hall+" from 2F",from:V3(-98.235,d,end-19),[(-98.235,end-13.8)],wait:23,expectY:u,area:"South Gallery",worldSpace:true)
-    walk(hall+" from upper landing",from:nil,[(-98.235,end+4),(-94,end+4),(-94,274+t),(-72,274+t)],expectY:u,area:hall,worldSpace:true)
+    walk(hall+" from 2F",from:V3(-98.795,d,end-21),[(-98.795,end-15.55)],wait:23,expectY:u,area:"South Gallery",worldSpace:true)
+    walk(hall+" from upper landing",from:nil,[(-98.795,end+4),(-94,end+4),(-94,274+t),(-72,274+t)],expectY:u,area:hall,worldSpace:true)
     walk(hall+" return through shutter",from:nil,[(-72,279+t),(-94,279+t)],expectY:u,area:"South Gallery",worldSpace:true)
-    walk(hall+" organizer office",from:nil,[(-94,267+t),(-88.55,267+t),(-88.55,264.35+t),(-87.7,264.35+t),(-87.7,263+t),(-88.55,261.35+t),(-88.55,260+t)],expectY:u,area:hall+" Organizer",worldSpace:true,tolerance:0.12)
+    walk(hall+" side door to hall",from:V3(-94,u,267+t),[(-88.55,267+t),(-86.8,267.4+t),(-79,267.4+t)],expectY:u,area:hall,worldSpace:true,tolerance:0.07)
+    walk(hall+" side door to gallery",from:nil,[(-86.8,267.4+t),(-88.55,267+t),(-94,267+t)],expectY:u,area:"South Gallery",worldSpace:true,tolerance:0.07)
+    walk(hall+" hall to office",from:V3(-79,u,267.4+t),[(-86.8,267.4+t),(-88.55,267+t),(-88.55,264.35+t),(-87.7,264.35+t),(-87.7,263+t),(-88.55,261.35+t),(-88.55,260+t)],expectY:u,area:hall+" Organizer",worldSpace:true,tolerance:0.12)
+    walk(hall+" side passage wall",from:V3(-86.3,u,266.2+t),[(-83.7,266.2+t)],barrier:true,expectY:u,area:hall,worldSpace:true)
+    walk(hall+" organizer office",from:V3(-94,u,279+t),[(-94,267+t),(-88.55,267+t),(-88.55,264.35+t),(-87.7,264.35+t),(-87.7,263+t),(-88.55,261.35+t),(-88.55,260+t)],expectY:u,area:hall+" Organizer",worldSpace:true,tolerance:0.12)
     walk(hall+" office exit",from:nil,[(-88.55,261.35+t),(-87.7,263+t),(-87.7,264.35+t),(-88.55,264.35+t),(-88.55,267+t),(-94,267+t)],expectY:u,area:"South Gallery",worldSpace:true,tolerance:0.12)
+}
+if let view = world.teleports.firstIndex(where:{$0.name=="South Gallery 4F"}) {
+    print("South upper startArea",view+1)
+}
+for z:Float in [269,304,339.5,374.7] {
+    walk("South 4F cross bridge \(z)",from:V3(-94,u,z),[(-101,z)],expectY:u,area:"South Gallery",worldSpace:true,tolerance:0.1)
+    walk("South 4F return bridge \(z)",from:nil,[(-94,z)],expectY:u,area:"South Gallery",worldSpace:true,tolerance:0.1)
+}
+for z:Float in [253,285,320,355,385] {
+    walk("South gallery glazed well \(z)",from:V3(-94,u,z),[(-99,z)],barrier:true,expectY:u,area:"South Gallery",worldSpace:true)
 }
 walk("South 4F gallery through route",from:V3(-94,u,240),[(-94,387)],expectY:u,area:"South Gallery",worldSpace:true)
 walk("S gallery void rail", from: V3(-94, u, 320), [(-99, 320)], barrier: true, expectY: u, area: "South Gallery")
@@ -608,21 +926,85 @@ for side:Float in [-1,1] {
     let onBelt = bridgePoint(9,side*8.48)
     walk("Bridge belt boarding clearance",from:bridgePoint(4,side*8.48),[(onBelt.x,onBelt.z)],expectY:d,area:"Bridge",worldSpace:true)
 }
+for north in [true,false] {
+    let name = north ? "N" : "S"
+    let signs = world.signs.filter { $0.text.hasPrefix("Concourse poster "+name) }
+    verify(signs.count == (north ? 9 : 6) && signs.filter { $0.width==1.456 }.count == (north ? 2 : 3),
+           name+" wall poster inventory")
+    for s in signs {
+        let wallDistance = north ? (s.pos.x+s.pos.z-54)/sqrt(2) : (103.5-s.pos.x-s.pos.z)/sqrt(2)
+        let direction:Float = north ? 1 : -1
+        verify((s.width==0.728 || s.width==1.456) && s.height==1.03 &&
+               abs(s.pos.y-d-1.86)<0.001 && abs(wallDistance-(north ? 0.267 : 0.197))<0.001 &&
+               sin(s.yaw)*direction>0.706 && cos(s.yaw)*direction>0.706,s.text+" faces aisle at frame depth")
+    }
+}
+walk("North poster aisle",from:streetPos(22,2.65,d),[streetXY(48,2.65)],expectY:d,area:"North Concourse",worldSpace:true,tolerance:0.12)
+walk("North poster bench",from:streetPos(35,3,d),[streetXY(35,0.65)],barrier:true,expectY:d,area:"North Concourse",worldSpace:true)
+walk("South poster aisle",from:V3(73,d,24),[(59,38)],expectY:d,area:"South Concourse",worldSpace:true,tolerance:0.12)
+walk("South poster wall",from:V3(66,d,31),[(70,35)],barrier:true,expectY:d,area:"South Concourse",worldSpace:true)
+let westRises = world.westApproachPanels.filter { $0.3 == .northGlass && abs($0.1.y-$0.0.y-3.2)<0.002 }
+verify(westRises.count==5 && world.westApproachPanels.count==17,"West approach five roof steps and two inner panes")
+verify(world.airOutlets.filter { abs($0.center.y-9.21)<0.001 && $0.facing.x < -0.7 && $0.facing.y < -0.7 }.count==30,
+       "West approach paired registers")
+let westDrums = world.prisms.filter { $0.mat == .concrete && $0.pts.count==36 && abs($0.y1-9.48)<0.001 && $0.y0==d }
+verify(westDrums.count==6,"West approach six round columns")
+for (index,label) in ["West 3·4 split","West 3·4 turn","West 1·2 straight"].enumerated() {
+    let z = Float(31.325)+Float(index)*12
+    let post = P2(93.15-z,z)
+    verify(world.signs.contains { s in
+        guard s.text==label else { return false }
+        let edge = P2(s.pos.x,s.pos.z)-P2(cos(s.yaw),-sin(s.yaw))*(s.width/2)
+        let gap = simd_dot(post-edge,P2(repeating:1/sqrt(2)))-0.525
+        print(label,"face gap in metres",gap)
+        return gap>0.045 && gap<0.13 && abs(s.pos.y-8.9)<0.002
+    },label+" face starts clear of column")
+}
+if let i = world.teleports.firstIndex(where:{$0.name=="South Concourse · West Halls"}) {
+    print("West approach startArea",i+1)
+    walk("West approach under all signs",from:world.teleports[i].pos,[(32,56)],expectY:d,area:"South Concourse",worldSpace:true,tolerance:0.1)
+    walk("West approach glazing aisle",from:V3(24,d,57),[(56,25)],expectY:d,area:"South Concourse",worldSpace:true,tolerance:0.1)
+} else { verify(false,"West approach Go destination") }
 let westSignBeams = world.beams.filter { b in
     b.mat == .steel && abs(b.p0.y-8.61)<0.001 && abs(b.width-0.18)<0.001 && abs(b.height-0.58)<0.001
 }
 let signsAligned = westSignBeams.count == 3 && westSignBeams.allSatisfy { b in
     let run = b.p1-b.p0
-    return abs(run.x-run.z)<0.01 && abs(simd_length(run)-10.96)<0.02
+    return abs(run.x-run.z)<0.01 && abs(simd_length(run)-9.68)<0.02
 }
 if !signsAligned { failures += 1 }
 print(signsAligned ? "PASS" : "FAIL","South Concourse overhead signs span aisle",westSignBeams.count)
 walk("Entrance Hall to South Concourse",from:V3(62.7,d,11),[(62.7,23),(48,38)],expectY:d,area:"South Concourse",worldSpace:true)
 walk("South Concourse to West 1",from:nil,[(28,58),(30,66),(31.38,74.57),(20.91,85.04),(21,88),(32,88),(39,85.3),(60,85.3)],expectY:0,area:"West 1",worldSpace:true,tolerance:0.12)
-walk("South Concourse direct ride to 4F",from:V3(58,d,42.94),[(55.3,45.64)],wait:31,expectY:u,area:"West",worldSpace:true,tolerance:0.1)
-walk("South Concourse landing to West 3",from:nil,[(38.8,62.14),(37,76),(37,86.5),(60,86.5)],expectY:u,area:"West 3",worldSpace:true)
-walk("West 3 to South Concourse down",from:nil,[(37,86.5),(37,74),(38.5,61.1),(41,58),(43,56.06)],wait:31,expectY:d,area:"South Concourse",worldSpace:true,tolerance:0.14)
-walk("South Concourse to Entrance Hall",from:nil,[(57,41),(53,35),(62.7,24),(62.7,11)],expectY:d,area:"Entrance Hall",worldSpace:true)
+// E_W_all sheets 1 and 2 show three separate paths at the West 3–4 turn.
+func westRiseXY(_ lane:Int,_ along:Float,_ top:Bool = false) -> (Float,Float) {
+    let offset = Float(lane)*1.66
+    return ((top ? 42.3 : 55.6)+(offset-along)/sqrt(2),
+            (top ? 57.3 : 44)+(offset+along)/sqrt(2))
+}
+let directFlights = world.solids.filter { s in
+    s.conveyor>0 && s.oneWay && s.y0==d && s.y1==u &&
+    min(simd_distance(s.rampA,P2(55.6,44)),simd_distance(s.rampB,P2(55.6,44)))<2
+}
+verify(directFlights.count==3 && directFlights.filter{$0.rampYA==d}.count==2,"West direct bank has two ascending lanes and one descending")
+for lane in -1...1 {
+    let q = westRiseXY(lane,9)
+    let v = world.conveyorVelocity(at:P2(q.0,q.1),y:d+4.498)
+    verify(v != nil && (v?.y ?? 0)*(lane<0 ? -1 : 1)>0.52,"West direct conveyor direction \(lane)")
+    let start = westRiseXY(lane,-1)
+    let neighbor = westRiseXY(lane==1 ? 0 : lane+1,-1)
+    walk("West direct handrail \(lane)",from:V3(start.0,d,start.1),[neighbor],barrier:true,expectY:d,area:"South Concourse",worldSpace:true,tolerance:0.08)
+}
+if let stop = world.teleports.firstIndex(where:{$0.name=="West 3·4 Escalators"}) {
+    print("West direct startArea",stop+1)
+    walk("West direct centre ascent",from:world.teleports[stop].pos,[westRiseXY(0,0.65)],wait:31,expectY:u,area:"West",worldSpace:true,tolerance:0.1)
+    walk("West direct centre exit",from:nil,[westRiseXY(0,2.75,true),(38.5,64)],expectY:u,area:"West",worldSpace:true,tolerance:0.1)
+} else { verify(false,"West direct bank destination") }
+let westOuterStart = westRiseXY(1,-3)
+walk("South Concourse direct ride to 4F",from:V3(westOuterStart.0,d,westOuterStart.1),[westRiseXY(1,0.65)],wait:31,expectY:u,area:"West",worldSpace:true,tolerance:0.1)
+walk("South Concourse landing to West 3",from:nil,[westRiseXY(1,2.62,true),(38.8,62.14),(37,76),(37,86.5),(60,86.5)],expectY:u,area:"West 3",worldSpace:true)
+walk("West 3 to South Concourse down",from:nil,[(37,86.5),(37,74),(38.5,61.1),westRiseXY(-1,2.8,true),westRiseXY(-1,-0.65,true)],wait:31,expectY:d,area:"South Concourse",worldSpace:true,tolerance:0.1)
+walk("South Concourse to Entrance Hall",from:nil,[westRiseXY(-1,-2.7),(53,35),(62.7,24),(62.7,11)],expectY:d,area:"Entrance Hall",worldSpace:true)
 walk("South Concourse window",from:V3(46,d,40),[(34,40)],barrier:true,expectY:d,area:"South Concourse",worldSpace:true)
 walk("W plaza->atrium 2F->esc down", from: V3(0, d, 0), [(20, 40), (20, 56), (30, 66), (30.2,73.4),(19.74,83.86),(20,95)],expectY:0,area:"Atrium",tolerance:0.12)
 walk("W atrium->4F->West 3", from: V3(8, 0, 80), [(-9.695, 93), (-9.695, 128), (-10.5, 130), (20, 135), (40, 130), (46, 129), (60, 129)], expectY: u, area: "West 3")
@@ -693,17 +1075,86 @@ for (x,z,tx,tz) in [(Float(33),Float(100),Float(26),Float(100)),(15,134,15,125),
 walk("Gallery narrow walk to escalator",from:V3(-13.25,u,88),[(-13.25,124),(-13.25,131)],expectY:u,area:"West 4F Gallery",tolerance:0.13)
 walk("Gallery glass to terrace closed",from:V3(2,u,85.6),[(2,81)],barrier:true,expectY:u,area:"West 4F Gallery")
 walk("West 4F sheltered gallery", from: V3(38, u, 100), [(38, 135), (-12, 135)], expectY: u, area: "West 4F Gallery")
+if let i = world.teleports.firstIndex(where:{$0.name=="West 1F Services"}) {
+    print("West services startArea",i+1)
+    func service(_ label:String,_ path:[(Float,Float)],_ area:String,_ start:V3? = nil) {
+        walk("West services "+label,from:start,path,expectY:0,area:area,worldSpace:true,tolerance:0.09)
+    }
+    service("corridor",[(24.15,72),(24.15,69)],"West Service Corridor",world.teleports[i].pos)
+    service("nursery",[(24.15,65.89),(20,65.89),(19.8,67.2)],"West Nursery")
+    service("changing 2",[(19.8,65.89),(24.15,65.89),(24.15,63.36),(22.23,63.36),(22.23,62.11),(20,62.11)],"West 2 Dressing Room")
+    service("kitchen",[(22.23,62.11),(22.23,63.36),(24.15,63.36),(24.15,59.46),(22.84,59.46)],"West Kitchenette")
+    service("first aid",[(24.15,59.46),(24.15,58.84),(26.18,58.84),(26.18,57.4)],"West First Aid")
+    service("changing 1",[(26.18,58.84),(24.15,58.84),(24.15,55.86),(22.1,55.86),(22.1,55.33),(20,55.33)],"West 1 Dressing Room")
+    service("outer doors",[(22.1,55.33),(22.1,55.86),(24.15,55.86),(24.15,52.3),(10,52.3),(10,68.2)],"West Vestibule")
+    service("back to atrium",[(10,73),(8,80)],"Atrium")
+    service("other door",[(5.94,73),(5.94,65),(10,65),(10,68.2)],"West Vestibule",V3(5.94,0,77))
+    service("men",[(26.52,69.1),(27.2,69.1),(27.2,64)],"West Men's Restroom",V3(26.52,0,72))
+    service("women",[(32.36,69.1),(31.6,69.1),(31.6,64)],"West Women's Restroom",V3(32.36,0,72))
+    for x:Float in [-17.31,-13.93,-10.55] {
+        service("West 2 pair \(x)",[(x,77.9)],"Atrium",V3(x,0,71))
+    }
+    service("West 1 pair",[(42.99,67.5),(41,73.5)],"Atrium",V3(42.99,0,61))
+    walk("West services fixed panel",from:V3(7.96,0,73),[(7.96,66)],barrier:true,expectY:0,area:"Atrium",worldSpace:true)
+} else { verify(false,"West services destination") }
+if let stop = world.teleports.firstIndex(where:{$0.name=="West Lift"}),
+   let lift = world.elevators.first(where:{$0.westArrival}) {
+    print("West lift startArea",stop+1)
+    verify(lift.stops == [0,d,u],"West lift 1F 2F 4F")
+    for x:Float in [42.56,43.5,44.44] {
+        for z:Float in [75.6,76.54,77.48] {
+            verify(!world.prisms.contains { $0.y1>0.07 && $0.y0<u+2.8 && Poly.contains($0.pts,P2(x,z)) },"West lift shaft clear \(x) \(z)")
+        }
+    }
+    walk("West lift call at gallery",from:world.teleports[stop].pos,[(43.5,73.5)],wait:3,expectY:u,area:"West 4F",worldSpace:true,tolerance:0.12)
+    walk("West lift to concourse",from:nil,[(43.5,76.54)],wait:3,expectY:d,area:"West Lift",worldSpace:true,tolerance:0.1)
+    walk("West lift 2F exit",from:nil,[(43.5,73.5),(41,73.5),(38,69)],expectY:d,area:"Atrium Arrival",worldSpace:true,tolerance:0.1)
+    walk("West lift to atrium",from:nil,[(41,73.5),(43.5,73.5),(43.5,76.54)],wait:2.4,expectY:0,area:"West Lift",worldSpace:true,tolerance:0.1)
+    walk("West lift 1F exit",from:nil,[(43.5,73.5),(38,73.5)],expectY:0,area:"Atrium",worldSpace:true,tolerance:0.1)
+    walk("West lift through to 4F",from:nil,[(43.5,73.5),(43.5,76.54)],wait:7.5,expectY:u,area:"West Lift",worldSpace:true,tolerance:0.1)
+    walk("West lift to West 3",from:nil,[(43.5,73.5),(41,73.5),(40,79),(37,86.5),(60,86.5)],expectY:u,area:"West 3",worldSpace:true,tolerance:0.1)
+} else { verify(false,"West lift and Go destination") }
 walk("West 4F indoor arrival", from: V3(37, u, 98), [(37, 74)], expectY: u, area: "West 4F Gallery")
-walk("West 4F diagonal exit",from:nil,[(28.73,74.73),(20.73,82.73),(5,78)],expectY:u,area:"Rooftop",worldSpace:true)
-walk("West 4F terrace return",from:nil,[(20.73,82.73),(28.73,74.73),(37,74)],expectY:u,area:"West 4F Gallery",worldSpace:true)
+walk("West 4F diagonal exit",from:nil,[(34,72.5),(28.73,74.73),(20.73,82.73),(5,78)],expectY:u,area:"Rooftop",worldSpace:true)
+walk("West 4F terrace return",from:nil,[(20.73,82.73),(28.73,74.73),(34,72.5),(37,74)],expectY:u,area:"West 4F Gallery",worldSpace:true)
 walk("West 4F fixed pane",from:V3(30,u,80),[(26,84)],barrier:true,expectY:u,area:"West 4F Gallery",worldSpace:true)
 walk("West terrace setback",from:V3(5,u,78),[(5,69)],barrier:true,expectY:u,area:"Rooftop",worldSpace:true)
+if let slot = world.teleports.firstIndex(where:{$0.name=="West 4 Organizer Office"}) {
+    print("West office startArea",slot+1)
+    verify(world.area(at:world.teleports[slot].pos)?.name=="West 4 Organizer Office","West office shortcut")
+} else { verify(false,"West office destination") }
 for (hall,t,room) in [(3,Float(92.5),"Organizer Office"),(3,120.9,"Meeting Room 1"),(4,-7.1,"Meeting Room 1"),(4,22.5,"Organizer Office")] {
     let start = hall == 3 ? V3(51,u,t) : V3(t,u,149)
     let end = hall == 3 ? (Float(45.3),t) : (t,Float(143.5))
     let name = "West \(hall) " + room
+    let office = room=="Organizer Office"
+    let size:Float = office ? (hall==3 ? 38 : 37) : 40
+    let plan = world.areas.first { $0.name==name }
+    verify(abs((plan.map { abs(Poly.area($0.pts)) } ?? 0)-size)<0.01,name+" 4F clear area")
     walk(name+" entry",from:start,[end],expectY:u,area:name,tolerance:0.18)
-    walk(name+" return",from:nil,[(start.x,start.z)],expectY:u,area:"West \(hall)",tolerance:0.18)
+    func point(_ s:Float,_ d:Float)->(Float,Float) {
+        hall==3 ? (43.34+d,s) : (s,141.57+d)
+    }
+    let turn:Float = office ? (hall==3 ? 93.14 : 22.2) : t
+    let far:Float = hall==3 ? (office ? 100.22 : 113.36) : (office ? 15.15 : 0.24)
+    let route = [point(turn,1.98),point(turn,0.54),point(far,0.54)]
+    walk(name+" board aisle",from:nil,route,expectY:u,area:name,tolerance:0.08)
+    walk(name+" return",from:nil,Array(route.reversed())+[end,(start.x,start.z)],expectY:u,area:"West \(hall)",tolerance:0.08)
+}
+for hall in 1...4 {
+    for suffix in (hall<=2 ? ["Organizer Office 1","Organizer Office 2","Meeting Room 1"] : ["Organizer Office","Meeting Room 1"]) {
+        let title = "West \(hall) "+suffix
+        guard let room = world.areas.first(where:{$0.name==title}) else { verify(false,title+" missing");continue }
+        let base:Float = hall<=2 ? 0 : u
+        let items = world.prisms.filter { p in
+            p.y0>=base && p.y1<=base+2.5 && (p.mat == .seat || p.mat == .shellMetal || p.mat == .officeFloor) &&
+            Poly.contains(room.pts,p.pts.reduce(P2.zero,+)/Float(p.pts.count))
+        }
+        let office = suffix.hasPrefix("Organizer")
+        verify(items.filter { $0.mat == .seat && abs($0.y1-base-0.54)<0.01 }.count == (office ? 8 : 16),title+" seats")
+        verify(items.contains { $0.mat == .officeFloor },title+" gray floor")
+        if office { verify(items.filter { $0.mat == .shellMetal && abs($0.y1-base-1.99)<0.01 }.count==6,title+" locker bank") }
+    }
 }
 for hall in [1,2] {
     func x(_ a:Float)->Float { hall == 1 ? a : 16.6-a }
@@ -716,9 +1167,95 @@ for hall in [1,2] {
         walk("\(title) return \(t)",from:nil,[(outside.x,outside.z)],expectY:d,area:"West \(hall) Gallery",tolerance:0.16)
     }
 }
+if let index = world.teleports.firstIndex(where:{$0.name=="West 1 Kitchenette 5"}) {
+    print("West pantry startArea",index+1)
+    walk("West pantry shortcut",from:world.teleports[index].pos,[(48.91,143.66),(48.91,142.36)],expectY:d,area:"West 1 Kitchenette 5",worldSpace:true,tolerance:0.08)
+} else { verify(false,"West pantry destination") }
+for hall in [1,2] {
+    func x(_ v:Float)->Float { hall==1 ? v : 16.6-v }
+    let title = "West \(hall) Kitchenette \(hall==1 ? 5 : 4)"
+    let entry = (x(48.91),Float(143.68)), turn = (x(48.91),Float(145.31))
+    let gallery = (x(46.85),Float(143.68))
+    walk("West pantry \(hall) from meeting room 5",from:V3(x(49.5),d,139.85),[(x(46.85),139.85),gallery,entry,(x(48.91),142.36)],expectY:d,area:title,worldSpace:true,tolerance:0.08)
+    walk("West pantry \(hall) counter",from:nil,[(x(48.91),141.22)],barrier:true,expectY:d,area:title,worldSpace:true,tolerance:0.08)
+    for men in [true,false] {
+        let door = x(men ? 51.67 : 53.23)
+        let room = "West \(hall) " + (men ? "Men's Restroom" : "Women's Restroom")
+        walk(room+" from kitchen",from:nil,[entry,turn,(door,145.31),(door,142.36)],expectY:d,area:room,worldSpace:true,tolerance:0.08)
+        walk(room+" basin",from:nil,[(door,141.22)],barrier:true,expectY:d,area:room,worldSpace:true,tolerance:0.08)
+        walk(room+" return",from:nil,[(door,145.31),turn,entry,(x(48.91),142.36)],expectY:d,area:title,worldSpace:true,tolerance:0.08)
+    }
+    walk("West pantry \(hall) to room 6",from:nil,[entry,gallery,(x(46.85),146.1)],expectY:d,area:"West \(hall) Meeting Room 6",worldSpace:true,tolerance:0.08)
+}
+if let slot = world.teleports.firstIndex(where:{$0.name=="West 1 Meeting Room 2"}) {
+    print("West meeting startArea",slot+1)
+}
+for hall in [1,2] {
+    func x(_ a:Float)->Float { hall==1 ? a : 16.6-a }
+    for (room,size):(Int,Float) in [(2,81),(3,43),(4,43),(5,45),(6,85),(7,53)] {
+        let name = "West \(hall) Meeting Room \(room)"
+        guard let plan = world.areas.first(where:{$0.name==name}) else {
+            verify(false,name+" missing"); continue
+        }
+        verify(abs(abs(Poly.area(plan.pts))-size)<0.01,name+" clear floor area")
+        let furnished = room==2 || room==6
+        let seats = world.prisms.filter { p in
+            p.mat == .seat && abs(p.y1-d-0.54)<0.001 && Poly.contains(plan.pts,p.pts[0])
+        }
+        verify(seats.count == (furnished ? 24 : 0),name+" chair layout")
+        let windows = world.prisms.filter { p in
+            p.mat == .clearPane && abs(p.y1-d-3.19)<0.001 &&
+            Poly.contains(plan.pts,p.pts[0]-(room<6 ? P2(hall==1 ? 0.18 : -0.18,0) : P2(0,0.18)))
+        }
+        verify(windows.count == (furnished ? 3 : 2),name+" tall glazing")
+    }
+    walk("West meeting \(hall) long aisle",from:V3(x(46),d,113.55),[(x(52.26),113.55),(x(52.26),122.25),(x(46),122.25)],expectY:d,area:"West \(hall) Gallery",worldSpace:true,tolerance:0.08)
+    walk("West meeting \(hall) rear aisle",from:V3(x(37.3),d,142),[(x(37.3),148.76),(x(46.85),148.76),(x(46.85),142)],expectY:d,area:"West \(hall) Gallery",worldSpace:true,tolerance:0.08)
+    walk("West meeting \(hall) open room",from:V3(x(46),d,124.55),[(x(52),124.55),(x(52),126.1),(x(55),126.1)],expectY:d,area:"West \(hall) Meeting Room 3",worldSpace:true,tolerance:0.08)
+}
 walk("West 1 hall glazing",from:V3(53.7,d,114),[(57,114)],barrier:true,expectY:d,area:"West 1 Meeting Room 2")
-walk("West 2 turn to end suite",from:V3(-25.9,d,115),[(-25.9,139.7),(-18.4,139.7),(-18.4,146)],expectY:d,area:"West 2 Meeting Room 7")
-walk("Atrium stairs to West 1 suite",from:V3(11,0,131),[(11,139.35),(24,139.35),(27,139.7),(45,139.7),(45,113.55),(49.5,113.55)],expectY:d,area:"West 1 Meeting Room 2",tolerance:0.16)
+if let i = world.teleports.firstIndex(where:{$0.name=="West 2 Entrance Stair"}) {
+    print("West corner startArea",i+1)
+    let foot:(Float,Float) = (-24.72,76.64), bend:(Float,Float) = (-27.3,74.06)
+    let landing:(Float,Float) = (-27.96,73.4), turn:(Float,Float) = (-28.84,73.6)
+    walk("West corner first flight",from:world.teleports[i].pos,[(-23.94,77.42),foot,bend,landing],expectY:2.4,area:"Atrium",worldSpace:true,tolerance:0.085)
+    walk("West corner gallery",from:nil,[turn,(-28.84,80.6)],expectY:d,area:"West 2 Gallery",worldSpace:true,tolerance:0.085)
+    walk("West corner to meeting room",from:nil,[(-28.4,113.55),(-32.9,113.55)],expectY:d,area:"West 2 Meeting Room 2",worldSpace:true,tolerance:0.1)
+    walk("West corner descent",from:nil,[(-28.4,113.55),(-28.84,81),turn,landing,bend,foot,(-23.5,77.86),(-22.3,80.55)],expectY:0,area:"Atrium",worldSpace:true,tolerance:0.085)
+    for z:Float in [85.3,98,108] {
+        walk("West corner balcony \(z)",from:V3(-28.5,d,z),[(-25.8,z)],expectY:d,area:"West 2 Gallery",worldSpace:true,tolerance:0.1)
+        walk("West corner glass \(z)",from:nil,[(-23,z)],barrier:true,expectY:d,area:"West 2 Gallery",worldSpace:true,tolerance:0.1)
+    }
+    walk("West corner below gallery",from:V3(-25.25,0,80.5),[(-25.25,85.3),(-50,85.3)],expectY:0,area:"West 2",worldSpace:true,tolerance:0.1)
+    walk("West corner landing rail",from:V3(-28.84,2.4,73.6),[(-28.84,71)],barrier:true,expectY:2.4,area:"Atrium",worldSpace:true,tolerance:0.1)
+} else { verify(false,"West corner stair destination") }
+if let i = world.teleports.firstIndex(where:{$0.name=="West 1 Gallery"}) {
+    print("West bays startArea",i+1)
+    walk("West bays shortcut to room 2",from:world.teleports[i].pos,[(46.38,113.55),(49.5,113.55)],expectY:d,area:"West 1 Meeting Room 2",worldSpace:true,tolerance:0.1)
+    walk("West bays back to lift",from:nil,[(46.38,113.55),(46.38,73.55),(43.5,73.55)],expectY:d,area:"West Lift Lobby",worldSpace:true,tolerance:0.1)
+    walk("West bays lobby to room 7",from:nil,[(46.38,73.55),(46.38,80),(45,142),(35,142),(35,146)],expectY:d,area:"West 1 Meeting Room 7",worldSpace:true,tolerance:0.1)
+} else { verify(false,"West bays shortcut") }
+for hall in [1,2] {
+    let edge:Float = hall==1 ? 43 : -27
+    let s:Float = hall==1 ? -1 : 1
+    let name = "West \(hall) Gallery"
+    for z:Float in [85.3,98,108,117,129,136] {
+        let depth:Float = z==108 ? 1.82 : 2.5
+        let goal = edge+s*(depth-0.74)
+        walk("West bays \(hall) walk \(z)",from:V3(edge-s*1.4,d,z),[(goal,z)],expectY:d,area:name,worldSpace:true,tolerance:0.09)
+        let rail = edge+s*depth
+        verify(world.solids.contains { $0.y0==d && $0.y1>d+1 && Poly.contains($0.pts,P2(rail,z)) },"West bays \(hall) glass face \(z)")
+    }
+    for z:Float in [80.56,90.7,104.25,111.65,124.37,134.3] {
+        let q = P2(edge+s*1.3,z)
+        verify(!world.prisms.contains { $0.y1==d && Poly.contains($0.pts,q) },"West bays \(hall) open air \(z)")
+        verify(world.solids.contains { $0.y0==d && $0.y1>d+1 && Poly.contains($0.pts,P2(edge,z)) },"West bays \(hall) gap guard \(z)")
+    }
+    walk("West bays \(hall) stop before gap",from:V3(edge-s*1.3,d,124.37),[(edge+s*1.8,124.37)],barrier:true,expectY:d,area:name,worldSpace:true,tolerance:0.1)
+    walk("West bays \(hall) stop at end",from:V3(edge+s*1.3,d,122.8),[(edge+s*1.3,125.7)],barrier:true,expectY:d,area:name,worldSpace:true,tolerance:0.1)
+}
+walk("West 2 turn to end suite",from:V3(-25.9,d,115),[(-28.4,115),(-28.4,142),(-18.4,142),(-18.4,146)],expectY:d,area:"West 2 Meeting Room 7")
+walk("Atrium stairs to West 1 suite",from:V3(11,0,131),[(11,139.35),(24,139.35),(24,142),(45,142),(45,113.55),(49.5,113.55)],expectY:d,area:"West 1 Meeting Room 2",tolerance:0.16)
 let fifth = World.westFifth
 for (hall,x,z,x0,x1) in [(3,Float(50.15),Float(105.2),Float(49.60),Float(50.70)),(4,8,147.6,7.37,8.63)] {
     let approach:V3 = hall == 3 ? V3(40,u,103.9) : V3(8,u,138)
@@ -727,6 +1264,38 @@ for (hall,x,z,x0,x1) in [(3,Float(50.15),Float(105.2),Float(49.60),Float(50.70))
     let path:[(Float,Float)] = [(x,z-1.3),(x,landing)]+ascent+ascent+[(x,z-1.3)]
     walk("West \(hall) gallery to 5F",from:approach,path,expectY:fifth,area:"West 5F",tolerance:0.15)
     walk("West \(hall) 5F return",from:nil,Array(path.reversed())+[(approach.x,approach.z)],expectY:u,area:"West 4F",tolerance:0.15)
+}
+if let slot = world.teleports.firstIndex(where:{$0.name=="West 4 Meeting Room 3"}) {
+    print("West fifth room startArea",slot+1)
+}
+for (hall,no,size,door,second,center,pier):(Int,Int,Float,Float,Float?,Float,Float?) in [
+    (3,2,88,92.25,101.65,96.95,101.7),(3,3,81,113.75,122.15,117.95,122.8),
+    (3,4,89,124.65,133.85,129.25,134.5),(3,0,48,141.75,nil,139.1,nil),
+    (4,5,88,-7.15,2.35,-2.4,-0.3),(4,4,85,13.55,22.75,18.15,22.8),
+    (4,3,87,25.25,34.55,29.9,34.5),(4,2,58,42.35,nil,39.75,nil)] {
+    let name = no == 0 ? "West Dressing Room" : "West \(hall) Meeting Room \(no)"
+    guard let room = world.areas.first(where:{$0.name==name && $0.level==Area.fifth}) else {
+        verify(false,name+" missing"); continue
+    }
+    func spot(_ t:Float,_ d:Float)->(Float,Float) { hall==3 ? (48.6+d,t) : (t,147+d) }
+    func position(_ t:Float,_ d:Float)->V3 {
+        let p = spot(t,d)
+        return V3(p.0,fifth,p.1)
+    }
+    verify(abs(abs(Poly.area(room.pts))-size)<0.01,name+" net area")
+    if let t = pier {
+        let p = spot(t,hall==3 ? 7.1 : 5.7)
+        verify(!Poly.contains(room.pts,P2(p.0,p.1)),name+" excludes column")
+        walk(name+" column stop",from:position(t,4),[spot(t,7.17)],barrier:true,expectY:fifth,area:name,worldSpace:true,tolerance:0.07)
+    }
+    if no==0 { continue }
+    let depth = room.pts.map { hall==3 ? $0.x-48.6 : $0.y-147 }.max()!
+    walk(name+" window aisle",from:position(door,-1.1),[spot(door,3.4),spot(center,3.4),spot(center,depth-0.64)],expectY:fifth,area:name,worldSpace:true,tolerance:0.08)
+    walk(name+" glass boundary",from:nil,[spot(center,9.1)],barrier:true,expectY:fifth,area:name,worldSpace:true,tolerance:0.08)
+    let exit = second ?? door
+    walk(name+" through room",from:nil,[spot(center,3.4),spot(exit,3.4),spot(exit,-1.1)],expectY:fifth,area:"West 5F",worldSpace:true,tolerance:0.09)
+    let clear = world.prisms.filter { $0.mat == .seat && $0.y0>fifth && Poly.contains(room.pts,$0.pts[0]) }
+    verify(clear.isEmpty,name+" open floor")
 }
 walk("West 5F connecting corridor",from:V3(47.45,fifth,92),[(47.45,145.9),(-7,145.9)],expectY:fifth,area:"West 5F")
 for (hall,no,t) in [(3,2,Float(92.25)),(3,3,113.75),(3,4,124.65),(4,2,42.35),(4,3,25.25),(4,4,13.55),(4,5,-7.15),(3,0,141.75),(4,-1,47.25)] {
@@ -794,10 +1363,35 @@ for z:Float in [157.5,168.7,180,190] {
     }
 }
 walk("W atrium->south passage", from: V3(8, 0, 130), [(8, 150), (8, 215)], expectY: 0, area: "South Passage")
-walk("W atrium stairs->2F gallery", from:V3(11,0,131),[(11,139.35),(24,139.35),(41.7,139.7),(41.7,80)],expectY:d,area:"Atrium Arrival",tolerance:0.16)
-walk("West 2 flight up",from:V3(5,0,132),[(5,139.35),(-8,139.35),(-18.4,139.7),(-18.4,146)],expectY:d,area:"West 2 Meeting Room 7",tolerance:0.16)
-walk("West 2 flight down",from:nil,[(-18.4,139.7),(-8,139.35),(5,139.35),(5,132)],expectY:0,area:"Atrium",tolerance:0.16)
-walk("West 1 flight down",from:V3(35,d,139.7),[(24,139.35),(11,139.35),(11,132)],expectY:0,area:"Atrium",tolerance:0.16)
+walk("W atrium stairs->2F gallery", from:V3(11,0,131),[(11,139.35),(24,139.35),(24,142),(45,142),(45,80),(46.38,79),(46.38,73.5),(41.7,73.5)],expectY:d,area:"Atrium Arrival",tolerance:0.16)
+walk("West 2 flight up",from:V3(5,0,132),[(5,139.35),(-8,139.35),(-8,142),(-18.4,142),(-18.4,146)],expectY:d,area:"West 2 Meeting Room 7",tolerance:0.16)
+walk("West 2 flight down",from:nil,[(-18.4,142),(-8,142),(-8,139.35),(5,139.35),(5,132)],expectY:0,area:"Atrium",tolerance:0.16)
+walk("West 1 flight down",from:V3(33,d,139.7),[(33,142),(24,142),(24,139.35),(11,139.35),(11,132)],expectY:0,area:"Atrium",tolerance:0.16)
+if let i = world.teleports.firstIndex(where:{$0.name=="West Atrium Overlook"}) {
+    print("West overlook startArea",i+1)
+    walk("West overlook across both flights",from:world.teleports[i].pos,[(33,142),(-14,142),(-14,139.5)],expectY:d,area:"Atrium Arrival",worldSpace:true,tolerance:0.12)
+} else { verify(false,"West overlook destination") }
+for side:Float in [-1,1] {
+    for offset:Float in [22,30] {
+        let x = 8+side*offset
+        walk("West overlook bay \(x)",from:V3(x,d,142),[(x,139.38)],expectY:d,area:"Atrium Arrival",worldSpace:true,tolerance:0.1)
+        walk("West overlook edge \(x)",from:nil,[(x,137)],barrier:true,expectY:d,area:"Atrium Arrival",worldSpace:true,tolerance:0.1)
+    }
+    for (a,b):(Float,Float) in [(17,18.15),(26.75,27.95)] {
+        let x = 8+side*(a+b)/2
+        verify(!world.prisms.contains { $0.y1==d && Poly.contains($0.pts,P2(x,139.8)) },"West overlook open notch \(x)")
+        for q in [P2(x,141),P2(8+side*a,139.8),P2(8+side*b,139.8)] {
+            verify(world.solids.contains { $0.y0==d && $0.y1>d+1 && Poly.contains($0.pts,q) },"West overlook notch glass \(q)")
+        }
+    }
+}
+for x:Float in [-19.35,-9.575,8,25.575,35.35] {
+    let z:Float = x==8 ? 140.55 : 141
+    let guards = world.solids.filter { s in
+        s.y0==d && s.y1>d+1 && [z,z+0.08].contains { Poly.contains(s.pts,P2(x,$0)) }
+    }
+    verify(guards.count==1,"West overlook single rear guard \(x)")
+}
 walk("West gallery return above passage",from:V3(-8,d,139.35),[(-8,141.8),(24,141.8),(24,139.35)],expectY:d,area:"Atrium Arrival",tolerance:0.16)
 for side:Float in [-1,1] {
     let inner = 8+side*3
@@ -854,6 +1448,61 @@ for y in [Float(0),d] {
         return abs(abs(edge.x)-0.707107)<0.001 && abs(abs(edge.y)-0.707107)<0.001
     },"Restaurant Street paired diagonal landing plates at "+String(y))
 }
+do {
+    let studs = world.beams.filter { $0.mat == .galleryDecal }
+    let leads = world.prisms.filter { $0.mat == .galleryGuide && $0.y0<d+0.08 }
+    verify(leads.count==1 && Poly.contains(leads[0].pts,P2(tw(370,0),-3.16)),
+           "East 2 orange line aligned on bridge approach")
+    verify(studs.count==40 && studs.allSatisfy { abs($0.p0.y-d-0.788)<0.001 },
+           "Galleria circular glass transfers on both sides of all twenty landings")
+    let bands = world.prisms.filter { $0.mat == .galleryMarble }
+    let inserts = world.prisms.filter { $0.mat == .galleryStripe }
+    let diamonds = inserts.filter { abs($0.y1-d-0.073)<0.0005 }
+    let bars = inserts.filter { abs($0.y1-d-0.078)<0.0005 }
+    verify(bars.count>560 && bars.allSatisfy { abs(Poly.area($0.pts)-0.03024)<0.001 },
+           "Paired rectangular stone inlays on five central lanes")
+    for x:Float in [303.25,348.25,391.25,436.25,480.75] {
+        let center = P2(tw(x,0),-3.825)
+        verify(diamonds.contains { Poly.contains($0.pts,center) && abs(Poly.area($0.pts)-0.6962)<0.001 } &&
+               bands.filter { abs($0.pts[0].x-center.x)<4 }.count==4,
+               "Galleria diamond and four stone bands at \(x)")
+        for dx:Float in [-0.85,0.85] {
+            walk("Crossing inside handrail tips",from:V3(x+dx,d,-7.12),[(x+dx,-0.53)],expectY:d,area:"Galleria 2F",tolerance:0.1)
+        }
+    }
+    for (a,b):(Float,Float) in [(277,300),(306.5,345),(351.5,388),(394.5,433),(439.5,477.5)] {
+        for z:Float in [-1.4,-6.25] {
+            let start = z > -4 ? a : b, dir:Float = z > -4 ? 1 : -1
+            walk("Galleria board across plate",from:V3(start-dir*2.32,d,z),[(start+dir*1.4,z)],expectY:d,area:"Galleria 2F",tolerance:0.12)
+        }
+    }
+    if let index = world.teleports.firstIndex(where:{$0.name=="East 2 Moving Walks"}) {
+        print("East 2 walks startArea",index+1)
+        walk("Crossing view to East 2",from:world.teleports[index].pos,[(tw(376,0),-3.825)],expectY:d,area:"Galleria 2F",worldSpace:true)
+    }
+}
+for (i,axis) in (EastGalleriaGrid.south+EastGalleriaGrid.north).enumerated() {
+    let x = (axis.0+axis.1)/2
+    walk("East \(i+1) inlaid aisle to lobby",from:V3(x,0,-3.75),[(x,i<3 ? 10 : -17)],expectY:0,area:"East Galleria")
+}
+for (i,axis) in (EastGalleriaGrid.south+EastGalleriaGrid.north).enumerated() {
+    let cx = (axis.0+axis.1)/2
+    let lip:Float = i<3 ? 8.6 : -15.7
+    let side:Float = i<3 ? 1 : -1
+    for hand:Float in [-1,1] {
+        let x = cx+hand*7.3
+        let name = "East \(i+1) balcony \(hand)"
+        walk(name+" approach",from:V3(x,d,lip+side*4.1),[(x,lip+side*0.86)],expectY:d,area:"Galleria",tolerance:0.08)
+        var forward = MoveInput()
+        forward.forward = 1
+        for _ in 0..<90 { rider.step(forward,dt:1.0/60,world:world) }
+        let gap = (rider.pos.z-lip)*side
+        verify(gap > -0.15 && gap < 0.45 && abs(rider.pos.y-d)<0.01,name+" pane stops movement")
+        let px = tw(x,lip)
+        verify(!world.galleryScreens.contains { abs($0.0.x-px)<2 && abs($0.0.y-lip)<0.2 },
+               name+" glass clear of railing brackets")
+    }
+}
 let aprons = world.prisms.filter { $0.mat == .galleryLanding }
 verify(aprons.count == 20 && aprons.allSatisfy { $0.y1 > d+0.075 }, "Galleria landing plates above crosswalk inlays")
 verify(world.galleryScreens.count > 60, "Galleria outer rail perforated supports")
@@ -874,6 +1523,39 @@ verify(gate.count==6 && panels.map(\.text)==["東 6・5・4","東京ビッグサ
        abs(panels[2].pos.z-panels[0].pos.z+2.85-9.4)<0.001,"East guide cases span 9.4 m in hall order")
 let hangers = world.beams.filter { $0.mat == .portalRod && abs($0.p0.x-tw(268.18,0))<0.01 && abs($0.p1.y-18.8)<0.001 }
 verify(hangers.count==4 && hangers.allSatisfy { abs($0.p0.y-d-5.3)<0.001 },"East guide suspension at lattice girder")
+do {
+    let windows = world.prisms.filter { $0.mat == .galleryWindow }
+    verify(windows.count==2 && windows.allSatisfy { abs($0.y0-10.51)<0.01 && abs($0.y1-19.96)<0.01 },
+           "Galleria clerestories above both shop rows")
+    for z:Float in [8.2,-15.3] {
+        let first:Float = z>0 ? 249.5 : 273
+        let last:Float = z>0 ? 508 : 518.5
+        let ducts = world.beams.filter { $0.mat == .galleryDuct && abs($0.p0.z-z)<1 }
+        verify(ducts.count>110 && abs(ducts[0].p0.x-tw(first,0))<0.003 &&
+               abs(ducts[ducts.count-1].p1.x-tw(last,0))<0.003 &&
+               zip(ducts,ducts.dropFirst()).allSatisfy { simd_distance($0.p1,$1.p0)<0.002 },
+               "Galleria continuous duct run at \(z)")
+        let posts = world.beams.filter { $0.mat == .portalRod && abs($0.p0.z-z)<1.2 &&
+            abs($0.p0.y-10.66)<0.002 && abs($0.p1.y-11.79)<0.002 }
+        verify(posts.count==ducts.count+1 && zip(posts,ducts).allSatisfy { abs($0.p0.x-$1.p0.x)<0.002 },
+               "Galleria maintenance rail posts follow duct bands at \(z)")
+        let braces = world.beams.filter { $0.mat == .portalRod && abs($0.p0.z-z)<0.002 &&
+            abs($0.width-0.354)<0.001 && abs($0.p0.y-10.63)<0.002 }
+        verify(braces.count>=52 && braces.count.isMultiple(of:2) && stride(from:0,to:braces.count,by:2).allSatisfy {
+            simd_distance(braces[$0].p1,braces[$0+1].p1)<0.002 &&
+            abs(braces[$0+1].p0.x-braces[$0].p0.x-8.78*1.0516)<0.002
+        },"Galleria paired tubular braces share heads at \(z)")
+    }
+    let chords = world.beams.filter { $0.mat == .portalRod && abs($0.width-0.176)<0.001 &&
+        abs($0.p0.z+21)<0.002 && abs($0.p1.z-13.4)<0.002 }
+    verify(chords.count==16,"Four Galleria girders with four full-width chords each")
+    verify(hangers.allSatisfy { rod in
+        world.prisms.contains { p in
+            p.mat == .steel && abs(p.y0-18.72)<0.002 && p.y1>=rod.p1.y &&
+            Poly.contains(p.pts,P2(rod.p1.x,rod.p1.z)) && Poly.area(p.pts)>0.18
+        }
+    },"Galleria guide supported on transverse bars")
+}
 let eastShades = world.gables.filter { $0.mat == .galleriaShade }
 verify(!eastShades.isEmpty && eastShades.allSatisfy { $0.x0 > tw(273,0) && $0.x1 < tw(518.5,0) }, "Galleria entrance and Dim Sum Terrace clear glazing")
 verify(zip(eastShades,eastShades.dropFirst()).allSatisfy { abs($0.x1-$1.x0)<0.01 }, "Continuous Galleria shade bays")
@@ -905,6 +1587,30 @@ if let i = world.teleports.firstIndex(where:{$0.name == "West Atrium Signs"}) {
     walk("West markers to atrium aisle",from:world.teleports[i].pos,[(26,101),(26,115)],expectY:0,area:"Atrium",worldSpace:true)
 }
 if let i = world.teleports.firstIndex(where:{$0.name == "West Atrium"}) { print("Atrium startArea",i+1) }
+if let i = world.teleports.firstIndex(where:{$0.name == "West Atrium Exit"}) {
+    print("Atrium exit startArea",i+1)
+    for x:Float in [5.94,10] {
+        walk("Atrium exit through vestibule at x=\(x)",from:world.teleports[i].pos,
+             [(8,80),(x,76),(x,68.2)],expectY:0,area:"West Vestibule",worldSpace:true)
+    }
+} else { verify(false,"West Atrium Exit destination") }
+if let i = world.teleports.firstIndex(where:{$0.name == "West Gallery Approach"}) {
+    print("West gallery approach startArea",i+1)
+    walk("West gallery to drink bank",from:world.teleports[i].pos,
+         [(0,89),(8,89),(8,79),(17,79),(17,72.5)],expectY:0,area:"Atrium",worldSpace:true,tolerance:0.14)
+    walk("West gallery bank to services",from:nil,[(24.15,72.5),(24.15,69)],expectY:0,area:"West Service Corridor",worldSpace:true,tolerance:0.12)
+    walk("West drink bank blocks approach",from:V3(17,0,73),[(17,70.6)],barrier:true,expectY:0,area:"Atrium",worldSpace:true,tolerance:0.12)
+} else { verify(false,"West Gallery Approach destination") }
+let galleryMenus = world.signs.filter { $0.text == "Atrium arrival directory" }
+verify(galleryMenus.count==3 && galleryMenus.contains { $0.yaw < -0.7 } && galleryMenus.contains { $0.yaw > 0.7 },
+       "Three arrival directories facing the central and diagonal approaches")
+verify(world.shelfInserts.filter { $0.yaw == 0 && abs($0.center.z-71.184)<0.002 }.count == 5,
+       "Five illuminated shelves facing West Atrium")
+let westWraps = world.signs.filter { $0.text == "Atrium column West" }
+verify(westWraps.map { $0.pos.x }.sorted() == [5.5,10.5] && westWraps.allSatisfy { abs($0.pos.z-85.3)<0.01 },
+       "West wraps aligned with the two arrival columns")
+verify(world.signs.contains { $0.text == "Atrium arrival directory" && $0.pos.y>3.8 },
+       "Arrival board above the exit route")
 let lowerJoints = world.atriumJoints.filter { $0.y == 23 }
 let upperJoints = world.atriumJoints.filter { $0.y == 25.6 }
 verify(Set(world.atriumJoints).count == 289 && lowerJoints.count == 145 && upperJoints.count == 144,
@@ -1049,8 +1755,36 @@ for y:Float in [0,u] {
         let hall = "South "+String(n)
         walk(hall+" perimeter aisle",from:V3(-77.5,y,z-3),[(-77.5,z+9)],expectY:y,area:hall,worldSpace:true)
         walk(hall+" opposite aisle",from:V3(-21.5,y,z-3),[(-21.5,z+9)],expectY:y,area:hall,worldSpace:true)
-        let covers = world.prisms.filter { $0.mat == .southCover && abs($0.y0-y-0.062)<0.001 && (($0.pts[0].y < 322) == (i == 0)) }
-        verify(covers.count == (y == 0 ? 13 : 12),hall+" main and secondary floor channels")
+        let center:Float = i == 0 ? 287.5 : 356.5
+        let covers = world.prisms.filter {
+            $0.mat == .southPit && abs($0.y0-y-0.062)<0.001 && abs(($0.pts[0].y+$0.pts[2].y)/2-center)<34.5
+        }
+        func covered(_ x:Float,_ delta:Float) -> Bool {
+            covers.contains { Poly.contains($0.pts,P2(x,center+delta)) }
+        }
+        let lamps = world.prisms.filter {
+            $0.mat == .southLamp && abs($0.y0-(y == 0 ? 12.23 : 28.01))<0.001 && abs($0.pts[0].y-center)<34.5
+        }
+        verify(lamps.count == (y == 0 ? 288 : 150),hall+" downlight layout")
+        if y == 0 {
+            verify(covers.count==14,hall+" eleven continuous runs, one angled return and two cross trenches")
+            for k in -5...5 {
+                let dz = Float(k)*5.75
+                verify(covered(-49.5,dz) && covered(-21,dz) && covered(-78,dz-(k==2 ? 0.85 : 0)),hall+" trench "+String(k))
+            }
+            verify(covered(-65.315,2) && covered(-33.685,2) && !covered(-77,2),hall+" secondary trenches")
+        } else {
+            for k in -5...5 {
+                let dz = Float(k)*5.75
+                let row = covers.filter { abs(($0.pts[0].y+$0.pts[2].y)/2-center-dz)<0.01 }
+                let paired = !k.isMultiple(of:2)
+                let doubles = row.filter { abs($0.pts[2].x-$0.pts[0].x)>1.5 }
+                verify(row.count == (k==0 ? 2 : paired ? 23 : 21) && doubles.count == (paired ? 9 : 0),
+                       hall+" lid groups "+String(k))
+                verify(covered(-66.75,dz) && covered(-32.25,dz) && covered(-49.5,dz)==(k != 0) && !covered(-47.95,dz),hall+" interrupted run "+String(k))
+            }
+        }
+        walk(hall+" floor service crossing",from:V3(-60,y,center-11),[(-60,center+11),(-72,center+11)],expectY:y,area:hall,worldSpace:true)
     }
 }
 for (i,cx) in [Float(-69.86),-59.35,-39.65,-29.14].enumerated() {
@@ -1165,13 +1899,21 @@ walk("Park diagonal from facilities",from:V3(-121.45,0,125),[(-131.6,208),(-134.
 walk("Park diagonal to shelter",from:V3(-121.9,0,254),[(-127.8,370),(-127.5,396)],expectY:0,area:"Ariake West Pier Park",worldSpace:true,tolerance:0.16)
 walk("Shelter seating",from:V3(-127.5,0,384),[(-132,384)],barrier:true,expectY:0,area:"Ariake West Pier Park",worldSpace:true)
 walk("Park square to South pier road",from:V3(-137,0,239),[(-106.95,239),(-106.95,389)],expectY:0,area:"South Pier Road",worldSpace:true)
-walk("Pier road around parking row",from:nil,[(-94.5,389),(-94.5,234)],expectY:0,area:"South Pier Road",worldSpace:true)
-for i in 0..<17 {
-    let z = 234+Float(i)*9+4.5
-    walk("Covered parking bay \(i)",from:V3(-94,0,z),[(-101.1,z)],expectY:0,area:"South Pier Road",worldSpace:true,tolerance:0.12)
+walk("Pier last enclosure blocks crossing",from:nil,[(-94.5,389)],barrier:true,expectY:0,area:"South Pier Road",worldSpace:true)
+walk("Pier road around P3 end of row",from:V3(-106.95,0,389),[(-106.95,398.1),(-94.5,398.1),(-94.5,234)],expectY:0,area:"South Pier Road",worldSpace:true)
+for (i,c) in [Float(251.4),286.7,322,357.3,392.6].enumerated() {
+    let screenZ = c-28.99
+    walk("Pier screen from park \(i)",from:V3(-106,0,screenZ),[(-100,screenZ)],barrier:true,expectY:0,area:"South Pier Road",worldSpace:true)
+    walk("Pier screen from bay \(i)",from:V3(-100,0,screenZ),[(-106,screenZ)],barrier:true,expectY:0,area:"South Pier Road",worldSpace:true)
+    walk("Pier recess \(i)",from:V3(-94,0,c),[(-99.2,c)],expectY:0,area:"South Pier Road",worldSpace:true,tolerance:0.09)
+    walk("Pier recess \(i) back",from:nil,[(-101,c)],barrier:true,expectY:0,area:"South Pier Road",worldSpace:true)
+    for j in 0..<9 {
+        let z = c-28.99+Float(j/3)*8.825+Float(j%3)*2.52
+        walk("Covered parking group \(i) stall \(j)",from:V3(-94,0,z),[(-101.1,z)],expectY:0,area:"South Pier Road",worldSpace:true,tolerance:0.12)
+    }
 }
 for z:Float in [279,349] {
-    for offset:Float in [-4,0,4] {
+    for offset:Float in [-4.62,-4,0,4,4.62] {
         walk("Pier road into hall \(z+offset)",from:V3(-96.6,0,z+offset),[(-77,z+offset)],expectY:0,area:z<300 ? "South 1" : "South 2",worldSpace:true,tolerance:0.14)
         walk("Return to pier road \(z+offset)",from:nil,[(-96.6,z+offset)],expectY:0,area:"South Pier Road",worldSpace:true,tolerance:0.14)
     }
@@ -1302,7 +2044,29 @@ let stays = world.beams.filter { $0.mat == .dark && $0.width < 0.08 && abs($0.p0
 verify(stays.count == 12 && stays.allSatisfy { min($0.p0.z,$0.p1.z) > -171 }, "Yagura stays clear elevated railway")
 walk("Yagura centre across span",from:V3(0.6,d,-222),[(0.6,-149)],expectY:d,area:"Yagura Bridge")
 walk("Station approach through glazed canopy", from: V3(0.8,d,-131), [(0.8,-98)], expectY:d, area:"Entrance Approach")
-walk("Canopy footing collision", from: V3(7.05,d,-115), [(7.05,-107)], barrier:true, expectY:d, area:"Entrance Approach")
+for x:Float in [-2.55,4.15] {
+    for s:Float in [-1,1] {
+        walk("Approach shoe collision \(x) \(s)",from:V3(x,d,-111.5+s*5),[(x,-111.5)],barrier:true,expectY:d,area:"Entrance Approach",worldSpace:true,tolerance:0.08)
+    }
+}
+walk("Approach under glass",from:V3(-7.5,d,-111.5),[(8.8,-111.5)],expectY:d,area:"Entrance Approach",worldSpace:true,tolerance:0.08)
+walk("Approach former footing clear",from:V3(7.05,d,-116),[(7.05,-105)],expectY:d,area:"Entrance Approach",worldSpace:true,tolerance:0.08)
+let approachPanes = world.prisms.filter { $0.mat == .approachGlass }
+verify(approachPanes.count==32 && approachPanes.allSatisfy {
+    abs($0.y0-d-6.67)<0.002 && abs(Poly.area($0.pts)-6.405)<0.01
+},"Plaza canopy two rows of sixteen glass panels")
+let trestles = world.beams.filter {
+    $0.mat == .portalRod && abs($0.width-0.102)<0.001 && abs($0.p0.y-d-0.48)<0.002 &&
+        abs($0.p1.y-d-6.46)<0.002 && abs($0.p0.z+111.5)<3
+}
+for x:Float in [-2.55,4.15] {
+    for z:Float in [-114.03,-108.97] {
+        let chords = trestles.filter { abs($0.p0.x-x)<0.15 && abs($0.p0.z-z)<0.15 }
+        verify(chords.count==3 && chords.allSatisfy { abs($0.p1.x-x)>0.74 || abs($0.p1.z-z)>1.1 },
+               "Plaza canopy three splayed tubes at \(x), \(z)")
+    }
+}
+
 for (bay,z) in EntranceDoor.centers.enumerated() {
     walk("Main entrance inward bay \(bay+1)",from:V3(29,d,z),[(52,z)],expectY:d,area:"Entrance Hall",worldSpace:true)
     walk("Main entrance outward bay \(bay+1)",from:nil,[(29,z)],expectY:d,area:"Entrance Plaza",worldSpace:true)
@@ -1339,7 +2103,10 @@ for side:Float in [-1,1] {
     walk("Beyond entrance posts",from:V3(11,d,outer),[(53,outer)],expectY:d,area:"Entrance Hall",worldSpace:true)
 }
 let crownFaces = world.crownSheets.filter { $0.0.y > 57 }
-verify(world.crownSheets.count-crownFaces.count == 12,"One three-sided cover per tower corner")
+let terraceWings = world.crownSheets.filter { $0.0.y < 57 }
+verify(terraceWings.count == 16 && terraceWings.allSatisfy { a,b,c in
+    a.y < c.y && simd_cross(b-a,c-a).y > 0 && abs(c.y-a.y-1.75)<0.01
+},"Twin raised wings and low central gutter at each tower corner")
 verify(crownFaces.count == 8,"Two facets per projecting conference roof")
 for axis in [0,2] {
     for sign:Float in [-1,1] {
@@ -1348,6 +2115,20 @@ for axis in [0,2] {
         verify(pair.count == 2 && pair.allSatisfy { a,b,c in
             abs((a-center)[2-axis])<0.01 && simd_cross(b-a,c-a).y>0
         },"Conference gable center and outward face \(axis) \(sign)")
+    }
+}
+let crownPosts = world.prisms.filter { $0.mat == .shellMetal && $0.y0 == 52.63 && $0.y1 == 57.2 }
+let crownGrilles = world.prisms.filter { $0.mat == .shellMetal && $0.y0 == 59.98 && $0.y1 == 61.43 }
+let crownFascia = world.beams.filter { $0.mat == .shellMetal && $0.width == 0.43 && abs($0.p0.y-57.41)<0.01 }
+for axis in [0,1] {
+    for side:Float in [-1,1] {
+        let origin = P2(0.8,0)
+        func faceDistance(_ item:PrismItem) -> Float { (item.pts[0]-origin)[axis]*side }
+        let posts = crownPosts.filter { abs(faceDistance($0)-40.1)<0.2 }
+        let dividers = crownGrilles.filter { abs(faceDistance($0)-26.6)<0.1 }
+        let lips = crownFascia.filter { abs(($0.p0-V3(0.8,0,0))[axis*2]*side-46.72)<0.01 }
+        verify(posts.count==3 && dividers.count==31 && lips.count==2,
+               "Conference roof posts, grille bays and eaves \(axis) \(side)")
     }
 }
 verify(world.prisms.filter { $0.mat == .crownGreen && abs(Poly.area($0.pts)-408.04)<0.05 }.count == 1,"Central rooftop marking")
@@ -1381,7 +2162,61 @@ for side:Float in [-1,1] {
         abs(b.p0.y-b.p1.y-41.2*22.55/46.4)<0.002
     },"Four rows of inclined glazing "+String(side))
 }
-let bayPanels = world.prisms.filter { $0.mat == .towerBay }
+// A non-colliding sheet can still block the view along a walkable aisle.
+// Trace at eye height through the actual facade triangles on all four sides.
+do {
+    let skin = MeshBuilder()
+    for f in world.frusta where f.outerOnly {
+        skin.frustum(cx:f.cx,cz:f.cz,y0:f.y0,half0:f.half0,y1:f.y1,half1:f.half1,outerOnly:true)
+    }
+    // Test the indexed mesh directly. SceneKit hit tests can return no
+    // intersections for an offscreen node, even on the positive control.
+    let mesh = skin.geometry()
+    let src = mesh.sources(for:.vertex)[0], element = mesh.elements[0]
+    let vertices = src.data.withUnsafeBytes { bytes in
+        (0..<src.vectorCount).map { i -> V3 in
+            let offset = src.dataOffset+i*src.dataStride
+            func read(_ j:Int) -> Float { bytes.loadUnaligned(fromByteOffset:offset+j*4,as:Float.self) }
+            return V3(read(0),read(1),read(2))
+        }
+    }
+    let indices = element.data.withUnsafeBytes { Array($0.bindMemory(to:Int32.self)) }
+    func crossesCladding(_ origin:V3,_ direction:V3) -> Bool {
+        for i in stride(from:0,to:indices.count,by:3) {
+            let a = vertices[Int(indices[i])]
+            let ab = vertices[Int(indices[i+1])]-a, ac = vertices[Int(indices[i+2])]-a
+            let p = simd_cross(direction,ac), det = simd_dot(ab,p)
+            if abs(det)<0.00001 { continue }
+            let delta = origin-a, q = simd_cross(delta,ab)
+            let u = simd_dot(delta,p)/det, v = simd_dot(direction,q)/det
+            let t = simd_dot(ac,q)/det
+            if u>=0 && v>=0 && u+v<=1 && t>=0 && t<=1 { return true }
+        }
+        return false
+    }
+    for s:Float in [-1,1] {
+        for across in [false,true] {
+            func blocked(_ depth:Float) -> Bool {
+                let mid = V3(0.8+(across ? 0 : s*depth),45.13,across ? s*depth : 0)
+                let ray = across ? V3(20,0,0) : V3(0,0,20)
+                return crossesCladding(mid-ray/2,ray)
+            }
+            // A ray across the centre at the back of the recess
+            // should clear the glazing, then hit the ridge above it.
+            let eye = V3(0.8+(across ? 0.03 : s*41.36),47.18,across ? s*41.36 : 0.03)
+            verify(!crossesCladding(eye,V3(0,0.45,0)) && crossesCladding(eye,V3(0,1.4,0)),
+                   "Upper window clearance and ridge \(s) \(across)")
+            verify(!blocked(32) && !blocked(36) && blocked(41.5),
+                   "7F cladding clears gallery and returns outside glazing \(s) \(across)")
+        }
+    }
+}
+let towerGlass = world.prisms.filter { $0.mat == .towerBay }
+let bayPanels = towerGlass.filter { $0.y0 < 43.55 }
+let lobbyWindows = towerGlass.filter { $0.y0 >= 43.55 }
+verify(lobbyWindows.count == 2 && lobbyWindows.allSatisfy {
+    abs($0.y0-43.55)<0.01 && abs($0.y1-47.38)<0.01
+}, "Both Conference Tower 7F lobby windows")
 verify(bayPanels.count == 4 && bayPanels.allSatisfy { abs($0.y0-35.16)<0.01 && abs($0.y1-40.12)<0.01 },
        "All four Conference Tower glazing heights")
 for axis in [0,1] {
@@ -1412,7 +2247,7 @@ verify(coffers.count==6 && lampCentres.allSatisfy { c in coffers.filter { Poly.c
 let drapes = world.prisms.filter { $0.mat == .towerCurtain }
 verify(drapes.count==1 && drapes[0].pts.allSatisfy { $0.y > -33.33 && $0.y < -29.3 },
        "Curtains sit behind the station V and outside the conference room")
-let transom = world.beams.filter { $0.mat == .pierFrame && abs($0.p0.y-46.35)<0.01 }
+let transom = world.beams.filter { $0.mat == .pierFrame && abs($0.p0.y-47.46)<0.01 }
 let towerOrigin = P2(0.8,0)
 for axis in 0...1 {
     for side:Float in [-1,1] {
@@ -1426,18 +2261,29 @@ for axis in 0...1 {
             return lateral > 4.44 && lateral < (50.61-43.53)*15.8/23.31
         },name+" upper sill supports deck inside sloping trim")
         let diagonals = world.beams.filter { b in
-            b.mat == .pierFrame && abs(b.p1.y-43.61)<0.005 &&
+            b.mat == .steel && abs(b.p1.y-43.61)<0.005 &&
             abs((P2(b.p1.x,b.p1.z)-towerOrigin)[axis]-side*41.17)<0.005
         }
         let tips = diagonals.map { (P2($0.p1.x,$0.p1.z)-towerOrigin)[1-axis] }.sorted()
-        verify(tips.count==4 && zip(tips,[-3.73,-2.26,2.26,3.73]).allSatisfy { abs($0-$1)<0.01 },
+        verify(tips.count==2 && zip(tips,[-4.18,4.18]).allSatisfy { abs($0-$1)<0.01 },
                name+" nested frame below pointed head")
+        let bars = world.prisms.filter { p in
+            p.mat == .pierFrame && p.y0>44 && p.y1<47 && p.pts.allSatisfy {
+                abs(($0-towerOrigin)[axis]*side-41.27)<0.06
+            }
+        }.sorted { $0.y0 < $1.y0 }
+        let spans = bars.map { p -> Float in
+            let u = p.pts.map { $0[1-axis] }
+            return u.max()!-u.min()!
+        }
+        verify(spans.count==3 && spans[0]>spans[1] && spans[1]>spans[2],
+               name+" three tapering glazing bars")
         let pair = transom.filter { beam in
             let start = P2(beam.p0.x,beam.p0.z)-towerOrigin
             return abs(start[axis]-side*41.3)<0.01 && abs(start[1-axis])<0.01
         }
         let ends = pair.map { (P2($0.p1.x,$0.p1.z)-towerOrigin)[1-axis] }.sorted()
-        verify(pair.count==2 && abs(ends[0]+5.7)<0.01 && abs(ends[1]-5.7)<0.01 &&
+        verify(pair.count==2 && abs(ends[0]+4.66)<0.01 && abs(ends[1]-4.66)<0.01 &&
                pair.allSatisfy { abs($0.p1.y-43.47)<0.01 },name+" pointed window head")
         for (h,depth,span):(Float,Float,Float) in [(35.53,35.23,19.88),(43.63,42.12,8.88)] {
             let decks = world.prisms.filter { p in
@@ -1508,6 +2354,19 @@ let pierFittings = world.beams.filter { b in
 }
 verify(pierFittings.count == 3 && pierFittings.allSatisfy { $0.p1.y > $0.p0.y && $0.p1.z < $0.p0.z },
        "Three inclined fittings above station-side eighth rail")
+let cityTowers = world.prisms.filter { ($0.mat == .cityGlass || $0.mat == .cityConcrete) && $0.y1>21 }
+let skylineBlocks = cityTowers.compactMap(SceneBuilder.SkylineBlock.init)
+verify(skylineBlocks.count==cityTowers.count && skylineBlocks.count>=15,
+       "Tall city buildings included in pier reflections")
+verify(zip(cityTowers,skylineBlocks).allSatisfy { tower, block in
+    let u = block.axis, v = P2(-u.y,u.x)
+    return abs(simd_length(u)-1)<0.001 && block.roof==tower.y1 && block.base==tower.y0 &&
+        tower.pts.allSatisfy { point in
+            let delta = point-block.center
+            return abs(simd_dot(delta,u))<=block.halfSize.x+0.001 &&
+                   abs(simd_dot(delta,v))<=block.halfSize.y+0.001
+        }
+},"Reflected skyline bounds contain mapped footprint and match elevations")
 let pierView = world.teleports.first { $0.name == "Tower Glass Piers" }!
 if let i = world.teleports.firstIndex(where: { $0.name == pierView.name }) { print("Glass piers startArea",i+1) }
 walk("Tower glass piers to central aisle",from:pierView.pos,[(0.8,-25)],expectY:d,area:"Entrance Plaza",worldSpace:true)
@@ -1570,6 +2429,30 @@ for board in outdoorBoards {
 for x:Float in [-2.4,3.6] {
     walk("Plaza screen clearance \(x)",from:V3(x,d,-91),[(x,-25)],expectY:d,area:"Entrance Plaza",worldSpace:true)
 }
+let plazaCaps = world.beams.filter { $0.mat == .plazaChrome && abs($0.width-0.105)<0.001 }
+let plazaSupports = world.beams.filter { $0.mat == .plazaChrome && abs($0.width-0.075)<0.001 }
+verify(plazaCaps.count==12 && world.plazaScreens.allSatisfy { screen in
+    let rise = V3(0,0.058,0)
+    return plazaCaps.contains { simd_distance($0.p0,screen.3+rise)<0.001 && simd_distance($0.p1,screen.2+rise)<0.001 }
+},"Rounded caps follow all twelve well edges")
+for cap in plazaCaps {
+    let axis = simd_normalize(cap.p1-cap.p0)
+    let length = simd_distance(cap.p1,cap.p0)
+    let shafts = plazaSupports.filter { post in
+        let t = simd_dot(post.p0-cap.p0,axis)
+        let separation = simd_length(P2(post.p0.x,post.p0.z)-P2(cap.p0.x,cap.p0.z)-P2(axis.x,axis.z)*t)
+        return t>0 && t<length && abs(separation-0.22)<0.004
+    }
+    verify(shafts.count==2*Int((length/1.72).rounded()) && shafts.allSatisfy { post in
+        let delta = post.p1-post.p0
+        return abs(delta.y-0.958)<0.001 && abs(simd_length(P2(delta.x,delta.z))-0.289)<0.001
+    },"Paired sloping supports along plaza rim at \(cap.p0)")
+}
+for z:Float in [-111.5,-70.2] {
+    verify(world.prisms.filter { $0.mat == .plazaInlay && abs($0.y1-d-0.04)<0.001 &&
+        Poly.contains($0.pts,P2(0.8,z)) && abs(Poly.area($0.pts)-34.81)<0.01 }.count==1,
+           "Plaza inset square at \(z)")
+}
 verify(world.plazaScreens.count == 12,"Three sloping panels around each terminal well")
 for side:Float in [-1,1] {
     walk("Plaza cross aisle \(side)",from:V3(0.6+side*21,d,-70.2),[(0.6-side*21,-70.2)],expectY:d,area:"Entrance Approach",worldSpace:true)
@@ -1590,6 +2473,22 @@ walk("Plaza behind seats",from:V3(48.8,d,-72),[(48.8,-68),(49.45,-67),(49.45,-43
 walk("Display base",from:V3(36,d,-48),[(36,-38)],barrier:true,expectY:d,area:"Entrance Plaza",worldSpace:true)
 walk("Around display to plaza",from:V3(27,d,-60),[(27,-46),(29,-46),(29,-36),(36,-36)],expectY:d,area:"Entrance Plaza",worldSpace:true)
 let southStop = world.teleports.first { $0.name == "South Halls Walkway" }!
+print("South walkway startArea",world.teleports.firstIndex { $0.name=="South Halls Walkway" }!+1)
+let southAprons = world.prisms.filter { $0.mat == .walkwayLanding }
+verify(southAprons.count==12 && southAprons.allSatisfy { abs($0.y1-d-0.067)<0.001 },
+       "South six lanes have flush ribbed plates at both ends")
+let blades = world.beams.filter { $0.mat == .steel && abs($0.p0.x+102.785)<0.001 && abs($0.p1.x+102.405)<0.001 }
+verify(blades.count==1560 && blades.allSatisfy { $0.p0.y>d+2.94 },"South recessed ceiling blades clear head height")
+for start:Float in [66.3,110.3,154.3] {
+    for lane:Float in [-1,1] {
+        for side:Float in [-1,1] {
+            let p = P2(-102.6+lane*0.665+side*0.49,start+10)
+            verify(world.prisms.contains { $0.mat == .safetyYellow && $0.y0>d+0.068 && Poly.contains($0.pts,p) },
+                   "South yellow edge above moving surface at \(p)")
+        }
+    }
+}
+walk("South full window aisle toward reception",from:V3(-105.6,d,42),[(-105.6,207)],expectY:d,area:"Connecting Corridor",worldSpace:true)
 verify(!world.prisms.contains { p in
     p.mat == .rail && abs(p.y0-d-1.05)<0.01 && Poly.contains(p.pts,P2(-107.72,100))
 },"South corridor window clear above sill")
@@ -1861,6 +2760,11 @@ func lobbyWalk(_ name: String, _ path: [P2], _ destination: String) {
     walk(name, from: V3(route[0].x,35.15,route[0].y), route.dropFirst().map { ($0.x,$0.y) },
          expectY: 35.15, area: destination)
 }
+walk("6F clock aisle",from:V3(21.04,35.15,-14),[(21.04,13.5)],expectY:35.15,area:"East Lobby",worldSpace:true,tolerance:0.13)
+walk("6F map to landing",from:V3(16.33,35.15,0),[(16.33,-14.02),(26.77,-14.02),(26.77,-11.37)],wait:51,expectY:43.55,area:"7F",worldSpace:true,tolerance:0.12)
+walk("7F descending lane to 6F",from:V3(25.435,43.55,12.24),[(25.435,10.02)],wait:51,expectY:35.15,area:"6F",worldSpace:true,tolerance:0.12)
+walk("6F glass by truss",from:V3(21.04,35.15,-6),[(25.44,-6)],barrier:true,expectY:35.15,area:"East Lobby",worldSpace:true,tolerance:0.13)
+walk("6F curved screen",from:V3(-24.12,35.15,0),[(-20,0)],barrier:true,expectY:35.15,area:"6F Lobby",worldSpace:true,tolerance:0.13)
 lobbyWalk("6F lobby window aisle", [P2(-25,16),P2(-25,-13.8)], "6F Lobby")
 lobbyWalk("6F lobby inner aisle", [P2(-18.96,-15.5),P2(-18.96,13.8)], "6F Lobby")
 lobbyWalk("6F lobby to 610", [P2(-24,0),P2(-24,16.54),P2(-5.6,16.54),P2(-6,20.78)], "610")
@@ -1916,6 +2820,50 @@ func seventhWalk(_ label: String, _ points: [P2], _ destination: String) {
     walk(label, from: V3(translated[0].x, 43.55, translated[0].y),
          translated.dropFirst().map { ($0.x, $0.y) }, expectY: 43.55, area: destination)
 }
+for s:Float in [-1,1] {
+    walk("7F lobby ramp \(s)",from:V3(-1.38,43.55,s*19.43),
+         [(4,s*19.43),(10.55,s*19.43)],expectY:44.51,area:"Lobby",worldSpace:true,tolerance:0.13)
+    walk("7F lobby stair descent \(s)",from:nil,[(14.13,s*21.65),(11.9,s*24.56)],
+         expectY:43.55,area:"Lobby",worldSpace:true,tolerance:0.13)
+    walk("7F lobby stair ascent \(s)",from:nil,[(14.25,s*22.19),(14.25,s*19.31)],
+         expectY:44.51,area:"Lobby",worldSpace:true,tolerance:0.13)
+    walk("7F lobby return \(s)",from:nil,[(14.25,s*15.11),(13.2,s*12.3)],
+         expectY:43.55,area:"International Conference",worldSpace:true,tolerance:0.13)
+    walk("7F lobby glass rail \(s)",from:V3(4.11,44.07,s*19.43),[(4.11,s*22)],
+         barrier:true,expectY:44.07,area:"Lobby",worldSpace:true,tolerance:0.13)
+    walk("7F lobby sofa \(s)",from:V3(2,43.55,s*24.5),[(2,s*28.57)],
+         barrier:true,expectY:43.55,area:"Lobby",worldSpace:true,tolerance:0.13)
+}
+// Use the tower-local plan points directly, including
+// intermediate turns behind the privacy screens.
+func serviceWalk(_ name:String,_ points:[P2],_ destination:String,blocked:Bool=false) {
+    let start = points[0]
+    walk("7F service "+name,from:V3(start.x+0.8,43.55,start.y),
+         points.dropFirst().map { ($0.x+0.8,$0.y) },barrier:blocked,
+         expectY:43.55,area:destination,worldSpace:true,tolerance:0.075)
+}
+for s:Float in [-1,1] {
+    let entry = [P2(15.67,s*27.88),P2(15.67,s*29.52)]
+    serviceWalk("office side men \(s)",entry+[P2(7.37,s*29.52),P2(7.37,s*33)],"Men's Washroom")
+    serviceWalk("office side women \(s)",entry+[P2(15.67,s*34.58),P2(12.61,s*34.58)],"Women's Washroom")
+    serviceWalk("smoking \(s)",[P2(-6.27,s*27),P2(-6.27,s*30.24)],"Smoking Room")
+    let z:Float = s<0 ? 20.73 : 22.4
+    serviceWalk("washroom by lifts \(s)",[P2(36,z),P2(33.55,z),P2(33.55,21.55+s*3.53),
+        P2(32.24,21.55+s*3.53),P2(32.24,21.55+s*2)],"Lift Hall")
+    let entryZ:Float = s<0 ? -10.6 : -6.93
+    let inner:Float = s<0 ? -11.07 : -6.48
+    serviceWalk("speaker side \(s)",[P2(-28.05,entryZ),P2(-29.7,entryZ),P2(-30.1,inner),
+        P2(-34.46,inner),P2(-34.46,-8.72+s*1.48)],"Speakers'")
+}
+serviceWalk("lockers",[P2(-12.72,-26.82),P2(-12.72,-30.18),P2(-11.5,-30.18)],"Coin Lockers")
+serviceWalk("pantry",[P2(-28.05,8.81),P2(-29.43,8.81),P2(-29.43,7.28),P2(-30.18,7.28)],"Pantry")
+serviceWalk("lift screen",[P2(36,20.73),P2(31.87,20.73)],"Lift Hall",blocked:true)
+serviceWalk("cloakroom counter",[P2(32.38,-9),P2(32.38,-18.2)],"Gallery",blocked:true)
+serviceWalk("relief shelf",[P2(31.1,-10),P2(27.1,-10)],"Gallery",blocked:true)
+serviceWalk("gallery seating",[P2(34,3),P2(37.25,3)],"Gallery",blocked:true)
+serviceWalk("cloakroom gallery",[P2(28.63,-22.5),P2(28.63,-15.88),P2(33,-15.88),P2(33,15.8),
+    P2(35.76,15.8),P2(35.76,20.73),P2(33.61,20.73)],"Lift Hall")
+serviceWalk("cloakroom to lift bank",[P2(32.38,-16),P2(28.56,-16),P2(28.56,-23.1)],"7F")
 for n in 1...12 {
     let center = (n <= 6 ? Float(27.3) : -13.05) - Float((n - 1) % 6) * 2.85
     let z = center + (n % 2 == 1 ? -0.72 : 0.72)
@@ -1950,6 +2898,29 @@ func eighthWalk(_ name: String, _ path: [P2], _ room: String) {
     let route = path.map { $0 + P2(8.2, -3.4) }
     walk(name, from: V3(route[0].x, 52.6, route[0].y), route.dropFirst().map { ($0.x, $0.y) }, expectY: 52.6, area: room)
 }
+func corridor8(_ title:String,_ path:[P2],_ area:String) {
+    let first = path[0]
+    walk("8F "+title,from:V3(first.x+0.8,52.6,first.y),path.dropFirst().map { ($0.x+0.8,$0.y) },expectY:52.6,area:area,worldSpace:true,tolerance:0.085)
+}
+corridor8("lifts to room 801",[P2(29.3,20.9),P2(29.3,28.66),P2(-7,28.66),P2(-7,26.04),P2(-4.04,26.04)],"801")
+corridor8("north basin corridor",[P2(15.1,-29.28),P2(15.1,-19.16),P2(9.32,-19.16),P2(9.32,-22.59),P2(6.81,-22.59)],"North Men's Washroom 8F")
+corridor8("north far door",[P2(9.32,-19.16),P2(9.32,-25.02),P2(6.81,-25.02)],"North Women's Washroom 8F")
+corridor8("south near door",[P2(13.67,28.72),P2(13.67,24.05),P2(10.93,24.05),P2(10.93,22.59),P2(8.31,22.59)],"South Men's Washroom 8F")
+corridor8("south far door",[P2(13.67,24.05),P2(10.93,24.05),P2(10.93,25.02),P2(8.31,25.02)],"South Women's Washroom 8F")
+corridor8("east gallery between lifts",[P2(29.2,20.9),P2(29.2,-25.4),P2(29.2,-29.31),P2(11,-29.31)],"Sky Dining")
+corridor8("803 to 804 around west core",[P2(-7.95,31.52),P2(-7.95,28.55),P2(-28.77,28.55),P2(-28.77,-1.82),P2(-32.8,-1.82)],"804")
+walk("8F 801 east wall",from:V3(4.85,52.6,26.04),[(7.2,26.04)],barrier:true,expectY:52.6,area:"801",worldSpace:true)
+
+let skyDiningSeats = world.prisms.filter { p in
+    (p.mat == .diningChair || p.mat == .dark) && abs(p.y0-53.09)<0.001 &&
+        abs(p.y1-53.19)<0.001 && p.pts[0].y < -27.48
+}
+verify(skyDiningSeats.count == 72 && skyDiningSeats.filter { $0.pts[0].x < -10.82 }.count == 8,
+       "8F Sky Dining seats 72 including eight in private room")
+walk("8F Sky Dining entrance",from:V3(29.8,52.6,-25.4),[(29.8,-29.3),(17.4,-29.3),(11.1,-29.3),(11.1,-31.71),(0.8,-31.71)],expectY:52.6,area:"Sky Dining",worldSpace:true,tolerance:0.1)
+walk("8F Sky Dining windows",from:nil,[(0.8,-38.6)],expectY:52.6,area:"Sky Dining",worldSpace:true,tolerance:0.1)
+walk("8F Sky Dining private room",from:nil,[(0.8,-31.71),(-10.24,-31.71),(-10.24,-29.66),(-11.8,-29.66)],expectY:52.6,area:"Private Room",worldSpace:true,tolerance:0.08)
+
 eighthWalk("801 north door", [P2(-4.45, 19), P2(-4.45, 21.5)], "801")
 eighthWalk("801 west door", [P2(-7, 26.04), P2(-4.04, 26.04)], "801")
 for x: Float in [-3.45, 3.45] {
@@ -1988,6 +2959,46 @@ verify(conferenceVisitor.pos.x < 0 && abs(conferenceVisitor.pos.z - 3.8) < 0.1 &
 let chairs = world.auditoriumSeats
 verify(chairs.count == 1000 && chairs.filter(\.movable).count == 8, "Conference room 992 fixed and eight movable chairs")
 verify(chairs.filter { $0.rear.y == 0 }.count == 708, "Conference room centre and flanks A–X")
+let boothCenters = [V3(0.9,43.55,-18),V3(19.3,43.55,0),V3(0.9,43.55,18)]
+verify(world.auditoriumBooths.count == 3 && boothCenters.allSatisfy { target in
+    world.auditoriumBooths.contains { booth in
+        let direction = P2(-booth.tangent.y,booth.tangent.x)
+        let toCenter = P2(0.8-target.x,-target.z)
+        return simd_distance(booth.origin,target)<0.01 && simd_dot(direction,toCenter)>17.9
+    }
+},"Three glazed galleries face the auditorium")
+let boothBaffles = world.beams.filter { $0.mat == .bayTrim && abs($0.width-1.624)<0.001 }
+verify(boothBaffles.count==33 && boothBaffles.allSatisfy { $0.p0.y>52.3 && $0.p1.y<53.85 && $0.p1.y>$0.p0.y },
+       "Auditorium ceiling reflectors clear booth heads and stay below ceiling")
+for angle in [P2(1,0),simd_normalize(P2(1,1))] {
+    let seat = AuditoriumSeat(origin:.zero,rear:angle,movable:false,startsBank:true,row:0,number:27)
+    let chairMesh = MeshBuilder()
+    MeshBuilder.auditoriumSeat(seat) { _ in chairMesh }
+    let bounds = chairMesh.geometry().boundingBox
+    let reach:Float = angle.y==0 ? 0.333 : 0.4
+    verify(abs(Float(bounds.max.y)-1.115)<0.01 && abs(Float(bounds.min.y))<0.001 &&
+           Float(bounds.min.z) >= -reach && Float(bounds.max.z) <= reach &&
+           Float(bounds.min.x) >= -reach && Float(bounds.max.x) <= reach,
+           "Auditorium seat mesh fits the row at orientation \(angle)")
+}
+verify(chairs.filter { $0.startsBank }.count == 104, "Three banks per main row and 32 diagonal banks")
+let addresses = Set(chairs.map { AuditoriumSeat.address(row:$0.row,number:$0.number) })
+verify(addresses.count==1000 && chairs.allSatisfy { (0..<24).contains($0.row) && (1...53).contains($0.number) },
+       "One unique chart address per seat")
+let chartFlanks = [4,5,6,8,10,11,11,11,11,11,11,11,11,11,11,11,11,11,11,10,9,7,5,4]
+for (i,letter) in "ABCDEFGHIJKLMNOPQRSTUVWX".enumerated() {
+    let flank = chartFlanks[i]
+    let line = chairs.filter { $0.row==i }
+    let straight = line.filter { $0.rear.y==0 }.sorted { $0.origin.z>$1.origin.z }
+    let sides = line.filter { $0.rear.y != 0 }
+    let first = i<7 ? 3 : 1
+    let expected = "ABCDEFGHIJLMNPQS".contains(letter) ? Array(first...10)+Array(44...(54-first)) : []
+    verify(straight.map(\.number)==Array((22-flank)...(32+flank)) && sides.map(\.number).sorted()==expected &&
+           sides.allSatisfy { ($0.number<11) == ($0.origin.z>0) },
+           "Seating chart direction and ranges in row \(letter)")
+}
+verify(Set(chairs.filter(\.movable).map { AuditoriumSeat.address(row:$0.row,number:$0.number) }) ==
+       Set(["H11","H12","H13","H14","H40","H41","H42","H43"]), "Movable seats on outer edges of H")
 let separated = chairs.indices.allSatisfy { i in
     chairs[(i+1)...].allSatisfy { simd_distance_squared(chairs[i].origin, $0.origin) >= 0.52 * 0.52 }
 }
@@ -2011,8 +3022,12 @@ for z: Float in [-3.8, 3.8] {
     auditoriumWalk("Auditorium rear to front \(z)", V3(14.4, 44.83, z), [(-9.7, z)], 43.55)
     auditoriumWalk("Auditorium front to rear \(z)", V3(-9.7, 43.55, z), [(14.5, z)], 44.83)
 }
-auditoriumWalk("Auditorium cross aisle", V3(-1.26, 43.55, -10), [(-1.26, 10)], 43.55)
+auditoriumWalk("Auditorium cross aisle", V3(-2.23, 43.55, -10), [(-2.23, 10)], 43.55)
 auditoriumWalk("Auditorium rear stairs", V3(17.62, 43.55, 3.8), [(13, 3.8)], 44.67)
+for side:Float in [-1,1] {
+    auditoriumWalk("Aisle between straight and angled banks \(side)",V3(-2.23,43.55,side*11.6),[(9,side*11.6)],43.55)
+}
+auditoriumWalk("Conference opposite stage steps", V3(-11.52, 43.55, -9.48), [(-13.3, -7.7), (-14, 0)], 44.3)
 auditoriumWalk("Conference stage steps", V3(-11.52, 43.55, 9.48), [(-13.3, 7.7), (-14, 0)], 44.3)
 if let lot = world.areas.first(where: { $0.name == EastLot.name }) {
     let bays = world.parkingBays
@@ -2537,6 +3552,25 @@ for height: Float in [4.9, 5.8] {
 }
 if CommandLine.arguments.count == 3 { exit(failures == 0 ? 0 : 1) }
 let scene = SceneBuilder.makeScene(world: world)
+// Compare the emitted front triangles to the 2.741 m² projected land
+// area calculated from the simplified Natural Earth rings.
+if let relief = scene.rootNode.childNode(withName:"6F world map relief",recursively:true)?.geometry,
+   let src = relief.sources(for:.vertex).first {
+    var faceArea:Float = 0
+    src.data.withUnsafeBytes { bytes in
+        func vertex(_ i:Int) -> V3 {
+            let offset = src.dataOffset+i*src.dataStride
+            func read(_ j:Int) -> Float { bytes.loadUnaligned(fromByteOffset:offset+j*4,as:Float.self) }
+            return V3(read(0),read(1),read(2))
+        }
+        let indices = relief.elements[0].data.withUnsafeBytes { Array($0.bindMemory(to:Int32.self)) }
+        for i in stride(from:0,to:indices.count,by:3) {
+            let a = vertex(Int(indices[i])), b = vertex(Int(indices[i+1])), c = vertex(Int(indices[i+2]))
+            if min(a.y,b.y,c.y)>0.04 { faceArea += simd_length(simd_cross(b-a,c-a))/2 }
+        }
+    }
+    verify(abs(faceArea-2.7412)<0.035,"6F world clock relief land area \(faceArea)")
+} else { verify(false,"6F clock wall map geometry") }
 if let node = scene.rootNode.childNode(withName:"Station fascia lettering",recursively:false),
    let text = node.geometry as? SCNText {
     let (a,b) = node.boundingBox
@@ -2648,6 +3682,13 @@ if let surface = scene.rootNode.childNodes.compactMap({ $0.geometry?.firstMateri
         verify((0.4...0.85).contains(darkest),"Yagura projected upper stay")
         verify(deckValue(x-0.37,z)>0.93 && deckValue(x+0.37,z)>0.93,"Yagura sun either side of upper stay")
     } else { verify(false,"Yagura upper stay and sun present") }
+    let shadedFeet = plazaSupports.filter { b in
+        let u = CGFloat(b.p0.x), v = CGFloat(b.p0.z)
+        let dx = CGFloat(b.p0.x-b.p1.x)*2.4, dz = CGFloat(b.p0.z-b.p1.z)*2.4
+        return deckValue(u,v)+0.08 < deckValue(u+dx,v+dz)
+    }
+    verify(!plazaSupports.isEmpty && shadedFeet.count*10>plazaSupports.count*8,
+           "Plaza supports grounded in the deck shade map")
     verify(deckValue(8.9,-152)>0.93,"Yagura open outer lane in daylight")
     verify((0.4...0.85).contains(deckValue(-9,-152)),"Yagura canopy shade registered on deck")
     verify((0.4...0.85).contains(deckValue(0,-5)),"Tower shade registered below conference floor")
@@ -2676,7 +3717,82 @@ func shot(_ name: String, _ pos: V3, yaw: Float, pitch: Float = 0, worldSpace: B
     cam.simdEulerAngles = V3(pitch, yaw, 0)
     let image = renderer.snapshot(atTime: 0, with: CGSize(width: 1280, height: 800), antialiasingMode: .multisampling4X)
     let rep = NSBitmapImageRep(data: image.tiffRepresentation!)!
-    if name == "tower-elevation" || name == "tower-braces" || name == "east-cover" {
+    // Project the virtual lamp images through the fixed 60 degree camera.
+    // Compare each highlight with stone on either side of the same row.
+    if name == "gallery-star" {
+        func red(_ x:Int,_ y:Int) -> CGFloat {
+            var sum:CGFloat = 0
+            for i in -8...8 {
+                for j in -8...8 {
+                    sum += rep.colorAt(x:x+i,y:y+j)?.usingColorSpace(.sRGB)?.redComponent ?? 0
+                }
+            }
+            return sum/289
+        }
+        let pale = min(red(435,356),red(845,356))
+        let dark = max(red(640,356),red(264,356),red(1016,356))
+        verify(pale>dark+0.25 && red(640,610)<pale-0.25,
+               "East 2 green diamond surrounds pale stone and dark centre")
+    }
+    if name == "galleria-stone" {
+        // The long beam crosses the lane centre between two sunlit panes.
+        func patch(_ x:Int,_ y:Int) -> CGFloat {
+            var sum:CGFloat = 0
+            for u in (x-4)...(x+4) {
+                for v in (y-4)...(y+4) {
+                    sum += rep.colorAt(x:u,y:v)?.usingColorSpace(.sRGB)?.redComponent ?? 0
+                }
+            }
+            return sum/81
+        }
+        let dark = patch(610,640)
+        verify(dark>0.25 && min(patch(520,640),patch(790,640))>dark+0.11,
+               "Galleria frame shade separates sunlit stone on both sides")
+    }
+    if name == "hall-polish" || name == "hall-polish-end" {
+        let pairs:[Float] = name == "hall-polish" ? [82.5,86.9,91.3,95.7] : [140.8]
+        let focal = 400/tan(Float.pi/6)
+        let drop = pos.y+16.53-2*(World.deck+0.07)
+        var visible = 0
+        for pair in pairs {
+            for offset:Float in [-0.32,0.32] {
+                let run = pair+offset-pos.x
+                let depth = run*cos(pitch)-drop*sin(pitch)
+                let row = Int((400+focal*(drop*cos(pitch)+run*sin(pitch))/depth).rounded())
+                for side:Float in [-1,1] {
+                    let col = Int((640+side*focal*4.08/depth).rounded())
+                    guard (16..<1264).contains(col), (0..<800).contains(row) else { continue }
+                    func sample(_ x:Int) -> CGFloat {
+                        rep.colorAt(x:x,y:row)?.usingColorSpace(.sRGB)?.greenComponent ?? 0
+                    }
+                    if sample(col) > (sample(col-16)+sample(col+16))/2+0.049 { visible += 1 }
+                }
+            }
+        }
+        verify(visible>=pairs.count*3,"Paired pendant reflections on "+name)
+    }
+    if name.hasPrefix("tower-skyline") {
+        if let geo = scene.rootNode.childNodes.compactMap({ $0.geometry }).first(where: {
+            $0.firstMaterial?.name == "Pier glazing"
+        }) {
+            let original = geo.materials
+            geo.materials = [SceneBuilder.pierGlazing([])]
+            let clear = renderer.snapshot(atTime:0,with:CGSize(width:1280,height:800),antialiasingMode:.multisampling4X)
+            geo.materials = original
+            let reference = NSBitmapImageRep(data:clear.tiffRepresentation!)!
+            var changed = 0
+            for y in stride(from:220,to:525,by:3) {
+                for x in stride(from:540,to:780,by:3) {
+                    if let a = rep.colorAt(x:x,y:y)?.usingColorSpace(.sRGB),
+                       let b = reference.colorAt(x:x,y:y)?.usingColorSpace(.sRGB),
+                       b.greenComponent-a.greenComponent>0.009 { changed += 1 }
+                }
+            }
+            print(name,"skyline samples",changed)
+            verify(changed>50,"Mapped towers visible in "+name)
+        } else { verify(false,"Pier glass available for reflection comparison") }
+    }
+    if name == "tower-point" || name == "tower-elevation" || name == "tower-braces" || name == "east-cover" {
         // Fixed camera patches on one pyramid and inside the opening.
         // Mean sRGB brightness, not physical luminance. Allow for different GPUs.
         func brightness(_ x:Int,_ y:Int) -> CGFloat {
@@ -2696,6 +3812,11 @@ func shot(_ name: String, _ pos: V3, yaw: Float, pitch: Float = 0, worldSpace: B
             print("East slab and two steel plate brightness samples",slab,lid,cross)
             verify(slab>0.59 && slab<0.92 && slab-max(lid,cross)>0.06 && min(lid,cross)>0.35,
                    "Both service runs distinguishable from pale slab")
+        } else if name == "tower-point" {
+            let left = brightness(610,290), right = brightness(670,290)
+            let sheet = min(brightness(420,290),brightness(860,290))
+            verify(min(left,right)>0.05 && max(left,right)<sheet*0.53,
+                   "Both sides of the recessed ridge sit in shade")
         } else if name == "tower-braces" {
             let glazing = brightness(622,307)
             print("Tower centre pier glass brightness",glazing)
@@ -2706,8 +3827,20 @@ func shot(_ name: String, _ pos: V3, yaw: Float, pitch: Float = 0, worldSpace: B
             verify(tip>0.54 && tip<0.86 && tip-base>0.08 && base-opening>0.06,"Cladding daylight gradient and shaded opening")
         }
     }
-    if name.hasPrefix("east-") || name.hasPrefix("garden-") || name.hasPrefix("court-") || name.hasPrefix("street-") || name.hasPrefix("eastway-") || name.hasPrefix("north-") || name.hasPrefix("galleria-") || name.hasPrefix("hall-") || name == "entrance-hall" || name.hasPrefix("plaza-") || name.hasPrefix("tower-") || name.hasPrefix("rooftop-") || name.hasPrefix("west-hall-") || name.hasPrefix("west-upper-") || name == "west-combined" || name == "west2-lookout" {
+    let southHallView = name.hasPrefix("ariake-yard-") || name.hasPrefix("pier-gate-") || name.hasPrefix("south-yard-") || name.hasPrefix("south-hall-") || name.hasPrefix("south-grid-") || name.hasPrefix("south-pits-")
+    if southHallView || name.hasPrefix("conference-") || name.hasPrefix("west-staff") || name.hasPrefix("west5-") || name.hasPrefix("west2-room") || name.hasPrefix("west-bays") || name.hasPrefix("west-corner") || name.hasPrefix("west-services") || name.hasPrefix("west-lift") || ["west-bank","west-combs","west-head","west-midrise","west-rise"].contains(name) || name.hasPrefix("west-approach") || name=="west-folds" || name=="west-inlays" || name.hasPrefix("east-") || name.hasPrefix("garden-") || name.hasPrefix("court-") || name.hasPrefix("street-") || name.hasPrefix("eastway-") || name.hasPrefix("north-") || name.hasPrefix("gallery-") || name == "galleria" || name.hasPrefix("galleria-") || name.hasPrefix("hall-") || name == "entrance-hall" || name.hasPrefix("plaza-") || name.hasPrefix("tower-") || name.hasPrefix("rooftop-") || name.hasPrefix("west-hall-") || name.hasPrefix("west-upper-") || name == "west-combined" || name == "west2-lookout" {
         // Metal substitutes magenta on material compilation failure.
+        if name=="hall-south-wc-stalls" {
+            // The green cap of the old 1F portrait sign crossed the aisle.
+            var green = 0
+            for y in stride(from:445,to:620,by:2) {
+                for x in stride(from:480,to:720,by:2) {
+                    if let c = rep.colorAt(x:x,y:y)?.usingColorSpace(.sRGB),
+                       c.greenComponent > c.redComponent+0.12 && c.greenComponent > c.blueComponent+0.07 { green += 1 }
+                }
+            }
+            verify(green==0,"South 2F aisle clear of green 1F marker")
+        }
         var missing = 0
         for y in stride(from: 0, to: rep.pixelsHigh, by: 16) {
             for x in stride(from: 0, to: rep.pixelsWide, by: 16) {
@@ -2739,6 +3872,22 @@ shot("room103",V3(53,Player.eye,0.79),yaw:-2,pitch:-0.21)
 shot("room104",V3(51.16,Player.eye,5.48),yaw:-2.08,pitch:-0.15)
 shot("foyer1",V3(51.5,Player.eye,-9.4),yaw:-1.56,pitch:0.02)
 shot("cloak1",V3(54,Player.eye,-9),yaw:-2.92,pitch:0.05)
+shot("conference-8f-hall",V3(19.78,54.18,28.7),yaw:1.56,pitch:0.016,worldSpace:true)
+shot("conference-8f-west",V3(-27.97,54.18,11.14),yaw:0.08,pitch:0,worldSpace:true)
+shot("conference-8f-services",V3(16.92,54.18,24.94),yaw:1.39,pitch:0.03,worldSpace:true)
+shot("conference-8f-basin",V3(10.5,54.18,-22.58),yaw:1.29,pitch:-0.07,worldSpace:true)
+
+shot("conference-dining",V3(7.83,54.18,-31.55),yaw:0.75,pitch:-0.045,worldSpace:true)
+shot("conference-dining-window",V3(0.8,54.18,-35.84),yaw:-0.91,pitch:-0.17,worldSpace:true)
+shot("conference-dining-entry",V3(17.4,54.18,-29.08),yaw:1.49,pitch:0.052,worldSpace:true)
+shot("conference-dining-private",V3(-11.8,54.18,-29.66),yaw:1.71,pitch:-0.15,worldSpace:true)
+
+shot("conference-clock",V3(22.85,36.73,-0.11),yaw:.pi/2,pitch:0.045,worldSpace:true)
+shot("conference-clock-detail",V3(19.86,36.73,0),yaw:.pi/2,pitch:0.09,worldSpace:true)
+shot("conference-escalator-base",V3(21.03,36.73,-12.4),yaw:-2.62,pitch:0.04,worldSpace:true)
+shot("conference-escalator-up",V3(26.77,36.73,-14.56),yaw:3.03,pitch:0.29,worldSpace:true)
+shot("conference-lounge-arc",V3(-25.05,36.73,-7.42),yaw:-2.76,pitch:0.032,worldSpace:true)
+shot("conference-lounge-seats",V3(-22.42,36.73,4.82),yaw:0.61,pitch:-0.13,worldSpace:true)
 shot("lobby6", V3(-16.8,36.73,9.55),yaw:-0.19,pitch:-0.08)
 shot("support6", V3(36.86,36.73,13.74),yaw:0,pitch:0.15)
 shot("office621", V3(40.25,36.73,12.6),yaw:3.03,pitch:-0.13)
@@ -2756,6 +3905,29 @@ shot("room802", V3(3.72, 54.18, 27.64), yaw: -2.17, pitch: -0.1)
 shot("room803", V3(2.2, 54.18, 27.13), yaw: 2.72, pitch: -0.22)
 shot("room804", V3(-22.9, 54.18, -5.22), yaw: 1.36, pitch: -0.14)
 shot("room805", V3(-22.9, 54.18, -1.13), yaw: .pi / 2, pitch: -0.15)
+shot("conference-bolsters",V3(-10.33,45.14,-1.55),yaw:-1.97,pitch:-0.45,worldSpace:true)
+shot("conference-pan",V3(-9.7,44.86,1.47),yaw:-1.07,pitch:-0.61,worldSpace:true)
+shot("conference-cloak-well",V3(35.71,45.13,-5.73),yaw:0.36,pitch:0.24,worldSpace:true)
+shot("conference-cloak-seating",V3(32.15,45.13,-11.4),yaw:-2.72,pitch:0.01,worldSpace:true)
+shot("conference-cloak-counter",V3(33.18,45.13,-12.7),yaw:0,pitch:0.04,worldSpace:true)
+shot("conference-cloak-relief",V3(35.55,45.13,-10.6),yaw:1.56,pitch:0.17,worldSpace:true)
+shot("conference-service-east",V3(38.01,45.13,21.46),yaw:1.59,pitch:0,worldSpace:true)
+shot("conference-service-lockers",V3(-11.86,45.13,-27.43),yaw:-0.32,pitch:-0.15,worldSpace:true)
+shot("conference-service-screen",V3(15.98,45.13,29.72),yaw:1.59,pitch:-0.05,worldSpace:true)
+shot("conference-service-basins",V3(13.92,45.13,-35.72),yaw:2.54,pitch:-0.12,worldSpace:true)
+shot("conference-service-pantry",V3(-28.63,45.13,8.43),yaw:0.46,pitch:-0.16,worldSpace:true)
+shot("conference-foyer-north",V3(-9.9,45.13,-23.7),yaw:-1.4,pitch:0.012,worldSpace:true)
+shot("conference-foyer-south",V3(9.16,45.13,23.08),yaw:1.86,pitch:0.015,worldSpace:true)
+shot("conference-foyer-ramp",V3(-4.55,45.13,20.34),yaw:-1.67,pitch:0.06,worldSpace:true)
+shot("conference-foyer-stair",V3(10.45,45.13,-26.48),yaw:-2.51,pitch:0.01,worldSpace:true)
+shot("conference-foyer-window",V3(0.8,45.13,21.17),yaw:.pi,pitch:0.035,worldSpace:true)
+shot("conference-foyer-return",V3(13.9,46.09,-19.4),yaw:-3.04,pitch:-0.2,worldSpace:true)
+shot("conference-address",V3(0.19,45.01,0),yaw:.pi/2,pitch:-0.68,worldSpace:true)
+shot("conference-plates",V3(-1.51,45,1.25),yaw:1.87,pitch:-0.31,worldSpace:true)
+shot("conference-diagonal",V3(5.3,52.52,13.67),yaw:.pi/2,pitch:-1.35,worldSpace:true)
+shot("conference-plan",V3(0.8,52.39,0),yaw:.pi/2,pitch: -.pi/2,worldSpace:true)
+shot("conference-glazing",V3(1,48.7,7.2),yaw:0.04,pitch:0.082,worldSpace:true)
+shot("conference-gallery",V3(-10.92,45.88,4.1),yaw:-1.14,pitch:0.07,worldSpace:true)
 shot("conference-rear", V3(auditorium.pos.x + 7.4, auditorium.pos.y + Player.eye, auditorium.pos.z - 3.4),
      yaw: auditorium.yaw, pitch: auditorium.pitch)
 shot("conference-stage", V3(-4.8, 44.3 + Player.eye, -3.4), yaw: -.pi / 2, pitch: 0.12)
@@ -2791,6 +3963,45 @@ shot("annex-roofs", V3(598,72,150), yaw:-0.12, pitch:-0.47,worldSpace:true)
 shot("east-7-wide", V3(588, Player.eye, -28), yaw: -0.65, pitch: 0.14)
 for (i, dest) in world.teleports.filter({ $0.name.hasPrefix("South Hall ") }).enumerated() {
     shot("south-hall-\(i + 1)", dest.pos + V3(0, Player.eye, 0), yaw: dest.yaw, pitch: dest.pitch)
+}
+shot("south-yard-inland1",V3(-6.32,1.58,279),yaw:-1.57,pitch:-0.22,worldSpace:true)
+shot("south-yard-inland2",V3(-6.32,1.58,348.5),yaw:-1.57,pitch:-0.22,worldSpace:true)
+shot("south-yard-exit",V3(-4.66,1.58,282.2),yaw:-2.64,pitch:0.035,worldSpace:true)
+shot("south-yard-columns",V3(-3.95,1.58,263.4),yaw:-2.83,pitch:-0.06,worldSpace:true)
+shot("south-yard-stencil",V3(-4.6,1.58,346),yaw:-1.57,pitch:-0.57,worldSpace:true)
+shot("south-yard-line",V3(-4.68,1.58,362.1),yaw:-0.25,pitch:-0.09,worldSpace:true)
+shot("ariake-yard-overview",V3(-24,151,329),yaw:-1.98,pitch:-0.95,worldSpace:true)
+shot("ariake-yard-west",V3(77,31,334),yaw:0.05,pitch:-0.19,worldSpace:true)
+shot("ariake-yard-road",V3(4.78,1.58,305),yaw:3.07,pitch:0.03,worldSpace:true)
+shot("ariake-yard-south",V3(1.46,16.58,327.8),yaw:-1.99,pitch:-0.13,worldSpace:true)
+shot("ariake-yard-p3",V3(-6,World.upper+14,426),yaw:-2.34,pitch:-0.18,worldSpace:true)
+shot("ariake-yard-siding",V3(48,7.2,358),yaw:-0.63,pitch:-0.17,worldSpace:true)
+shot("ariake-yard-curve",V3(35,22,278),yaw:-0.29,pitch:-0.44,worldSpace:true)
+shot("ariake-yard-roofs",V3(29,109,618),yaw:0.26,pitch:-0.75,worldSpace:true)
+shot("south-yard-drive",V3(4.78,1.58,305),yaw:3.07,pitch:-0.04,worldSpace:true)
+shot("south-yard-screen",V3(-6,1.58,349),yaw:-1.57,pitch:0.03,worldSpace:true)
+shot("south-yard-cove",V3(-4,1.58,344),yaw:2.73,pitch:0.06,worldSpace:true)
+shot("south-yard-high",V3(0.54,u+1.58,340),yaw:2.35,pitch:0.52,worldSpace:true)
+shot("south-yard-span",V3(-3,1.58,267),yaw:3.04,pitch:0.34,worldSpace:true)
+shot("south-yard-jamb",V3(-1.9,1.58,351.5),yaw:1.91,pitch:0.075,worldSpace:true)
+shot("south-yard-1",V3(0.96,1.58,279),yaw:1.57,pitch:0.09,worldSpace:true)
+shot("south-yard-2",V3(-2.4,1.58,336),yaw:2.82,pitch:0.12,worldSpace:true)
+shot("south-yard-3",V3(1.04,u+1.58,286.75),yaw:1.57,pitch:0.17,worldSpace:true)
+shot("south-yard-4",V3(-2,u+1.58,341),yaw:2.83,pitch:0.14,worldSpace:true)
+shot("south-yard-end1",V3(-57.6,1.58,219),yaw:.pi,pitch:0.1,worldSpace:true)
+shot("south-yard-end3",V3(-57,u+1.58,232),yaw:.pi,pitch:0.08,worldSpace:true)
+shot("south-yard-hall3",V3(-57,u+1.58,262),yaw:0,pitch:0.075,worldSpace:true)
+shot("south-yard-turn",V3(-36,u+1.58,233),yaw:-1.69,pitch:0.03,worldSpace:true)
+shot("south-yard-return",V3(-16,u+1.58,279.5),yaw:-1.56,pitch:0.05,worldSpace:true)
+shot("south-yard-side",V3(-2,1.58,274),yaw:2.05,pitch:0.17,worldSpace:true)
+shot("south-pits-lower",V3(-62.9,1.58,289.27),yaw:0.84,pitch:-0.67,worldSpace:true)
+shot("south-pits-upper",V3(-54.3,u+1.58,283.62),yaw:0.46,pitch:-0.76,worldSpace:true)
+shot("south-pits-row",V3(-76,u+1.58,295.2),yaw:-1.42,pitch:-0.22,worldSpace:true)
+shot("south-grid-lower",V3(-60,1.58,279.7),yaw:-2.39,pitch:0.33,worldSpace:true)
+shot("south-grid-upper",V3(-58,u+1.58,347),yaw:-2.51,pitch:0.4,worldSpace:true)
+shot("south-pits-overview",V3(-49.5,u+11.8,290),yaw:0,pitch:-1.43,worldSpace:true)
+if let i = world.teleports.firstIndex(where:{$0.name=="South Hall 3"}) {
+    print("South 3 startArea",i+1)
 }
 shot("south-five-corridor",V3(-80.62,south5+Player.eye,391.8),yaw:-1.93,pitch:0.025,worldSpace:true)
 shot("south-meeting-5",V3(-74.35,south5+Player.eye,396.18),yaw:1.12,pitch:-0.095,worldSpace:true)
@@ -2857,11 +4068,23 @@ shot("west2-lookout",V3(-63,Player.eye,185),yaw:-0.72,pitch:0.17)
 shot("west1-lookout",V3(71,Player.eye,169),yaw:0.81,pitch:0.29)
 shot("west1-shutter",V3(81,Player.eye,123),yaw:-1.86,pitch:0.24)
 shot("west2-steel",V3(-46,Player.eye,87),yaw:2.88,pitch:0.76)
+shot("west-staff-lockers",V3(44.03,u+Player.eye,93.14),yaw:-2.5,pitch:-0.1,worldSpace:true)
+shot("west-staff-office",V3(15.03,u+Player.eye,143.66),yaw:-1.35,pitch:-0.08,worldSpace:true)
+shot("west-staff-meeting",V3(-7.17,u+Player.eye,144.87),yaw:-1.24,pitch:-0.12,worldSpace:true)
+shot("west-staff-return",V3(-5.38,Player.eye,142.24),yaw:-2.16,pitch:-0.1,worldSpace:true)
 shot("west4-office",V3(22.48,u+Player.eye,144.3),yaw:1.25,pitch:-0.15)
 shot("west3-meeting",V3(45.8,u+Player.eye,121),yaw:0.18,pitch:-0.14)
+shot("west2-room-clock",V3(52.26,d+Player.eye,121.87),yaw:-0.14,pitch:0.01,worldSpace:true)
+shot("west2-room-open",V3(49.11,d+Player.eye,124.54),yaw:-1.24,pitch:-0.02,worldSpace:true)
+shot("west2-room-return",V3(-30.25,d+Player.eye,145.61),yaw:-2.76,pitch:-0.08,worldSpace:true)
+shot("west2-room-blinds",V3(-33.35,d+Player.eye,132.66),yaw:1.91,pitch:0.03,worldSpace:true)
 shot("west2-room",V3(49.25,d+Player.eye,113.65),yaw:-2.56,pitch:-0.12,worldSpace:true)
 shot("west2-gallery",V3(-28.2,d+Player.eye,142.7),yaw:0.55,pitch:-0.04,worldSpace:true)
 shot("west2-hall",V3(72,Player.eye,119),yaw:2.04,pitch:0.28,worldSpace:true)
+shot("west5-side",V3(50.08,fifth+Player.eye,113.75),yaw:-2.36,pitch:0,worldSpace:true)
+shot("west5-clock",V3(52.2,fifth+Player.eye,122.03),yaw:0.12,pitch:0,worldSpace:true)
+shot("west5-open",V3(29.85,fifth+Player.eye,148.1),yaw:3.14,pitch:0.02,worldSpace:true)
+shot("west5-hall",V3(28,u+Player.eye,170),yaw:-0.2,pitch:0.36,worldSpace:true)
 shot("west5-room",V3(25.4,fifth+Player.eye,148.4),yaw:-2.03,pitch:-0.13,worldSpace:true)
 shot("west5-corridor",V3(47.45,fifth+Player.eye,114),yaw:.pi,pitch:-0.04,worldSpace:true)
 shot("west5-stairs",V3(8,u+Player.eye,144),yaw:.pi,pitch:0.16,worldSpace:true)
@@ -2905,19 +4128,69 @@ for (i,venue) in streetVenues.enumerated() {
     shot("street-room-\(i)",streetPos(t,w+(w > 12 ? 1 : -1),Player.eye),yaw:yaw,pitch:-0.1)
 }
 shot("north-roof",V3(178,42,-43),yaw:0.96,pitch:-0.67,worldSpace:true)
-shot("north-aisle",V3(124.485,d+Player.eye,-51.535),yaw:-0.87,pitch:0.055,worldSpace:true)
+shot("north-posters",streetPos(24,4.8,d+Player.eye),yaw:-0.27,pitch:0.016,worldSpace:true)
+shot("north-cases",streetPos(34,4.4,d+Player.eye),yaw:.pi/4,pitch:0.02,worldSpace:true)
+shot("south-posters",V3(73,d+Player.eye,24),yaw:2.98,pitch:0.025,worldSpace:true)
+shot("south-cases",V3(69.2,d+Player.eye,27.8),yaw:-.pi*0.75,pitch:0.03,worldSpace:true)
+shot("north-aisle",streetPos(5.225,13.925,d+Player.eye),yaw:-.pi/4,pitch:0.065,worldSpace:true)
+shot("north-polish",streetPos(10,15,d+Player.eye),yaw:-0.97,pitch:-0.28,worldSpace:true)
+shot("north-cross",streetPos(19,11.8,d+Player.eye),yaw:-1.84,pitch:-0.09,worldSpace:true)
+shot("north-stays",streetPos(7,13.8,d+Player.eye),yaw:-1.19,pitch:0.46,worldSpace:true)
+shot("north-guard",streetPos(21,11.5,d+Player.eye),yaw:1.69,pitch:-0.25,worldSpace:true)
 shot("north-concourse",V3(125.5,d+1.58,-44.5),yaw: -.pi/4,pitch:0.075,worldSpace:true)
 shot("north-fold",V3(135,d+1.58,-56),yaw: -0.93,pitch:0.28,worldSpace:true)
 shot("north-turn",V3(149,d+1.58,-71),yaw: -1.54,pitch:0.065,worldSpace:true)
 shot("north-return",V3(154,d+1.58,-75),yaw: 3 * .pi/4,pitch:0.08,worldSpace:true)
-shot("west-approach",V3(62.4,d+1.58,23.4),yaw: 3 * .pi/4,pitch:0.04,worldSpace:true)
+shot("west-approach",V3(65.6,d+1.58,22.4),yaw: 3 * .pi/4,pitch:0.04,worldSpace:true)
+shot("west-folds",V3(59,d+1.58,29),yaw: 3 * .pi/4,pitch:0.41,worldSpace:true)
+shot("west-inlays",V3(55,d+1.58,34),yaw:2.05,pitch:-0.28,worldSpace:true)
 shot("west-diagonal",V3(53,d+1.58,34),yaw: 3 * .pi/4,pitch:0.075,worldSpace:true)
-shot("west-rise",V3(55.5,d+1.58,37),yaw: 2.73,pitch:0.26,worldSpace:true)
+shot("west-bays-overlook",V3(33,d+Player.eye,139.76),yaw:1.07,pitch:-0.16,worldSpace:true)
+shot("west-bays-return",V3(-22,d+Player.eye,139.44),yaw:-1.34,pitch:-0.18,worldSpace:true)
+shot("west-bays-stairs",V3(13,Player.eye,121),yaw:-2.54,pitch:0.25,worldSpace:true)
+shot("west-services-pantry2",V3(-28.95,d+Player.eye,143.66),yaw:1.48,pitch:0.03,worldSpace:true)
+shot("west-services-pantry",V3(45.55,d+Player.eye,143.66),yaw:-1.48,pitch:0.03,worldSpace:true)
+shot("west-services-sink",V3(48.92,d+Player.eye,144.02),yaw:0,pitch:-0.09,worldSpace:true)
+shot("west-services-return",V3(-32.12,d+Player.eye,145.58),yaw:1.22,pitch:0.04,worldSpace:true)
+shot("west-services-basin",V3(-36.68,d+Player.eye,144.12),yaw:0.26,pitch:-0.13,worldSpace:true)
+shot("west-bays",V3(46.38,d+Player.eye,75.45),yaw:2.95,pitch:0.04,worldSpace:true)
+shot("west-bays-lift",V3(46.5,d+Player.eye,81.4),yaw:0.37,pitch:-0.06,worldSpace:true)
+shot("west-bays-glass",V3(41.43,d+Player.eye,88.95),yaw:2.12,pitch:-0.16,worldSpace:true)
+shot("west-bays-room",V3(44.55,d+Player.eye,110.2),yaw:-3.05,pitch:-0.05,worldSpace:true)
+shot("west-bays-ends",V3(-25.67,d+Player.eye,136.55),yaw:-0.38,pitch:-0.19,worldSpace:true)
+shot("west-bays-floor",V3(33.8,Player.eye,92),yaw:-2.72,pitch:0.27,worldSpace:true)
+shot("west-corner",V3(-22.3,Player.eye,80.55),yaw:0.62,pitch:0.18,worldSpace:true)
+shot("west-corner-turn",V3(-28.81,2.4+Player.eye,73.46),yaw:-3.08,pitch:0.39,worldSpace:true)
+shot("west-corner-return",V3(-28.6,d+Player.eye,82.4),yaw:-0.14,pitch:-0.32,worldSpace:true)
+shot("west-corner-gallery",V3(-28.4,d+Player.eye,83.3),yaw:-2.88,pitch:-0.05,worldSpace:true)
+shot("west-corner-overlook",V3(-25.63,d+Player.eye,86.4),yaw:-2.25,pitch:-0.18,worldSpace:true)
+shot("west-corner-side",V3(-18.2,Player.eye,87),yaw:0.75,pitch:0.22,worldSpace:true)
+shot("west-services",V3(23.15,Player.eye,75.28),yaw:-0.27,pitch:0.08,worldSpace:true)
+shot("west-services-corridor",V3(24.15,Player.eye,69.9),yaw:0,pitch:0,worldSpace:true)
+shot("west-services-nursery",V3(20,Player.eye,66.01),yaw:2.12,pitch:-0.16,worldSpace:true)
+shot("west-services-changing",V3(20.28,Player.eye,61.37),yaw:1.96,pitch:-0.12,worldSpace:true)
+shot("west-services-doors",V3(9,Player.eye,78),yaw:0.13,pitch:0.07,worldSpace:true)
+shot("west-services-west2",V3(-9,Player.eye,81.8),yaw:0.53,pitch:0.12,worldSpace:true)
+shot("west-lift",V3(40.8,u+Player.eye,70.4),yaw:-2.63,pitch:0.06,worldSpace:true)
+shot("west-lift-lobby",V3(41.13,d+Player.eye,71.99),yaw:-2.54,pitch:0.02,worldSpace:true)
+shot("west-lift-ground",V3(43.5,Player.eye,71.64),yaw:.pi,pitch:0,worldSpace:true)
+shot("west-lift-gallery",V3(38.5,u+Player.eye,62.8),yaw:-3.02,pitch:0.22,worldSpace:true)
+shot("west-bank",V3(63.7,d+Player.eye,35.9),yaw:3 * .pi/4,pitch:0.16,worldSpace:true)
+shot("west-combs",V3(58.6,d+Player.eye,41),yaw:3 * .pi/4,pitch:-0.16,worldSpace:true)
+shot("west-head",V3(38.4,u+Player.eye,61.2),yaw:-.pi/4,pitch:-0.18,worldSpace:true)
+shot("west-midrise",V3(48.95,11.88,50.65),yaw:3 * .pi/4,pitch:0.36,worldSpace:true)
+shot("west-rise",V3(53.4,d+1.58,35.6),yaw: -2.92,pitch:0.26,worldSpace:true)
 shot("west-rise-top",V3(38,u+1.58,63.7),yaw: -0.65,pitch:-0.18,worldSpace:true)
 shot("west-window",V3(27,d+1.58,57),yaw: -0.78,pitch:0.07,worldSpace:true)
 shot("west-atrium", V3(8, 1.58, 88), yaw: .pi, pitch: 0.17)
 shot("hall-atrium-stairs",V3(8,1.58,132),yaw:-2.17,pitch:0.24)
 shot("hall-atrium-descent",V3(24,7.18,139.35),yaw:1.57,pitch:-0.5)
+shot("hall-gallery-approach",V3(0,1.58,95),yaw:-0.45,pitch:0.09,worldSpace:true)
+shot("hall-gallery-cabinets",V3(15,1.58,76),yaw:-0.38,pitch:-0.095,worldSpace:true)
+shot("hall-gallery-soffit",V3(8,1.58,84),yaw:0,pitch:0.49,worldSpace:true)
+shot("hall-gallery-glazing",V3(3,1.58,92),yaw:0.63,pitch:0.09,worldSpace:true)
+shot("hall-atrium-exit",V3(8,1.58,99.3),yaw:0,pitch:0.015,worldSpace:true)
+shot("hall-atrium-directory",V3(8,1.58,91.5),yaw:0,pitch:0.25,worldSpace:true)
 shot("hall-atrium-flights",V3(8,1.58,121),yaw:.pi,pitch:0.15)
 shot("hall-arrival-head",V3(32,d+1.58,70.5),yaw:2.58,pitch:-0.26)
 shot("hall-arrival-foot",V3(16,1.58,90),yaw:-0.78,pitch:0.24)
@@ -2931,6 +4204,77 @@ shot("west-mosaic", V3(8, 11, 86), yaw: .pi, pitch: -0.46)
 shot("west-balcony", V3(19, d + 1.58, 76), yaw: 2.36, pitch: 0.07)
 shot("west-glass", V3(8, 1.58, 107.3), yaw: .pi, pitch: 1.34)
 shot("west-landing",V3(-9.695,14.97,122.5),yaw:.pi,pitch:0.17)
+let treadNodes = scene.rootNode.childNodes.filter { $0.name == "Moving treads" }
+let ramps = world.solids.filter { $0.conveyor>0 }
+let beltCount = ramps.reduce(0) { $0+($1.oneWay ? 1 : 2) }
+verify(treadNodes.count == beltCount && beltCount>0,"Moving tread mesh on all \(beltCount) lanes")
+if let material = treadNodes.first?.geometry?.firstMaterial {
+    verify(treadNodes.allSatisfy { $0.geometry?.firstMaterial === material },"All belts share one simulation clock")
+    var aligned = 0
+    for node in treadNodes {
+        let p = node.simdPosition
+        let dir = -node.simdWorldFront
+        let motion = P2(dir.x,dir.z)*World.beltSpeed
+        let q = P2(p.x,p.z)+motion*0.1
+        if let v = world.conveyorVelocity(at:q,y:p.y), simd_distance(v,motion)<0.001 { aligned += 1 }
+    }
+    verify(aligned == beltCount,"Tread direction matches rider on \(aligned) of \(beltCount) lanes")
+    let pitch = SceneBuilder.treadPitch
+    let halfCycle = SceneBuilder.advanceTreads(0,dt:pitch/(2*World.beltSpeed))
+    let fullCycle = SceneBuilder.advanceTreads(halfCycle,dt:pitch/(2*World.beltSpeed))
+    verify(abs(halfCycle-pitch/2)<0.0001 && abs(fullCycle)<0.0001,"Tread clock wraps at one pitch")
+    func captureBelt(_ name:String,_ phase:Float) -> [CGFloat] {
+        material.setValue(NSNumber(value:phase),forKey:"beltTravel")
+        shot(name,V3(-9.695,1.58,97.28),yaw:.pi,pitch:-0.52,worldSpace:true)
+        let frame = NSBitmapImageRep(data:try! Data(contentsOf:URL(fileURLWithPath:"\(out)/\(name).png")))!
+        var result:[CGFloat] = []
+        for y in stride(from:200,to:600,by:4) {
+            for x in stride(from:515,to:765,by:5) {
+                result.append(frame.colorAt(x:x,y:y)?.usingColorSpace(.sRGB)?.redComponent ?? 0)
+            }
+        }
+        return result
+    }
+    let start = captureBelt("hall-treads-start",0)
+    let mid = captureBelt("hall-treads-half",halfCycle)
+    let end = captureBelt("hall-treads-cycle",fullCycle)
+    let moving = zip(start,mid).filter { abs($0-$1)>0.05 }.count
+    let mismatch = zip(start,end).filter { abs($0-$1)>0.05 }.count
+    print("Tread rendered pixel changes",moving,"cycle differences",mismatch)
+    verify(moving>100 && mismatch<50,"Treads move under a fixed camera and repeat at one pitch")
+}
+if let rail = scene.rootNode.childNode(withName:"Moving handrails",recursively:false)?.geometry,
+   let rubber = rail.firstMaterial {
+    // Isolate the handrail clock. The adjacent treads and camera stay fixed.
+    let interval = SceneBuilder.handrailRepeat
+    let dt = 0.25/World.beltSpeed
+    let delta = SceneBuilder.advanceHandrails(0,dt:dt)
+    verify(abs(delta-SceneBuilder.advanceTreads(0,dt:dt))<0.0001,"Handrail and tread horizontal speeds agree")
+    let wrapped = SceneBuilder.advanceHandrails(delta,dt:(interval-delta)/World.beltSpeed)
+    verify(abs(wrapped)<0.0001,"Rubber loop repeats without clock drift")
+    func grip(_ name:String,_ phase:Float) -> [CGFloat] {
+        rubber.setValue(NSNumber(value:phase),forKey:"handrailTravel")
+        shot(name,V3(-102.6,d+1.56,65.08),yaw:.pi,pitch:-0.78,worldSpace:true)
+        let data = try! Data(contentsOf:URL(fileURLWithPath:"\(out)/\(name).png"))
+        let frame = NSBitmapImageRep(data:data)!
+        var result:[CGFloat] = []
+        for y in stride(from:80,to:740,by:3) {
+            for x in stride(from:460,to:820,by:3) {
+                result.append(frame.colorAt(x:x,y:y)?.usingColorSpace(.sRGB)?.redComponent ?? 0)
+            }
+        }
+        return result
+    }
+    let a = grip("hall-rails-start",0)
+    let b = grip("hall-rails-advance",delta)
+    let c = grip("hall-rails-repeat",wrapped)
+    let changes = zip(a,b).filter { abs($0-$1)>0.025 }.count
+    let drift = zip(a,c).filter { abs($0-$1)>0.025 }.count
+    print("Handrail rendered pixel changes",changes,"cycle differences",drift)
+    verify(changes>60 && drift<30,"Opposing handrails animate independently of the treads and repeat")
+} else { verify(false,"Moving handrails present") }
+shot("hall-rails-west",V3(-8.25,1.17,95.55),yaw:2.45,pitch:-0.29,worldSpace:true)
+shot("hall-rails-south",V3(-102.6,d+1.58,62),yaw:.pi,pitch:-0.22,worldSpace:true)
 shot("hall-long-foot",V3(-9.695,1.58,92),yaw:.pi,pitch:0.28)
 shot("hall-long-landing",V3(-11.305,u+1.58,131),yaw:0,pitch:-0.33)
 shot("hall-long-side",V3(3,1.58,105),yaw:2.01,pitch:0.38)
@@ -2973,6 +4317,9 @@ shot("plaza-corner-plan",V3(0.6,d+89,-70.2),yaw:.pi,pitch:-1.569,worldSpace:true
 shot("plaza-boards",V3(1.6,d+Player.eye,-42),yaw:-2.54,pitch:0.02,worldSpace:true)
 shot("plaza-approach",V3(0.8,d+Player.eye,-92),yaw:.pi,pitch:0.075,worldSpace:true)
 shot("plaza-wells",V3(0.6,d+43,-70.2),yaw:.pi,pitch:-1.56,worldSpace:true)
+shot("plaza-paving",V3(0.8,d+Player.eye,-88.72),yaw:.pi,pitch:-0.126,worldSpace:true)
+shot("plaza-inlay",V3(0.8,d+Player.eye,-75.45),yaw:.pi,pitch:-0.36,worldSpace:true)
+shot("plaza-posts",V3(2.53,d+Player.eye,-87.82),yaw:-2.39,pitch:-0.32,worldSpace:true)
 shot("plaza-screen",V3(3.4,d+1.58,-89),yaw:-2.55,pitch:-0.14,worldSpace:true)
 shot("plaza-daylight",V3(1.6,1.82,-75.5),yaw:-1.48,pitch:0.52,worldSpace:true)
 shot("plaza-crossing",V3(-20,d+1.58,-70.2),yaw:-1.57,pitch:-0.04,worldSpace:true)
@@ -2983,7 +4330,16 @@ shot("yagura-shelter",V3(-7.9,d+Player.eye,-201),yaw:.pi,pitch:0.17)
 shot("yagura-span",V3(34,14,-137),yaw:0.74,pitch:-0.12)
 shot("tower-crown-plan",V3(0.8,159,0),yaw:0,pitch: -.pi/2,worldSpace:true)
 shot("tower-crown-oblique",V3(91,86,-103),yaw:2.422,pitch:-0.24,worldSpace:true)
+shot("tower-crown-wings",V3(55,55,-55),yaw:2.36,pitch:-0.04,worldSpace:true)
+shot("tower-crown-detail",V3(0.8,57,-67),yaw:.pi,pitch:0.055,worldSpace:true)
 shot("tower-crown-bay",V3(0.8,58,-83),yaw:.pi,pitch:-0.025,worldSpace:true)
+for (label,count) in [("S1",25),("S2",17)] {
+    let paint = scene.rootNode.childNodes.filter { $0.name == "South yard "+label }
+    verify(paint.count==count && paint.allSatisfy {
+        $0.simdPosition.y>0.06 && $0.simdPosition.y<0.09 &&
+        ($0.simdPosition.z<322)==(label=="S1") && abs($0.simdPosition.x+2.64)<0.01
+    },"Inland parking stencil "+label)
+}
 verify(scene.rootNode.childNodes.filter { $0.name?.hasPrefix("Terminal marking ") == true }.count == 5,"Driveway road paint")
 shot("plaza-ariake-water",V3(-216,4,-94),yaw:-1.98,pitch:0.12,worldSpace:true)
 shot("plaza-ariake-deck",V3(-132,7.18,-67.5),yaw:-1.57,pitch:0.05,worldSpace:true)
@@ -3019,6 +4375,9 @@ shot("tower-approach", V3(0.8, d + 1.58, -163), yaw: .pi, pitch: 0.14)
 shot("tower-soffit",V3(0.8,d+1.58,-41),yaw:.pi,pitch:0.78,worldSpace:true)
 shot("tower-diamond",V3(0.8,d+1.58,0),yaw:.pi,pitch:1.57,worldSpace:true)
 shot("tower-lamps",V3(0.8,d+1.58,-69),yaw:.pi,pitch:0.74,worldSpace:true)
+shot("plaza-canopy-front",V3(0.8,d+Player.eye,-128),yaw:.pi,pitch:0.205,worldSpace:true)
+shot("plaza-canopy-leg",V3(0.8,d+Player.eye,-116.48),yaw:2.78,pitch:0.34,worldSpace:true)
+shot("plaza-canopy-soffit",V3(-6.4,d+Player.eye,-111.48),yaw:-1.57,pitch:0.67,worldSpace:true)
 shot("tower-canopy", V3(0.8,d+1.58,-112),yaw:.pi,pitch:0.24)
 shot("tower-front", V3(0.8,d+1.58,-126),yaw:.pi,pitch:0.21)
 if let lens = cam.camera {
@@ -3042,11 +4401,14 @@ if let lens = cam.camera {
     shot("tower-braces",V3(17,d+1.58,-75),yaw:-2.98,pitch:0.205,worldSpace:true)
     lens.fieldOfView = original
 }
+shot("tower-skyline",V3(10,d+1.58,-60),yaw:-2.68,pitch:0.29,worldSpace:true)
+shot("tower-skyline-side",V3(13,d+1.58,-60),yaw:-2.76,pitch:0.29,worldSpace:true)
 shot("tower-brace-return",V3(-16,d+Player.eye,-67),yaw:2.96,pitch:0.221,worldSpace:true)
 shot("tower-glass-piers",pierView.pos+V3(0,Player.eye,0),yaw:pierView.yaw,pitch:pierView.pitch,worldSpace:true)
 shot("tower-vestibule",V3(35.5,d+Player.eye,-22.4),yaw:1.57,pitch:0.02,worldSpace:true)
 shot("tower-pier",V3(40,d+1.58,-32),yaw:2.41,pitch:0.35,worldSpace:true)
 shot("tower-elevation",V3(0.8,d+Player.eye,-100),yaw:.pi,pitch:0.297,worldSpace:true)
+shot("tower-point",V3(0.8,40,-61),yaw:.pi,pitch:0.278,worldSpace:true)
 shot("tower-bay",V3(0.8,30,-62),yaw:.pi,pitch:0.33,worldSpace:true)
 if let i = world.teleports.firstIndex(where:{$0.name=="Plaza Directory"}) {
     let view = world.teleports[i]
@@ -3071,14 +4433,75 @@ if let bank = scene.rootNode.childNode(withName:"Plaza LED",recursively:false) {
 }
 shot("plaza-display",V3(27,d+1.58,-60),yaw:-2.76,pitch:0.16,worldSpace:true)
 shot("south-upper",V3(-95.35,u+Player.eye,285.5),yaw:-0.54,pitch:0.075,worldSpace:true)
+shot("hall-south-side-entry",V3(-95.73,u+1.57,268.18),yaw:-1.28,pitch:0.03,worldSpace:true)
+shot("hall-south-office-turn",V3(-85.69,u+1.57,267.45),yaw:0.94,pitch:-0.04,worldSpace:true)
+shot("hall-south-side-exit",V3(-80.4,u+1.57,338.66),yaw:1.39,pitch:0.04,worldSpace:true)
+shot("hall-south-shutter",V3(-90.47,u+1.57,274.34),yaw:-2.16,pitch:0.19,worldSpace:true)
 shot("south-four-entry",V3(-95.55,u+Player.eye,340),yaw:-2.54,pitch:0.09,worldSpace:true)
+shot("hall-south-bridge",V3(-94.35,u+1.56,307.2),yaw:0.73,pitch:-0.08,worldSpace:true)
+shot("hall-south-apron",V3(-99.45,u+1.56,302.7),yaw:0,pitch:-0.36,worldSpace:true)
+shot("hall-south-bank",V3(-95.4,d+1.55,275.3),yaw:2.56,pitch:0.085,worldSpace:true)
+shot("hall-south-return",V3(-95.2,u+1.56,375.1),yaw:0.92,pitch:-0.07,worldSpace:true)
 shot("south-upper-landing",V3(-99,u+Player.eye,304),yaw:-1.05,pitch:0,worldSpace:true)
 shot("south-office-counter",V3(-88.34,u+Player.eye,260.5),yaw:3.04,pitch:-0.12,worldSpace:true)
+shot("south-three-pair",V3(-74.4,u+1.58,257.5),yaw:-0.55,pitch:0.035,worldSpace:true)
+shot("south-three-row",V3(-39.3,u+1.58,257.8),yaw:-0.6,pitch:0.03,worldSpace:true)
+shot("south-three-1",V3(-78.34,u+1.58,250.76),yaw:-0.98,pitch:-0.08,worldSpace:true)
+shot("south-three-2",V3(-69.68,u+1.58,250.73),yaw:-0.85,pitch:-0.21,worldSpace:true)
+shot("south-three-2-return",V3(-67.57,u+1.58,247.22),yaw:3.12,pitch:-0.18,worldSpace:true)
+shot("south-three-3",V3(-42.94,u+1.58,245.17),yaw:-2.76,pitch:-0.04,worldSpace:true)
+shot("south-three-5",V3(-31.63,u+1.58,250.11),yaw:0,pitch:-0.06,worldSpace:true)
+shot("south-three-7",V3(-21.12,u+1.58,252.94),yaw:0,pitch:0.06,worldSpace:true)
+shot("hall-south-landing1",V3(-86.4,1.58,240.75),yaw:-0.8,pitch:0.24,worldSpace:true)
+shot("hall-south-landing2",V3(-72.1,d+1.58,227.86),yaw:2.26,pitch:0.37,worldSpace:true)
+shot("hall-south-landing4",V3(-85.62,16.58,238.95),yaw:-0.88,pitch:-0.28,worldSpace:true)
+shot("hall-south-landing-wall",V3(-87.4,d+1.58,238.31),yaw:-1.82,pitch:0.17,worldSpace:true)
+shot("hall-south-landing-glass",V3(-84.31,d+1.58,225.06),yaw:-1.04,pitch:0.4,worldSpace:true)
+shot("hall-south-landing-exterior",V3(-46,22.58,205),yaw:2.19,pitch:-0.21,worldSpace:true)
+shot("hall-south-landing-side",V3(-85.11,u+1.58,234.15),yaw:-0.91,pitch:-0.19,worldSpace:true)
+shot("hall-south-landing-top",V3(-81.45,u+1.58,241.19),yaw:-0.63,pitch:-0.19,worldSpace:true)
+shot("hall-south-wc-below",V3(-57.5,1.59,247.1),yaw:.pi,pitch:0.31,worldSpace:true)
+shot("hall-south-wc-sign",V3(-72.1,d+1.58,246.71),yaw:2.36,pitch:0.084,worldSpace:true)
+shot("hall-south-wc-vanity",V3(-64.36,d+1.59,251.1),yaw:1.26,pitch:-0.14,worldSpace:true)
+shot("hall-south-wc-stalls",V3(-51.69,d+1.59,251.84),yaw:1.56,pitch:-0.065,worldSpace:true)
+shot("hall-south-wc-island",V3(-72.13,d+1.59,253.24),yaw:-1.46,pitch:-0.13,worldSpace:true)
+shot("hall-south-wc-wide",V3(-48.94,d+1.58,251.17),yaw:2.98,pitch:-0.115,worldSpace:true)
+shot("hall-south-ab-wide",V3(-20.91,d+1.58,243.74),yaw:1.23,pitch:0.085,worldSpace:true)
+shot("hall-south-ab-return",V3(-44.14,d+1.58,243.94),yaw:-1.22,pitch:0.105,worldSpace:true)
+shot("hall-south-ab-light",V3(-30.6,d+1.58,237.6),yaw:0.84,pitch:0.83,worldSpace:true)
+shot("hall-south-ab-entry",V3(-33.72,d+1.58,248.64),yaw:-0.04,pitch:0.19,worldSpace:true)
+shot("hall-south-one-gallery",V3(-40.1,d+1.58,246.63),yaw:-2.95,pitch:0.01,worldSpace:true)
+shot("hall-south-one-counter",V3(-40.38,d+1.58,254.18),yaw:-1.2,pitch:-0.06,worldSpace:true)
+shot("hall-south-one-four",V3(-14.25,d+1.58,253.6),yaw:1.17,pitch:-0.09,worldSpace:true)
+shot("hall-south-two-gallery",V3(-67.65,d+1.58,391.66),yaw:2.79,pitch:0.01,worldSpace:true)
+shot("hall-south-two-five",V3(-44.74,d+1.58,396.055),yaw:-1.2,pitch:-0.06,worldSpace:true)
+shot("hall-south-paired-doors",V3(-95.3,d+1.58,277.93),yaw:-1.57,pitch:0.035,worldSpace:true)
+shot("hall-south-meeting-one",V3(-89.35,d+1.58,276.86),yaw:-1.05,pitch:-0.105,worldSpace:true)
+shot("hall-south-meeting-two",V3(-82.82,d+1.58,349.37),yaw:1.99,pitch:-0.09,worldSpace:true)
+shot("hall-south-meeting-clock",V3(-83.22,d+1.58,275.9),yaw:2.11,pitch:0.025,worldSpace:true)
+shot("hall-south-meeting-aisle",V3(-95.3,d+1.58,345.11),yaw:-2.34,pitch:0.065,worldSpace:true)
+shot("hall-south-one-office",V3(-87.04,Player.eye,258.85),yaw:-2.81,pitch:-0.08,worldSpace:true)
+shot("hall-south-two-office",V3(-87.03,Player.eye,334.63),yaw:0.09,pitch:-0.13,worldSpace:true)
+shot("hall-south-sink",V3(-86.92,Player.eye,261.49),yaw:2.66,pitch:-0.11,worldSpace:true)
+shot("hall-south-lockers",V3(-87.03,Player.eye,331.86),yaw:0.22,pitch:-0.06,worldSpace:true)
+shot("hall-south-door",V3(-80.4,Player.eye,257.6),yaw:1.74,pitch:0.02,worldSpace:true)
 shot("south-office",V3(-89.24,u+Player.eye,261.92),yaw:-0.93,pitch:-0.16,worldSpace:true)
+shot("hall-south-maps",V3(-90.05,d+1.4,224.19),yaw: -.pi/2,pitch:-0.04,worldSpace:true)
+shot("hall-south-desk",V3(-95.2,d+1.58,223.3),yaw:-2.36,pitch:0.035,worldSpace:true)
+shot("hall-south-turn",V3(-95.55,d+1.58,224.8),yaw:-2.93,pitch:0.055,worldSpace:true)
+shot("hall-south-wood",V3(-97.65,d+1.58,305.1),yaw:-2.28,pitch:0.19,worldSpace:true)
+shot("hall-south-relief",V3(-93.3,d+2.4,310.6),yaw:-2.29,pitch:0.55,worldSpace:true)
 shot("south-reception",V3(-97.2,d+Player.eye,222.6),yaw:-2.2,pitch:0.02,worldSpace:true)
+shot("hall-south-daylight",V3(-96.9,d+1.55,302.3),yaw:-3.03,pitch:0.16,worldSpace:true)
+shot("hall-south-glazing",V3(-97.2,d+1.55,252),yaw:2.21,pitch:0.18,worldSpace:true)
+shot("hall-south-fold",V3(-96.9,d+1.55,304.3),yaw:-2.74,pitch:0.68,worldSpace:true)
 shot("south-concourse",V3(-95.2,d+Player.eye,248),yaw:.pi,pitch:0.105,worldSpace:true)
 shot("south-one-door",V3(-97,d+Player.eye,318),yaw:-0.73,pitch:0.14,worldSpace:true)
-shot("south-gallery-ride",V3(-98.235,d+Player.eye,278),yaw:.pi,pitch:0.27,worldSpace:true)
+shot("south-gallery-ride",V3(-98.795,d+Player.eye,274.5),yaw:.pi,pitch:0.27,worldSpace:true)
+shot("hall-south-plate",V3(-102.6,d+Player.eye,62.55),yaw:.pi,pitch:-0.43,worldSpace:true)
+shot("hall-south-duct",V3(-103.75,d+Player.eye,59.4),yaw:.pi,pitch:0.49,worldSpace:true)
+shot("hall-south-wall",V3(-105.3,d+Player.eye,61.5),yaw:-2.27,pitch:-0.035,worldSpace:true)
+shot("hall-south-reverse",V3(-103.265,d+Player.eye,104.2),yaw:0,pitch:-0.25,worldSpace:true)
 shot("south-corridor",southStop.pos+V3(0,Player.eye,0),yaw:southStop.yaw,pitch:southStop.pitch,worldSpace:true)
 shot("south-belt",V3(-101.935,d+Player.eye,99),yaw:.pi,pitch:-0.19,worldSpace:true)
 shot("south-return",V3(-105.6,d+Player.eye,197),yaw:0,pitch:0.02,worldSpace:true)
@@ -3256,6 +4679,15 @@ shot("pier-square",V3(-135.8,Player.eye,213),yaw:-2.8,pitch:0.018,worldSpace:tru
 shot("pier-shelter",V3(-136.5,Player.eye,370),yaw:-2.56,pitch:0.04,worldSpace:true)
 shot("pier-rail",V3(-134.8,Player.eye,323),yaw:0.36,pitch:-0.07,worldSpace:true)
 shot("pier-aerial",V3(-200,97,161),yaw:-2.41,pitch:-0.62,worldSpace:true)
+shot("pier-gate-1",V3(-101.2,1.58,279),yaw:-1.57,pitch:0.075,worldSpace:true)
+shot("pier-gate-2",V3(-99,1.58,344),yaw:-1.96,pitch:0.10,worldSpace:true)
+shot("pier-gate-through",V3(-87,1.58,349),yaw:-1.57,pitch:0.1,worldSpace:true)
+shot("pier-gate-return",V3(-74,1.58,279),yaw:1.57,pitch:0.1,worldSpace:true)
+shot("pier-gate-bays",V3(-93.7,1.58,357),yaw:1.28,pitch:0.0,worldSpace:true)
+shot("pier-gate-frame",V3(-95,1.58,270),yaw:-2.97,pitch:0.09,worldSpace:true)
+shot("pier-gate-outside",V3(-107.4,1.58,303),yaw:-2.83,pitch:0.08,worldSpace:true)
+shot("pier-gate-row",V3(-96,1.58,262),yaw:0.98,pitch:-0.02,worldSpace:true)
+shot("pier-gate-end",V3(-106.4,1.58,400),yaw:-0.81,pitch:0.04,worldSpace:true)
 shot("pier-parking",V3(-93.5,Player.eye,269),yaw:2.82,pitch:0.04,worldSpace:true)
 shot("pier-lane",V3(-106.95,Player.eye,268),yaw:3.07,pitch:0.04,worldSpace:true)
 shot("west2-entry",V3(-94.6,Player.eye,82.4),yaw:-1.79,pitch:0.11,worldSpace:true)
@@ -3282,11 +4714,30 @@ shot("hall-banner-west",V3(90,d+Player.eye,-4.15),yaw:2.38,pitch:0.305,worldSpac
 shot("hall-banner-exit",V3(59,d+Player.eye,-1.1),yaw:.pi/2,pitch:0.22,worldSpace:true)
 shot("north-banner-run",streetPos(0,22,d+Player.eye),yaw:-1.59,pitch:0.144,worldSpace:true)
 shot("north-banner-detail",streetPos(14,27,d+Player.eye),yaw:-2.11,pitch:0.215,worldSpace:true)
+shot("hall-folds",V3(64.4,d+1.58,-10.6),yaw:-0.82,pitch:0.61,worldSpace:true)
+shot("hall-folds-west",V3(101.7,d+1.58,2.6),yaw:-2.28,pitch:0.6,worldSpace:true)
+shot("hall-polish",V3(66.2,d+1.58,-4.15),yaw:-.pi/2,pitch:-0.21,worldSpace:true)
+shot("hall-polish-end",V3(125,d+1.58,-4.15),yaw:-.pi/2,pitch:-0.18,worldSpace:true)
 shot("hall-truss",V3(78,d+1.58,-3),yaw:-0.85,pitch:0.51,worldSpace:true)
 shot("entrance-hall", V3(53, d + 1.58, -4.15), yaw: -.pi / 2, pitch: 0.09)
 shot("parc-approach",V3(488,d+Player.eye,-3.8),yaw:-1.57,pitch:0.14)
 shot("parc-dining",V3(527,10.5+Player.eye,3.5),yaw:0,pitch:0.07)
 shot("parc-entry",V3(500,d+Player.eye,9.7),yaw:-1.24,pitch:0.27)
+shot("gallery-east2",V3(393,d+Player.eye,-3.825),yaw:.pi/2,pitch:-0.17)
+shot("gallery-newel",V3(390.94,d+1.12,-3.62),yaw:2.23,pitch:-0.38)
+shot("gallery-apron",V3(391,d+1.58,-1.4),yaw:.pi/2,pitch:-0.65)
+shot("gallery-diamond",V3(388.55,d+1.58,-3.825),yaw:-.pi/2,pitch:-0.56)
+shot("gallery-east2-axis",V3(369.75,Player.eye,-0.55),yaw:.pi,pitch:0.19)
+shot("gallery-east4-axis",V3(325.75,Player.eye,-6.95),yaw:0,pitch:0.19)
+shot("gallery-star",V3(369.75,Player.eye,-0.65),yaw:0,pitch:-0.52)
+shot("gallery-under",V3(364,Player.eye,-1.35),yaw:-1.27,pitch:0.49)
+shot("gallery-aisles",V3(374.6,Player.eye,3.6),yaw:1.66,pitch:-0.09)
+shot("gallery-east2-path",V3(369.75,Player.eye,-8.65),yaw:.pi,pitch:-0.19)
+shot("gallery-lobby-two",V3(369.75,Player.eye,-3.65),yaw:.pi,pitch:0.21)
+shot("gallery-lobby-four",V3(325.75,Player.eye,-3.95),yaw:0,pitch:0.21)
+shot("gallery-lobby-vents",V3(376.8,Player.eye,3.95),yaw:-2.97,pitch:0.53)
+shot("gallery-lobby-edge",V3(377,d+Player.eye,10.4),yaw:0.98,pitch:-0.21)
+shot("gallery-lobby-doors",V3(368,Player.eye,8.25),yaw:2.84,pitch:0.08)
 shot("gallery-landing",V3(346.55,d+Player.eye,-3.8),yaw: -.pi/2,pitch:-0.145)
 shot("gallery-rail",V3(357,d+Player.eye,-16.9),yaw:-2.29,pitch:-0.3)
 shot("gallery-fascia",V3(353,Player.eye,-9),yaw:-2.18,pitch:0.48)
@@ -3299,6 +4750,10 @@ shot("gallery-counter",V3(324.8,d+Player.eye,13.1),yaw:.pi,pitch:-0.04)
 shot("gal2-shop",V3(363,d+Player.eye,-16.7),yaw:-0.8)
 shot("gal2-lobby",V3(360.75,Player.eye,2),yaw:.pi,pitch:0.05)
 shot("gal2-well",V3(348.25,d+Player.eye,1),yaw:-1.56,pitch:-0.36)
+shot("galleria-frame",V3(285,d+1.58,-3.8),yaw:.pi/2,pitch:0.78)
+shot("galleria-window",V3(363,d+1.58,-9),yaw:-0.85,pitch:0.555)
+shot("galleria-rail",V3(326,d+1.58,3.45),yaw:-2.27,pitch:0.52)
+shot("galleria-stone",V3(317,d+1.58,-3.8),yaw:-.pi/2,pitch:-0.35)
 shot("roof-daylight",V3(360,d+Player.eye,-3.8),yaw:-1.57,pitch:0.52)
 shot("roof-lobby",V3(295,d+Player.eye,-3.8),yaw:1.57,pitch:0.25)
 shot("galleria-gate",V3(256.5,d+Player.eye,-3.8),yaw:-.pi/2,pitch:0.21)

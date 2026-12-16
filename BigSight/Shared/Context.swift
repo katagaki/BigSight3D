@@ -7,6 +7,7 @@ extension World {
               let features = root["features"] as? [[String: Any]] else { return }
         let bridge = areas.first { $0.name == "Connecting Bridge" }?.pts
         var railLength: Float = 0
+        var hasDepot = false
         for (index, f) in features.enumerated() {
             guard let kind = f["k"] as? String, let flat = f["p"] as? [NSNumber] else { continue }
             var pts: [P2] = []
@@ -34,6 +35,11 @@ extension World {
                 let h = (f["h"] as? NSNumber)?.floatValue ?? 14
                 guard h > y, pts.count >= 3 else { continue }
                 if Poly.contains(Poly.normalized(pts), P2(100, -560)) { continue }
+                if Poly.contains(pts,P2(-60,512)) || Poly.contains(pts,P2(-38,478)) { continue }
+                if Poly.contains(pts,P2(52,514)) {
+                    prism(pts,y,7.78,.wallPanel)
+                    continue
+                }
                 prism(pts, y, h, index % 3 == 0 ? .cityConcrete : .cityGlass)
             case "road":
                 if y > 0, pts.allSatisfy({ $0.x > 100 && $0.x < 130 && $0.y > 30 && $0.y < 200 }) { continue }
@@ -47,6 +53,15 @@ extension World {
             case "paved":
                 overlay(pts, .path, y: 0.03, t: 0.03)
             case "rail":
+                if pts.count>1 && pts.allSatisfy({ $0.x > -95 && $0.x < 154 && $0.y>=116 && $0.y<561 }) {
+                    hasDepot = true
+                    let approach = pts.contains { $0.y<120 } ||
+                        (pts.allSatisfy { $0.x<18 } && pts.contains { $0.y<300 })
+                    depotTrack(pts,approach:approach)
+                    // Keep the registration of unrelated main-line spans.
+                    for (a,b) in zip(pts,pts.dropFirst()) { railLength += simd_distance(a,b) }
+                    continue
+                }
                 ribbons.append(Ribbon(line: pts, width: w, y: y - 1, thickness: 1.4, mat: .concrete))
                 for i in 0..<(pts.count - 1) {
                     let l = simd_distance(pts[i], pts[i + 1])
@@ -80,6 +95,211 @@ extension World {
             default:
                 break
             }
+        }
+        if hasDepot { depotBuildings() }
+    }
+
+    // The two approaches turn south from the West Halls and descend to
+    // the storage yard. Both halves of a split line use the same datum.
+    private func depotTrack(_ path:[P2], approach:Bool) {
+        func level(_ p:P2) -> Float {
+            guard approach, p.y<297 else { return 0.46 }
+            let remaining = max(0,297-p.y+max(0,p.x-17))
+            return 0.46+11.54*min(1,remaining/314.4)
+        }
+        // Add a vertex where each long final span reaches yard level.
+        var line = [path[0]]
+        for (a,b) in zip(path,path.dropFirst()) {
+            if approach && min(a.y,b.y)<297 && max(a.y,b.y)>297 && max(a.x,b.x)<18 {
+                line.append(a+(b-a)*((297-a.y)/(b.y-a.y)))
+            }
+            line.append(b)
+        }
+        var nextPier:Float = 10
+        for (a,b) in zip(line,line.dropFirst()) {
+            let length = simd_distance(a,b)
+            guard length>0.01 else { continue }
+            let d = (b-a)/length, n = P2(-d.y,d.x)
+            let h = level(a), k = level(b)
+            func member(_ offset:Float,_ base:Float,_ width:Float,_ depth:Float,_ mat:Mat) {
+                let p = a+n*offset-d*0.034, q = b+n*offset+d*0.034
+                beams.append(Beam(p0:V3(p.x,h+base,p.y),p1:V3(q.x,k+base,q.y),
+                                  width:width,height:depth,mat:mat))
+            }
+            member(0,-0.44,3.28,0.44,.concrete)
+            member(0,0,2.78,0.026,.lotAsphalt)
+            member(0,0.026,0.107,0.012,.lotStripe)
+            for s:Float in [-1,1] {
+                member(s*0.79,0.026,0.38,0.038,.southFascia)
+                member(s*1.49,0,0.18,0.39,.steel)
+                member(s*1.49,0.39,0.23,0.048,.wallPanel)
+            }
+            if !approach || max(h,k)<0.5 { continue }
+            member(0,-1.17,2.46,0.73,.bridgePier)
+            for s:Float in [-1,1] {
+                member(s*1.74,-0.41,0.34,1.44,.wallPanel)
+                member(s*1.74,1.03,0.37,0.073,.steel)
+            }
+            // Distribute piers by distance along the polyline. A single
+            // source segment can span several structural bays.
+            while nextPier<length {
+                let c = a+d*nextPier
+                let cap = h+(k-h)*nextPier/length-1.17
+                if cap>0.63 {
+                    box(c.x-0.76,c.x+0.76,0,cap-0.41,c.y-0.76,c.y+0.76,.bridgePier)
+                    box(c.x-1.32,c.x+1.32,cap-0.45,cap+0.09,c.y-1.32,c.y+1.32,.concrete)
+                }
+                nextPier += 22
+            }
+            nextPier -= length
+        }
+    }
+
+    // Southern sightlines from the loading deck and parking roof. Dimensions
+    // between tracks are taken from the context centrelines. The parked
+    // consists and cladding approximate the aerial and depot tour views.
+    private func depotBuildings() {
+        func part(_ l:Float,_ r:Float,_ y:Float,_ h:Float,_ a:Float,_ b:Float,_ mat:Mat) {
+            box(l,r,y,h,a,b,mat,solid:false)
+        }
+        overlay(Poly.rect(27,128,256,413),.lotAsphalt,y:0.04,t:0.023)
+        for (l,r,a,b) in [(Float(42),Float(58),Float(273),Float(400)),(28,57,410,416),(90,121,255,286)] {
+            overlay(Poly.rect(l,r,a,b),.gardenLawn,y:0.066,t:0.018)
+        }
+        // The double shed encloses the five western track ends. The long
+        // elevation faces South Parking across the service buildings.
+        for (a,b,end) in [(Float(499.4),Float(526.9),Float(-20)),(526.9,554,4.3)] {
+            box(-93,end,0,9.55,a,b,.yardRibs)
+            let ridge = (a+b)/2
+            for s:Float in [-1,1] {
+                beams.append(Beam(p0:V3(-46.5+end/2,10.38,ridge),p1:V3(-46.5+end/2,9.56,ridge+s*14.05),
+                                  width:94+end,height:0.27,mat:.roof))
+                part(-93.4,end+0.5,9.43,9.86,ridge+s*13.8-0.13,ridge+s*13.8+0.13,.steel)
+            }
+            part(-93.4,end+0.4,10.46,10.86,ridge-0.41,ridge+0.41,.wallPanel)
+            for z in stride(from:a+4,through:b-2,by:5.54) {
+                part(end,end+0.11,0.18,5.21,z-1.96,z+1.96,.shutter)
+                part(end,end+0.22,5.21,5.52,z-2.13,z+2.13,.steel)
+            }
+            for x in stride(from:Float(-92),to:end-5.6,by:6.1) {
+                part(x,x+5.6,6.72,8.26,a-0.1,a,.darkGlass)
+                part(x-0.2,x,0,9.6,a-0.16,a,.wallPanel)
+            }
+        }
+        // The depot office frontage is split into two volumes in the
+        // aerial. Wrap a horizontal window strip around each floor.
+        for (l,r,h) in [(Float(-71.3),Float(-37.2),Float(12.4)),(-36.8,-4.2,15.7)] {
+            box(l,r,0,h,462.6,488.2,.wallPanel)
+            for level in stride(from:Float(1.1),to:h-1,by:3.3) {
+                for z:Float in [462.48,488.22] {
+                    part(l+0.5,r-0.5,level,level+1.56,z,z+0.1,.darkGlass)
+                    part(l+0.4,r-0.4,level-0.12,level,z-0.09,z+0.23,.steel)
+                    for x in stride(from:l+1.3,to:r-0.7,by:2.15) {
+                        part(x,x+0.094,level,level+1.56,z-0.02,z+0.12,.wallPanel)
+                    }
+                }
+            }
+            part(l-0.26,r+0.26,h,h+0.28,462.31,488.52,.roof)
+            for x in stride(from:l+4,to:r-3,by:6.75) {
+                part(x-1.4,x+1.4,h+0.28,h+1.56,480,483,.wallPanel)
+                part(x-1.27,x+1.27,h+1.56,h+1.61,480.12,482.88,.southSlot)
+            }
+        }
+        part(-4.2,49,6.08,6.46,467,469.4,.steel)
+        part(-4.2,49,6.46,7.03,467,469.4,.wallPanel)
+        part(-4.2,49,7.03,8.64,467.1,469.3,.darkGlass)
+        part(-4.2,49,8.64,8.96,466.86,469.54,.roof)
+        for x:Float in [1.8,20,36,48] {
+            box(x-0.29,x+0.29,0,6.08,467.4,469,.concrete)
+        }
+        box(46.6,49.1,0,8.64,469.4,470.2,.wallPanel)
+        // The small diagonal shed follows the two spurs inside the loop.
+        let direction = simd_normalize(P2(27.3,22.8))
+        let normal = P2(-direction.y,direction.x)
+        let axis = P2(38.6,502.5)
+        func shed(_ t:Float,_ s:Float,_ h:Float) -> V3 {
+            let q = axis+direction*t+normal*s
+            return V3(q.x,h,q.y)
+        }
+        for s:Float in [-1,1] {
+            beams.append(Beam(p0:shed(17.8,0,8.53),p1:shed(17.8,s*8.64,7.74),
+                              width:36.34,height:0.27,mat:.roof))
+            beams.append(Beam(p0:shed(0,s*8.32,4.31),p1:shed(35.6,s*8.32,4.31),
+                              width:0.14,height:1.63,mat:.darkGlass))
+            for offset:Float in [-3.9,3.9] {
+                let t:Float = s<0 ? -0.12 : 35.74
+                beams.append(Beam(p0:shed(t,offset-2.05,0.16),p1:shed(t,offset+2.05,0.16),
+                                  width:0.24,height:4.95,mat:.shutter))
+            }
+        }
+        for x:Float in [51,57,123] {
+            for z in stride(from:Float(289),through:395,by:31) {
+                part(x-0.12,x+0.12,0,9.3,z-0.12,z+0.12,.steel)
+                part(x-1.04,x+1.04,9.18,9.41,z-0.24,z+0.24,.wallPanel)
+                part(x-0.94,x+0.94,9.11,9.18,z-0.19,z+0.19,.light)
+            }
+        }
+        for x in stride(from:Float(-80),through:104,by:9.7) { trees.append(P2(x,564)) }
+        for x in stride(from:Float(91.7),through:118,by:7.6) { trees.append(P2(x,277)) }
+        // A short hall across the heads of the western pair and two
+        // service walks parallel to the standing cars.
+        box(26.2,44.1,0,6.6,263.7,270.1,.wallPanel)
+        part(25.8,44.5,6.6,7.03,263.3,270.55,.roof)
+        for x:Float in [33.7,38,42.15] {
+            part(x-0.64,x+0.64,1.02,1.25,274,342,.concrete)
+            for z in stride(from:Float(275),to:342,by:5.45) {
+                part(x-0.21,x+0.21,0,1.02,z-0.16,z+0.16,.steel)
+            }
+        }
+        // Enclosed transverse walkway and its narrow column pairs.
+        part(11.25,120.4,6.06,6.58,365.5,368.12,.stationBlue)
+        part(11.25,120.4,6.58,7.28,365.58,368.04,.wallPanel)
+        part(11.25,120.4,7.28,8.86,365.61,368.01,.darkGlass)
+        part(11.16,120.55,8.86,9.13,365.33,368.29,.roof)
+        for x in stride(from:Float(11.32),through:120.35,by:2.06) {
+            part(x,x+0.082,7.27,8.86,365.53,368.09,.steel)
+        }
+        for x:Float in [11.82,29.54,49.33,67.17,90.7,119.9] {
+            for z:Float in [365.82,367.8] {
+                box(x-0.21,x+0.21,0,6.06,z-0.21,z+0.21,.wallPanel)
+            }
+        }
+        for x:Float in [11.9,48.75,119.2] {
+            box(x-0.9,x+0.9,0,8.83,368,373.8,.wallPanel)
+            part(x-1,x+1,8.83,9.07,368,373.92,.roof)
+            part(x-0.7,x+0.7,0.28,7.89,373.8,373.88,.darkGlass)
+        }
+        for (x,z) in [(Float(35.85),Float(281)),(40,281),(35.75,343),(64.94,329),(69.53,319),(74.25,321)] {
+            for i in 0..<6 {
+                let a = z+Float(i)*8.56, b = a+8.29
+                part(x-1.04,x+1.04,0.49,1.24,a+0.47,b-0.47,.dark)
+                box(x-1.23,x+1.23,1.22,3.92,a,b,.whiteAuto)
+                part(x-1.24,x+1.24,1.81,3.62,a+0.075,b-0.075,.stationBlue)
+                part(x-1.25,x+1.25,1.98,3.47,a+0.19,b-0.19,.darkGlass)
+                for t:Float in [a+0.56,b-1.97] {
+                    part(x-1.26,x+1.26,1.29,3.79,t,t+1.41,.steel)
+                    part(x-1.27,x+1.27,2.02,3.44,t+0.1,t+1.31,.darkGlass)
+                    part(x-1.28,x+1.28,1.31,3.71,t+0.67,t+0.73,.steel)
+                }
+                part(x-1.09,x+1.09,3.92,4.06,a+0.08,b-0.08,.wallPanel)
+                part(x-0.77,x+0.77,4.06,4.22,a+2.6,b-2.6,.steel)
+                if i<5 { part(x-0.96,x+0.96,1.4,3.7,b,b+0.27,.dark) }
+                if i==0 || i==5 {
+                    let e = i==0 ? a-0.1 : b
+                    part(x-1.12,x+1.12,1.64,3.72,e,e+0.1,.darkGlass)
+                    part(x-1.13,x+1.13,1.58,1.81,e-0.01,e+0.11,.stationBlue)
+                    for s:Float in [-0.84,0.84] {
+                        part(x+s-0.089,x+s+0.089,1.83,1.94,e-0.02,e+0.12,.red)
+                    }
+                }
+            }
+        }
+        // Ground-level guideways along the edge of the South outer drive.
+        for x:Float in [6.54,10.58] {
+            box(x-0.045,x+0.045,0,1.15,297,390,.concrete)
+        }
+        for z in stride(from:Float(257),through:518,by:10.5) {
+            trees.append(P2(132.5,z))
         }
     }
 
