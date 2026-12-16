@@ -1,0 +1,262 @@
+import SpriteKit
+
+final class HUDScene: SKScene {
+    private let world: World
+    private let areaLabel = SKLabelNode()
+    private let subLabel = SKLabelNode()
+    private let hint = SKLabelNode()
+    private let flashLabel = SKLabelNode()
+    private let prompt = SKLabelNode()
+    private let mapRoot = SKNode()
+    private let mapBackground = SKShapeNode()
+    private var layers: [SKNode] = (0..<Area.floorNames.count).map { _ in SKNode() }
+    private let levelLabel = SKLabelNode()
+    private let compass = SKNode()
+    private let marker = SKShapeNode()
+    private var bigMap = false
+    private var mapScale: CGFloat = 0.24
+    private var lastArea = "-"
+    private var lastLevel = -1
+
+    private let minX: CGFloat = -270, maxX: CGFloat = 970, minZ: CGFloat = -310, maxZ: CGFloat = 460
+
+    init(world: World) {
+        self.world = world
+        super.init(size: CGSize(width: 1280, height: 800))
+        scaleMode = .resizeFill
+        isUserInteractionEnabled = false
+
+        for (label, size, font) in [(areaLabel, 26.0, "HelveticaNeue-Bold"), (subLabel, 15.0, "HelveticaNeue"),
+                                    (hint, 13.0, "HelveticaNeue"), (flashLabel, 22.0, "HelveticaNeue-Medium"),
+                                    (prompt, 18.0, "HelveticaNeue-Medium"), (levelLabel, 12.0, "HelveticaNeue-Bold")] {
+            label.fontName = font
+            label.fontSize = size
+            label.fontColor = .white
+            label.horizontalAlignmentMode = .left
+            addChild(label)
+        }
+        levelLabel.removeFromParent()
+        hint.text = "WASD move · Mouse / arrows look · Shift run · Space jump · F fly (E/Q up/down) · M map · 1–9, 0 jump to area · Esc release mouse"
+        flashLabel.horizontalAlignmentMode = .center
+        flashLabel.alpha = 0
+        prompt.horizontalAlignmentMode = .center
+        prompt.text = "Click to look around with the mouse"
+
+        mapBackground.fillColor = SKColor(white: 0.05, alpha: 0.78)
+        mapBackground.strokeColor = SKColor(white: 1, alpha: 0.3)
+        mapRoot.addChild(mapBackground)
+        layers.forEach { mapRoot.addChild($0) }
+        mapRoot.addChild(levelLabel)
+
+        let needle = CGMutablePath()
+        needle.move(to: CGPoint(x: 0, y: 13))
+        needle.addLine(to: CGPoint(x: 4, y: 0))
+        needle.addLine(to: CGPoint(x: -4, y: 0))
+        needle.closeSubpath()
+        let needleNode = SKShapeNode(path: needle)
+        needleNode.fillColor = .white
+        needleNode.strokeColor = .clear
+        let n = SKLabelNode(text: "N")
+        n.fontName = "HelveticaNeue-Bold"
+        n.fontSize = 10
+        n.fontColor = .white
+        n.position = CGPoint(x: 0, y: -12)
+        compass.addChild(needleNode)
+        compass.addChild(n)
+        compass.zRotation = -33.56 * .pi / 180
+        n.zRotation = 33.56 * .pi / 180
+        mapRoot.addChild(compass)
+
+        let arrow = CGMutablePath()
+        arrow.move(to: CGPoint(x: 0, y: 8))
+        arrow.addLine(to: CGPoint(x: 5.5, y: -6))
+        arrow.addLine(to: CGPoint(x: 0, y: -3))
+        arrow.addLine(to: CGPoint(x: -5.5, y: -6))
+        arrow.closeSubpath()
+        marker.path = arrow
+        marker.fillColor = .systemRed
+        marker.strokeColor = .white
+        marker.lineWidth = 1
+        marker.zPosition = 10
+        mapRoot.addChild(marker)
+        addChild(mapRoot)
+
+        rebuildMap()
+        layout()
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    override func didChangeSize(_ oldSize: CGSize) {
+        guard mapRoot.parent != nil else { return }
+        rebuildMap()
+        layout()
+    }
+
+    func setCaptured(_ captured: Bool) {
+        prompt.isHidden = captured
+    }
+
+    func toggleMap() {
+        bigMap.toggle()
+        rebuildMap()
+        layout()
+    }
+
+    func flash(_ text: String) {
+        flashLabel.text = text
+        flashLabel.removeAllActions()
+        flashLabel.alpha = 1
+        flashLabel.run(.sequence([.wait(forDuration: 1.2), .fadeOut(withDuration: 0.5)]))
+    }
+
+    func update(player: Player) {
+        let area = world.area(at: player.pos)
+        var lift:String?
+        if let car = world.elevators.first(where: { $0.bankNumber != nil && $0.containsRider(player) }),
+           let n = car.bankNumber {
+            let floor = Area.floorNames[World.level(forHeight:car.stops[car.at])]
+            lift = "EV "+String(n)+"   "+(car.moving ? "→ " : "")+floor
+        }
+        let garage = world.elevators.first { $0.parkingCar && $0.containsRider(player) }
+        if let car = garage {
+            lift = "P3   "+(car.moving ? "→ " : "")+SouthGarage.labels[car.at]
+        }
+        let ship = world.elevators.first { $0.shipTerminal && $0.containsRider(player) }
+        if let car = ship { lift = "Ariake   "+(car.moving ? "→ " : "")+String(car.at+1)+"F" }
+        let key = (lift ?? "") + (area?.name ?? "") + (area?.floorLabel ?? "") + (player.flying ? "f" : "")
+        if key != lastArea {
+            lastArea = key
+            if let lift {
+                areaLabel.text = lift
+                subLabel.text = ship != nil ? "E  ↑   Q  ↓     1F 桟橋   2F 待合所   3F 連絡橋" : garage != nil ? "E  ↑   Q  ↓     2F → 南1·2    5F → 南3·4" : "E  ↑   Q  ↓     1F · 2F · 6F · 7F · 8F"
+            } else if let area {
+                areaLabel.text = area.name
+                subLabel.text = "\(area.jp) · \(area.floorLabel)"
+            } else {
+                areaLabel.text = "Tokyo Big Sight"
+                subLabel.text = player.flying ? "東京ビッグサイト · Fly mode" : "東京ビッグサイト"
+            }
+        }
+        let level = area?.level ?? (player.pos.y < 57 ? World.level(forHeight: player.pos.y) : 0)
+        if level != lastLevel {
+            lastLevel = level
+            for (i, layer) in layers.enumerated() {
+                layer.isHidden = i != level && i != 0
+                layer.alpha = i == level ? 1 : 0.45
+            }
+        }
+        let floor = area?.floorLabel ?? Area.floorNames[level]
+        if levelLabel.text != floor { levelLabel.text = floor }
+        marker.position = mapPoint(x: CGFloat(player.pos.x), z: CGFloat(player.pos.z))
+        marker.zRotation = CGFloat(player.yaw)
+    }
+
+    private func mapPoint(x: CGFloat, z: CGFloat) -> CGPoint {
+        CGPoint(x: (min(max(x, minX), maxX) - minX) * mapScale, y: (maxZ - min(max(z, minZ), maxZ)) * mapScale)
+    }
+
+    private func color(for zone: Zone) -> SKColor {
+        switch zone {
+        case .tower: return SKColor(red: 0.62, green: 0.56, blue: 0.82, alpha: 1)
+        case .west: return SKColor(red: 0.3, green: 0.6, blue: 0.9, alpha: 1)
+        case .south: return SKColor(red: 0.95, green: 0.6, blue: 0.25, alpha: 1)
+        case .east: return SKColor(red: 0.32, green: 0.72, blue: 0.48, alpha: 1)
+        case .outdoor: return SKColor(red: 0.5, green: 0.52, blue: 0.55, alpha: 1)
+        }
+    }
+
+    private let partitionLayer = SKNode()
+    func syncPartitions() {
+        partitionLayer.removeAllChildren()
+        for i in world.closedEast {
+            let wall = world.eastPartitions[i]
+            let path = CGMutablePath()
+            path.move(to:mapPoint(x:CGFloat(wall.x),z:CGFloat(wall.mid-wall.halfClear)))
+            path.addLine(to:mapPoint(x:CGFloat(wall.x),z:CGFloat(wall.mid+wall.halfClear)))
+            let line = SKShapeNode(path:path)
+            line.name = wall.name+" divider"
+            line.strokeColor = .systemOrange
+            line.lineWidth = bigMap ? 3 : 2
+            partitionLayer.addChild(line)
+        }
+    }
+
+    private func rebuildMap() {
+        let width = maxX - minX, height = maxZ - minZ
+        mapScale = bigMap ? min((size.width - 80) / width, (size.height - 170) / height) : 0.24
+        layers.forEach { $0.removeAllChildren() }
+        mapBackground.path = CGPath(roundedRect: CGRect(x: -8, y: -8, width: width * mapScale + 16,
+                                                        height: height * mapScale + 16),
+                                    cornerWidth: 8, cornerHeight: 8, transform: nil)
+        for area in world.areas.reversed() {
+            let path = CGMutablePath()
+            for (i, p) in area.pts.enumerated() {
+                let q = mapPoint(x: CGFloat(p.x), z: CGFloat(p.y))
+                if i == 0 { path.move(to: q) } else { path.addLine(to: q) }
+            }
+            path.closeSubpath()
+            let node = SKShapeNode(path: path)
+            node.fillColor = color(for: area.zone).withAlphaComponent(0.85)
+            node.strokeColor = SKColor(white: 1, alpha: 0.8)
+            node.lineWidth = 1
+            layers[area.level].addChild(node)
+
+            if area.name == EastLot.name {
+                guard bigMap else { continue }
+                let route = CGMutablePath()
+                for (i,point) in [EastLot.point(34,-2),EastLot.point(4.6,-2),EastLot.point(4.6,15.5),EastLot.point(-4,15.5)].enumerated() {
+                    let xy = mapPoint(x:CGFloat(point.x),z:CGFloat(point.y))
+                    if i==0 { route.move(to:xy) } else { route.addLine(to:xy) }
+                }
+                let walk = SKShapeNode(path:route)
+                walk.strokeColor = .white
+                walk.lineWidth = 2.5
+                walk.zPosition = 0.5
+                layers[area.level].addChild(walk)
+                for (index,text) in [area.jp,area.name].enumerated() {
+                    let label = SKLabelNode(fontNamed:"HelveticaNeue-Bold")
+                    label.text = text
+                    label.verticalAlignmentMode = .center
+                    label.fontSize = min(12,12*mapScale)
+                    let center = EastLot.point(index==0 ? 75 : 95,-107)
+                    label.position = mapPoint(x:CGFloat(center.x),z:CGFloat(center.y))
+                    label.zRotation = atan2(CGFloat(EastLot.along.y),CGFloat(-EastLot.along.x))
+                    layers[area.level].addChild(label)
+                }
+                continue
+            }
+            let c = mapPoint(x: CGFloat(area.center.x), z: CGFloat(area.center.y))
+            let w = CGFloat(area.span.x) * mapScale, h = CGFloat(area.span.y) * mapScale
+            let text = bigMap && w > 90 ? "\(area.jp) \(area.name)" : area.jp
+            let fontSize: CGFloat = bigMap ? 12 : 9
+            guard w > CGFloat(text.count) * fontSize * 0.75, h > fontSize * 1.3 else { continue }
+            let label = SKLabelNode(text: text)
+            label.fontName = "HelveticaNeue-Bold"
+            label.fontSize = fontSize
+            label.fontColor = .white
+            label.verticalAlignmentMode = .center
+            label.position = c
+            layers[area.level].addChild(label)
+        }
+        partitionLayer.zPosition = 1
+        layers[0].addChild(partitionLayer)
+        syncPartitions()
+        levelLabel.position = CGPoint(x: 0, y: 0)
+        compass.position = CGPoint(x: width * mapScale - 12, y: 16)
+    }
+
+    private func layout() {
+        let width = (maxX - minX) * mapScale, height = (maxZ - minZ) * mapScale
+        mapRoot.position = bigMap
+            ? CGPoint(x: (size.width - width) / 2, y: (size.height - height) / 2)
+            : CGPoint(x: size.width - width - 24, y: size.height - height - 24)
+        areaLabel.position = CGPoint(x: 24, y: size.height - 48)
+        subLabel.position = CGPoint(x: 24, y: size.height - 72)
+        hint.position = CGPoint(x: 24, y: 20)
+        flashLabel.position = CGPoint(x: size.width / 2, y: size.height * 0.7)
+        prompt.position = CGPoint(x: size.width / 2, y: 60)
+    }
+}

@@ -1,0 +1,32 @@
+# macOS and Xcode
+.DS_Store
+xcuserdata/
+*.xcuserstate
+DerivedData/
+.build/
+/BigSight/build/
+/*.app/
+*.dSYM/
+*.xcarchive/
+
+# Local verification captures and loose reference images
+/Verification/
+/*.png
+/*.jpg
+
+# Web dependencies, exporter intermediates and generated bundles
+node_modules/
+/BigSightWeb/raw/
+/BigSightWeb/export.log
+/BigSightWeb/public/data/
+/BigSightWeb/public/app.js
+/BigSightWeb/public/app.js.map
+
+# Wrangler state and local credentials
+.wrangler/
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+!.env.example
+!.dev.vars.example
