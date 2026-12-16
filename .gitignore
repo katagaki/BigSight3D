@@ -18,7 +18,6 @@ DerivedData/
 node_modules/
 /BigSightWeb/raw/
 /BigSightWeb/export.log
-/BigSightWeb/public/data/
 /BigSightWeb/public/app.js
 /BigSightWeb/public/app.js.map
 
