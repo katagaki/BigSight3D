@@ -1,0 +1,111 @@
+*{box-sizing:border-box}
+.bar[hidden],[hidden],#status:empty{display:none}
+body{--gap:24px;margin:0;background:#aed1ef;color:#f4f4f4;font:14px system-ui,-apple-system,Arial,sans-serif;letter-spacing:.16px;overflow:hidden}
+#view{display:block;touch-action:none;cursor:grab}
+#view:active{cursor:grabbing}
+header{position:fixed;inset:var(--gap) var(--gap) auto;display:flex;justify-content:space-between;gap:12px;pointer-events:none}
+.bar,#map,#status{background:#161616;box-shadow:0 2px 6px #0004,0 8px 22px #0002}
+.bar,.brand,button,footer span{display:flex;align-items:center}
+.bar{pointer-events:auto}
+.brand{font-weight:600;white-space:nowrap;padding-right:18px;gap:14px}
+i{display:block;width:20px;height:20px;flex:none;background:currentColor;mask:var(--icon) center/contain no-repeat;pointer-events:none}
+.brand i{background:#78a9ff;margin-left:16px;width:24px;height:24px}
+button,select{appearance:none;font:inherit;letter-spacing:inherit;border:none;border-radius:0;height:48px;cursor:pointer;color:inherit;background:none}
+button{justify-content:center;min-width:48px;gap:10px;padding:0 14px;position:relative}
+button+button{border-left:1px solid #393939}
+button:hover{background:#353535}
+button[aria-pressed=true]{background:#262626}
+button[aria-pressed=true]:after{content:"";position:absolute;inset:auto 0 0;height:3px;background:#78a9ff}
+button[aria-pressed=true]:hover{background:#393939}
+button:focus-visible,select:focus-visible{outline:2px solid white;outline-offset:-3px}
+#mode{background:#0f62fe;min-width:102px}
+#mode:hover{background:#0353e9}
+#mode i{--icon:url(ui/pedestrian.svg)}
+#mode.fly i{--icon:url(ui/send.svg)}
+.destination{position:relative;background:#fff;color:#161616;width:clamp(235px,24vw,340px)}
+.destination:hover{background:#e8e8e8}
+.destination i{position:absolute;top:14px;left:14px}
+.destination i:last-child{left:auto;right:14px;width:16px}
+select{width:100%;padding:0 42px;text-overflow:ellipsis}
+select:focus-visible{outline-color:#0f62fe}
+#map,footer,#status,#credit{position:fixed}
+#map{right:var(--gap);bottom:var(--gap);width:180px;height:180px;background:#161616f2}
+#credit{bottom:0;right:0;background:#161616;color:#f4f4f4;font-size:11px;padding:2px 6px}
+#status,footer{bottom:var(--gap);left:var(--gap)}
+#status{bottom:auto;top:calc(var(--gap) + 60px);padding:12px 16px;border-left:4px solid #4589ff}
+footer{font-size:12px;padding-left:6px}
+footer span{gap:7px;padding:0 10px;white-space:nowrap}
+kbd{font:600 12px system-ui,-apple-system,Arial,sans-serif;line-height:22px;min-width:22px;text-align:center;background:#393939;padding:0 6px;color:white;border-bottom:1px solid #6f6f6f}
+footer button{margin-left:6px;border-left:1px solid #393939}
+footer i{width:16px}
+@media(max-width:810px){
+ body{--gap:12px}
+ #map{width:144px;height:144px;bottom:76px}
+ footer{bottom:20px}
+}
+@media(max-width:690px){
+ header{flex-direction:column;align-items:flex-start;gap:8px}
+ .venue{width:100%}.destination{flex:1;min-width:0}
+ .brand{gap:8px;padding-right:10px;font-size:13px}.brand i{margin-left:10px;width:18px}
+ .destination i:first-child{display:none}select{padding-left:12px;padding-right:34px}
+ #status{top:124px}
+ footer{flex-wrap:wrap;max-width:calc(100vw - 24px);padding:6px 45px 6px 2px;row-gap:5px}
+ footer button{position:absolute;right:0;height:100%;min-width:40px;padding:0}
+ footer span{padding:0 6px}
+ #map{bottom:100px;width:128px;height:128px}
+}
+#map.solo{bottom:24px}
+@media(max-height:440px){#map{width:106px;height:106px}}
+@media(max-width:380px){#map:not(.solo){bottom:124px}}
+
+#touch,footer p{display:none}
+body.touch{
+ --gap:12px;
+ --left:max(16px,env(safe-area-inset-left));
+ --right:max(16px,env(safe-area-inset-right));
+ --top:max(12px,env(safe-area-inset-top));
+ --base:max(32px,calc(12px + env(safe-area-inset-bottom)));
+ --bar:calc(var(--top) + 60px);
+ overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none
+}
+.touch header{inset:var(--top) var(--right) auto var(--left)}
+.touch button{touch-action:manipulation}
+.touch #help i{--icon:url(ui/help.svg)!important}
+.touch #touch{display:block}
+.touch select{font-size:16px}
+.touch #map{width:112px;height:112px;right:var(--right);top:var(--bar);bottom:auto;pointer-events:none}
+.touch #status{top:var(--bar);left:var(--left);max-width:calc(100% - 165px);font-size:12px;padding:8px;pointer-events:none}
+.touch #guide{left:var(--left);top:var(--bar);bottom:auto;max-width:min(340px,calc(100% - var(--left) - var(--right)));padding:12px 48px 12px 14px;line-height:1.5;font-size:13px}
+.touch footer p{display:block;margin:0}
+.touch footer span{display:none}
+.touch footer button{position:absolute;right:0;top:0;width:44px;min-width:44px;height:100%}
+.touch #credit{right:var(--right);bottom:env(safe-area-inset-bottom)}
+#stick,.actions{position:fixed;bottom:var(--base);touch-action:none}
+#stick{left:var(--left);width:120px;height:120px;border-radius:50%;border:1px solid #ffffff80;background:#161616a8;box-shadow:0 2px 8px #0003}
+#knob{width:40%;height:40%;background:#0f62fe;border:2px solid #fff;border-radius:50%;position:absolute;top:30%;left:30%;box-shadow:0 2px 6px #0004}
+.actions{right:var(--right)}
+.actions button{touch-action:none;height:52px;min-width:52px}
+.actions button:active,.actions button[aria-pressed=true]{background:#0f62fe}
+.actions i{width:24px;height:24px}
+@media(max-width:760px){
+ .touch header{flex-direction:column;align-items:flex-start;gap:8px}
+ .touch .venue{width:100%}
+ .touch .destination{flex:1;min-width:0}
+}
+@media(max-width:760px) and (min-height:481px){
+ body.touch{--bar:calc(var(--top) + 116px)}
+}
+@media(max-height:480px){
+ .touch .brand{display:none}
+ .touch header{flex-direction:row;gap:8px;align-items:center}
+ .touch .venue{flex:1;min-width:0}
+ .touch .destination{width:100%;min-width:0}
+ .touch #stick{width:100px;height:100px}
+ .touch #map{width:88px;height:88px}
+}
+@media(max-width:370px){
+ .touch .brand i{display:none}
+ .touch .brand{padding:0 8px;font-size:12px}
+ .touch .actions button{min-width:46px;padding:0 10px}
+ .touch #stick{width:104px;height:104px}
+}

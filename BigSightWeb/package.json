@@ -1,0 +1,23 @@
+{
+  "name": "bigsightweb",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "test": "node test.mjs",
+    "build": "esbuild app.js --bundle --minify --outfile=public/app.js && node limits.mjs",
+    "dev": "npm run build && wrangler dev",
+    "deploy": "npm run build && wrangler deploy",
+    "export": "sh export.sh && node pack.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "type": "commonjs",
+  "dependencies": {
+    "@carbon/icons": "^11.93.0",
+    "esbuild": "^0.28.2",
+    "playwright": "^1.66.0",
+    "three": "^0.187.0",
+    "wrangler": "^4.174.0"
+  },
+  "private": true
+}

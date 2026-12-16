@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tokyo Big Sight · Walkthrough</title>
+<link rel="stylesheet" href="ui.css">
+<script defer src="app.js"></script>
+</head>
+<body>
+<canvas id="view" aria-label="3D venue walkthrough"></canvas>
+<header>
+ <div class="bar venue">
+  <div class="brand"><i style="--icon:url(ui/cube.svg)"></i>Tokyo Big Sight</div>
+  <label class="destination">
+   <i style="--icon:url(ui/location.svg)"></i>
+   <select id="place" aria-label="Jump to a location"></select>
+   <i style="--icon:url(ui/chevron--down.svg)"></i>
+  </label>
+ </div>
+ <nav class="bar" aria-label="View controls">
+  <button id="mode" title="Switch travel mode (F)"><i></i><span>Walk</span></button>
+  <button id="reset" title="Reset viewpoint (R)" aria-label="Reset viewpoint"><i style="--icon:url(ui/reset.svg)"></i></button>
+  <button id="showMap" aria-controls="map" aria-pressed="true" title="Toggle minimap" aria-label="Minimap"><i style="--icon:url(ui/map.svg)"></i></button>
+  <button id="help" aria-controls="guide" aria-pressed="true" title="Toggle controls" aria-label="Control guide"><i style="--icon:url(ui/keyboard.svg)"></i></button>
+ </nav>
+</header>
+<output id="status">Loading venue…</output>
+<canvas id="map" width="360" height="360" aria-label="North-up floor map"></canvas>
+<div id="touch" aria-label="Touch controls">
+ <div id="stick" aria-label="Drag to move">
+  <svg width="100%" height="100%" viewBox="0 0 120 120" aria-hidden="true" fill="none" stroke="white" stroke-width="2"><path d="M53 17l7-7 7 7 M53 103l7 7 7-7 M17 53l-7 7 7 7 M103 53l7 7-7 7"/></svg>
+  <div id="knob"></div>
+ </div>
+ <div class="actions bar">
+  <button id="up" hidden aria-label="Ascend"><i style="--icon:url(ui/arrow--up.svg)"></i></button>
+  <button id="down" hidden aria-label="Descend"><i style="--icon:url(ui/arrow--down.svg)"></i></button>
+  <button id="fast" aria-pressed="false" aria-label="Move faster"><i style="--icon:url(ui/double-chevron--right.svg)"></i></button>
+ </div>
+</div>
+<footer id="guide" class="bar">
+ <span><kbd>WASD</kbd> Move</span><span><kbd>Drag</kbd> Look</span>
+ <span><kbd>Shift</kbd> Faster</span><span><kbd>F</kbd> Fly / walk</span>
+ <span><kbd>Q E</kbd> Down / up</span>
+ <p>Drag the stick to move and swipe the scene to look around. Tap » to move faster. Tap Walk to fly, then hold ↑ or ↓ to change altitude.</p>
+ <button id="dismiss" title="Hide controls" aria-label="Hide controls"><i style="--icon:url(ui/close.svg)"></i></button>
+</footer>
+<a id="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL</a>
+</body></html>
