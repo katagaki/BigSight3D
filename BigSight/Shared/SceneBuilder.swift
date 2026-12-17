@@ -1,6 +1,21 @@
 import AppKit
 import SceneKit
 
+// The shade switch is local to each scene. The six aisle materials
+// share the same ground projection in either photographic configuration.
+final class GalleriaShades: SCNNode {
+    var surfaces: [SCNMaterial] = []
+    var covered: NSImage?
+    var exposed: NSImage?
+
+    func toggleCoverage() {
+        isHidden.toggle()
+        for surface in surfaces {
+            surface.multiply.contents = isHidden ? exposed : covered
+        }
+    }
+}
+
 enum SceneBuilder {
     static func loadWorld() -> World {
         let url = Bundle.main.url(forResource: "context", withExtension: "json")
@@ -15,7 +30,7 @@ enum SceneBuilder {
 
     static let streetBounds = CGRect(x:-130,y:-252,width:185,height:249)
     static func deckShade(_ meshes:[MeshBuilder],bounds b:CGRect,height:CGFloat,scale:CGFloat,
-                          wellEdges:[(V3,V3,V3,V3)] = [], feet:[P2] = []) -> NSImage {
+                          wellEdges:[(V3,V3,V3,V3)] = [], feet:[P2] = [], cloth:MeshBuilder? = nil) -> NSImage {
         let light = SCNNode()
         light.eulerAngles = sunAngles
         let ray = light.simdWorldFront
@@ -27,6 +42,12 @@ enum SceneBuilder {
             context.scaleBy(x:scale,y:scale)
             context.translateBy(x:-b.minX,y:-b.minY)
             context.setShouldAntialias(false)
+            // Fabric scatters light onto the stone. Project it first so
+            // opaque framing still casts a full shadow through each drop.
+            if let cloth = cloth {
+                rgb(0.805,0.826,0.86).setFill()
+                cloth.shadeDeck(context,slope:slope,bounds:b,deck:height)
+            }
             rgb(0.64,0.685,0.76).setFill()
             for mesh in meshes { mesh.shadeDeck(context,slope:slope,bounds:b,deck:height) }
             // The downward-facing side of the flared rim occludes sky
@@ -64,6 +85,29 @@ enum SceneBuilder {
         }
     }
 
+    // Fold the four corners of the canopy diamond onto one column.
+    // The floor and column shaders share the same contact geometry.
+    private static let portalCoordinates = """
+    float3 portalPoint = (scn_frame.inverseViewTransform*float4(_surface.position,1.0)).xyz;
+    float2 delta = portalPoint.xz-float2(24.25,0.0);
+    float2 axis = abs(delta.x)>abs(delta.y) ? float2(sign(delta.x),0.0) : float2(0.0,sign(delta.y));
+    float2 radial = delta-axis*2.6;
+    """
+
+    private static func lightPortalStone(_ material:SCNMaterial) {
+        material.name = "Entrance paving"
+        material.shaderModifiers = [.surface: """
+        #pragma body
+        \(portalCoordinates)
+        float gap = max(0.0,length(radial)-0.625);
+        float contact = 1.0-0.56*exp(-gap*5.5);
+        float shelter = smoothstep(15.4,24.0,portalPoint.x)*(1.0-smoothstep(6.0,9.0,abs(portalPoint.z)));
+        // Warm diffuse light from the plaza falls off toward the doors.
+        float3 bounce = mix(float3(2.06,1.74,1.37),float3(1.42,1.28,1.09),shelter);
+        _surface.diffuse.rgb *= bounce*contact;
+        """]
+    }
+
     private static func applyDeckShade(_ mask:NSImage, bounds b:CGRect, to m:SCNMaterial) {
         var uv = SCNMatrix4MakeScale(1/b.width,-1/b.height,1)
         uv.m41 = -b.minX/b.width
@@ -76,6 +120,7 @@ enum SceneBuilder {
 
     // A shared material moves every step in lane-local +Z. The entire mesh
     // repeats after one pitch, so the clock stays precise on long walks.
+    static let atriumSlab:CGFloat = 0.58
     static let treadPitch:Float = 0.4
     static func advanceTreads(_ distance:Float,dt:Float) -> Float {
         (distance+World.beltSpeed*dt).truncatingRemainder(dividingBy:treadPitch)
@@ -215,8 +260,16 @@ enum SceneBuilder {
                 let center = (p.pts[0]+p.pts[p.pts.count/2])/2
                 if p.mat == .southLamp {
                     builder(.southHalo).lampHalo(center,y:p.y0-0.03,radius:p.y0>15 ? 1.48 : 1.82)
+                } else if p.mat == .eastLamp && p.pts.count == 16 {
+                    builder(.eastRoofHalo).lampHalo(center,y:p.y0-0.032,radius:1.64)
                 } else {
                     builder(.eastLampHalo).lampHalo(center,y:p.y0-0.009)
+                }
+            }
+            if p.mat == .light && abs(p.y0-22.87)<0.001 {
+                let center = (p.pts[0]+p.pts[p.pts.count/2])/2
+                if center.x > -14 && center.x < 30 && center.y > 85.3 && center.y < 129.3 {
+                    builder(.atriumHalo).lampHalo(center,y:p.y0-0.045,radius:1.34)
                 }
             }
             if p.mat == .acousticGlow { builder(p.mat).acousticCorner(p) }
@@ -252,6 +305,7 @@ enum SceneBuilder {
         for (a,b,c,mat) in world.northPanels {
             builder(mat).tri(a,b,c)
         }
+        for (a,b,c,d) in world.westStairPanels { builder(.westCheek).quad(a,b,c,d) }
         for joint in world.atriumJoints { builder(.portalRod).ball(joint,radius:0.193) }
         for (a,b,c) in world.crownSheets {
             builder(.canopy).tri(a,b,c)
@@ -269,6 +323,7 @@ enum SceneBuilder {
             }
         }
         for (a,b,c,d) in world.stationVault { builder(.stationGlazing).quad(a,b,c,d) }
+        for (a,b,c) in world.southRooflight { builder(.pierPane).tri(a,b,c) }
         for (a,b,c) in world.roofLantern { builder(.westEave).tri(a,b,c) }
         for (a,b,c) in world.roofFolds { builder(.canopy).tri(a,b,c) }
         for (a,b,c,d) in world.westGalleryGlass { builder(.clearPane).quad(a,b,c,d) }
@@ -277,8 +332,8 @@ enum SceneBuilder {
             builder(.shellMetal).quad(a,b,c,d)
             builder(.ceiling).quad(d,c,b,a)
         }
-        for (a,b,c,d) in world.westEaveGlass { builder(.westEave).quad(a,b,c,d) }
-        for (a,b,c) in world.westEaveEnds { builder(.westEave).tri(a,b,c) }
+        for (a,b,c,d) in world.westEaveGlass { builder(.westTerraceSlope).quad(a,b,c,d) }
+        for (a,b,c) in world.westEaveEnds { builder(.westTerraceSlope).tri(a,b,c) }
         for (a,b,c,d) in world.westEaveCaps { builder(.canopy).quad(a,b,c,d) }
         for (a,b,c,d) in world.rooftopPanes { builder(.escalatorPane).quad(a,b,c,d) }
         for (a,b,c,e) in world.terraceRoof {
@@ -305,7 +360,8 @@ enum SceneBuilder {
             close(point(0,9.92),point(0,14.4),point(3.05,14.4),point(0.36,9.92))
         }
         for b in world.beams {
-            if b.mat == .plazaChrome || b.mat == .portalRod || b.mat == .westDuct || b.mat == .rescueOrange || b.mat == .rescueWhite { builder(b.mat).tube(b.p0,b.p1,diameter:b.width) }
+            if b.mat == .portalLamp || b.mat == .stayCable || b.mat == .staySocket || b.mat == .plazaChrome || b.mat == .portalRod || b.mat == .westDuct || b.mat == .southDuct || b.mat == .rescueOrange || b.mat == .rescueWhite { builder(b.mat).tube(b.p0,b.p1,diameter:b.width) }
+            else if b.mat == .atriumGrate { builder(.atriumGrate).atriumGrating(b) }
             else if b.mat == .galleryDecal { builder(.galleryDecal).galleryTransfer(b) }
             else if b.mat == .galleryDuct { builder(.galleryDuct).galleryDuct(b,band:builder(.steel)) }
             else if b.mat == .westNozzle {
@@ -314,6 +370,7 @@ enum SceneBuilder {
             else if b.mat == .shopVent {
                 builder(.shopVent).ventFace(b,trim:builder(.portalRod),throat:builder(.westDuct))
             }
+            else if b.mat == .dividerSteel { builder(b.mat).dividerBrace(b) }
             else { builder(b.mat).beam(b.p0,b.p1,width:b.width,height:b.height) }
         }
         for (a,b,c) in world.plazaGlass { builder(.escalatorPane).tri(a,b,c) }
@@ -384,9 +441,29 @@ enum SceneBuilder {
                 builder(.steel).quad(p, rim(i, radius: outlet.radius, depth: 0), rim(i + 1, radius: outlet.radius, depth: 0), q)
             }
         }
+        // Flush drain plugs in the tread plates. A narrow recessed gasket
+        // separates the sloped stainless rim from the removable cap.
+        for c in world.southDrainCaps {
+            let trim = builder(.steel), seal = builder(.dark)
+            for i in 0..<24 {
+                func radial(_ j:Int) -> V3 {
+                    let a = Float(j) * .pi/12
+                    return V3(cos(a),0,-sin(a))
+                }
+                let a = radial(i), b = radial(i+1)
+                let low = c+V3(0,0.002,0), high = c+V3(0,0.006,0)
+                trim.quad(low+a*0.125,low+b*0.125,high+b*0.111,high+a*0.111)
+                seal.quad(high+a*0.111,high+b*0.111,high+b*0.1,high+a*0.1)
+                trim.tri(high,high+a*0.1,high+b*0.1)
+            }
+            for d:Float in [-0.064,0.064] {
+                let centre = c+V3(d,0.008,0)
+                let x = V3(0.006,0,0), z = V3(0,0,0.016)
+                seal.quad(centre-x+z,centre+x+z,centre+x-z,centre-x-z)
+            }
+        }
         for bay in world.southBays {
-            builder(.roof).southRoof(bay, panels: false)
-            builder(.solar).southRoof(bay, panels: true)
+            MeshBuilder.southRoof(bay,builder:builder)
         }
         for bay in world.westBays {
             MeshBuilder.westCap(bay, builder:builder)
@@ -394,9 +471,9 @@ enum SceneBuilder {
         }
         for roof in world.eastRoofs {
             builder(.roof).eastRoof(roof, lining: false, daylight:builder(.atriumGlass))
-            builder(.darkCeiling).eastRoof(roof, lining: true, daylight:builder(.eastDaylight))
+            builder(.eastLiner).eastRoof(roof, lining: true, daylight:builder(.eastClerestory))
         }
-        builder(.clearPane).entranceGlazing()
+        builder(.clearPane).entranceGlazing(frontGlass:builder(.entryGlass))
         for g in world.gables {
             if g.shadePanels > 0 {
                 builder(g.mat).shades(g, panels: g.shadePanels)
@@ -407,7 +484,7 @@ enum SceneBuilder {
         }
         for r in world.ribbons { builder(r.mat).ribbon(r.line, width: r.width, y: r.y, thickness: r.thickness) }
 
-        let flat: Set<Mat> = [.galleryWindow,.southConcrete,.southPit,.southLamp,.southHalo,.westSkylight,.westEave,.westSash,.crossingBrick,.gardenLawn,.parkPavers,.parkSand,.linkFloor, .linkBand, .terminalRoad, .lotAsphalt, .lotStripe, .annexFloor, .eastLampHalo, .eastDaylight, .eastLamp, .westLamp, .eastGlow, .eastConcrete, .eastPit, .bridgeTile, .escalatorPane, .towerBay, .pierPane, .plazaTile, .plazaInlay, .columnShade, .water, .ground, .asphalt, .paving, .portalTile, .grass, .path, .hallFloor, .lobbyFloor, .atriumFloor, .atriumGlass, .triPaving, .chevron, .hallStone, .northStone, .northGlass, .concourseStone, .terrazzo, .pastelCarpet, .roomCarpet, .meetingCarpet, .glass, .clearPane,
+        let flat: Set<Mat> = [.eastClerestory,.eastRoofHalo,.atriumHalo,.westClerestory,.galleryWindow,.southConcrete,.southPit,.southLamp,.southHalo,.westSkylight,.westTerraceSlope,.westTerracePane,.westEave,.westSash,.crossingBrick,.gardenLawn,.stationPavers,.parkPavers,.parkSand,.linkFloor, .linkBand, .terminalRoad, .lotAsphalt, .lotStripe, .annexFloor, .eastLampHalo, .eastDaylight, .eastLamp, .westLamp, .eastGlow, .eastConcrete, .eastPit, .bridgeTile, .towerIncline, .escalatorPane, .towerBay, .pierPane, .plazaTile, .plazaInlay, .columnShade, .water, .ground, .asphalt, .paving, .portalTile, .portalThreshold, .portalStripe, .portalInlay, .grass, .path, .hallFloor, .lobbyFloor, .atriumFloor, .atriumGlass, .triPaving, .chevron, .hallStone, .northStone, .northGlass, .concourseStone, .terrazzo, .pastelCarpet, .roomCarpet, .meetingCarpet, .glass, .entryGlass, .clearPane,
                               .light]
         let casters = Mat.allCases.compactMap { flat.contains($0) ? nil : builders[$0] }
         let feet = world.beams.compactMap { b -> P2? in
@@ -419,33 +496,47 @@ enum SceneBuilder {
         let rooftopBounds = CGRect(x:-87,y:60,width:132,height:148)
         // The high glass admits sun. Project just the solid frame and
         // shades onto the centre lane, including the gaps above each belt.
-        let galleryFrame:[Mat] = [.galleriaShade,.portalRod,.steel,.truss,.concrete,.galleryDuct,.wallPanel]
-        let galleryMask = deckShade(galleryFrame.compactMap { builders[$0] },bounds:galleriaBounds,
-                                    height:CGFloat(World.deck)+0.068,scale:16)
+        let galleryFrame:[Mat] = [.galleryWeb,.portalRod,.steel,.truss,.concrete,.galleryDuct,.wallPanel]
+        let frameMeshes = galleryFrame.compactMap { builders[$0] }
+        let shades = GalleriaShades()
+        shades.name = "Galleria roof shades"
+        shades.covered = deckShade(frameMeshes,bounds:galleriaBounds,height:CGFloat(World.deck)+0.068,
+                                  scale:16,cloth:builders[.galleriaShade])
+        shades.exposed = deckShade(frameMeshes,bounds:galleriaBounds,height:CGFloat(World.deck)+0.068,scale:16)
         let rooftopShade = deckShade(casters,bounds:rooftopBounds,height:CGFloat(World.upper),scale:13)
         let lotBounds = CGRect(x:520,y:-325,width:455,height:535)
         let lotShade = deckShade(casters,bounds:lotBounds,height:0,scale:4)
         let street = deckShade(casters + [builder(.plazaField)],bounds:streetBounds,height:0,scale:12)
+        let promenadeBounds = CGRect(x: -39, y: -531, width: 111, height: 267)
+        let promenadeShadow = deckShade(casters,bounds:promenadeBounds,height:0.095,scale:9)
         for mat in Mat.allCases {
             guard let b = builders[mat], !b.isEmpty else { continue }
             let geometry = b.geometry()
-            let surface = mat == .pierPane ? pierGlazing(world.prisms.compactMap(SkylineBlock.init)) : material(for: mat)
-            if mat == .bridgeTile || mat == .plazaTile || mat == .plazaInlay || mat == .plazaField {
+            let surface = mat == .pierPane ? pierGlazing(world.prisms.compactMap(SkylineBlock.init)) : material(for: mat, banks:world.eastBanks)
+            if mat == .eastSteel { lightEastTrusses(surface,roofs:world.eastRoofs) }
+            if mat == .portalTile || mat == .portalThreshold || mat == .portalStripe || mat == .portalInlay || mat == .bridgeTile || mat == .plazaTile || mat == .plazaInlay || mat == .plazaField {
                 applyDeckShade(mask,bounds:entranceBounds,to:surface)
+                if [.portalTile,.portalThreshold,.portalStripe,.portalInlay].contains(mat) {
+                    lightPortalStone(surface)
+                }
             } else if mat == .galleryMarble || mat == .galleryGuide || mat == .galleryAisle || mat == .galleryStripe || mat == .galleryStone || mat == .galleryLanding {
-                applyDeckShade(galleryMask,bounds:galleriaBounds,to:surface)
+                shades.surfaces.append(surface)
+                if let mask = shades.covered { applyDeckShade(mask,bounds:galleriaBounds,to:surface) }
             } else if mat == .roofResin || mat == .roofTimber {
                 applyDeckShade(rooftopShade,bounds:rooftopBounds,to:surface)
             } else if mat == .lotAsphalt || mat == .lotStripe {
                 applyDeckShade(lotShade,bounds:lotBounds,to:surface)
+            } else if mat == .stationPavers {
+                applyDeckShade(promenadeShadow,bounds:promenadeBounds,to:surface)
             } else if mat == .crossingBrick || mat == .parkPavers || mat == .gardenLawn || mat == .terminalRoad || mat == .asphalt || mat == .path || mat == .ground || mat == .paving {
                 applyDeckShade(street,bounds:streetBounds,to:surface)
             }
             geometry.materials = [surface]
-            let node = SCNNode(geometry: geometry)
+            let node = mat == .galleriaShade ? shades : SCNNode()
+            node.geometry = geometry
             node.castsShadow = !flat.contains(mat)
-            if mat == .southHalo { node.renderingOrder = 5 }
-            if mat == .galleryLobbyGlass || mat == .approachGlass || mat == .westSkylight || mat == .westEave || mat == .westSash || mat == .northGlass || mat == .escalatorPane || mat == .towerBay || mat == .glass || mat == .clearPane || mat == .pierPane { node.renderingOrder = 10 }
+            if mat == .eastRoofHalo || mat == .southHalo || mat == .atriumHalo { node.renderingOrder = 5 }
+            if mat == .galleryLobbyGlass || mat == .approachGlass || mat == .westSkylight || mat == .westTerracePane || mat == .westTerraceSlope || mat == .westEave || mat == .westSash || mat == .northGlass || mat == .towerIncline || mat == .escalatorPane || mat == .towerBay || mat == .glass || mat == .entryGlass || mat == .clearPane || mat == .pierPane { node.renderingOrder = 10 }
             root.addChildNode(node)
         }
 
@@ -496,9 +587,11 @@ enum SceneBuilder {
         scene.fogEndDistance = 3500
         scene.fogDensityExponent = 1.4
         addEntranceDoors(to:root)
+        root.addChildNode(sideEntranceDoors())
         addFreightGates(world,root:root)
         addEastDoorPairs(world,root:root)
         addEastPartitions(world,root:root)
+        addSouthSuitePartition(world,root:root)
         let shutters = MeshBuilder()
         for x in WestPassage.walls {
             for z in WestPassage.wide {
@@ -506,6 +599,15 @@ enum SceneBuilder {
                 let t = WestPassage.halfDepth
                 shutters.prism(Poly.rect(x-t,x+t,a,b),y0:0.07,y1:WestPassage.head)
                 shutters.prism(Poly.rect(x-t-0.04,x+t+0.04,a,b),y0:0.06,y1:0.15)
+            }
+        }
+        for x in WestPassage.entries {
+            let z = WestPassage.entryZ, t = WestPassage.halfDepth, w = WestPassage.entryHalf
+            shutters.prism(Poly.rect(x-w,x+w,z-t,z+t),y0:0.07,y1:WestPassage.head)
+            shutters.prism(Poly.rect(x-w,x+w,z-t-0.04,z+t+0.04),y0:0.075,y1:0.16)
+            for s:Float in [-1,1] {
+                let c = x+s*0.062
+                shutters.prism(Poly.rect(c-0.048,c+0.048,z-t-0.07,z+t+0.07),y0:0.08,y1:WestPassage.head)
             }
         }
         let closure = SCNNode(geometry:shutters.geometry())
@@ -521,6 +623,13 @@ enum SceneBuilder {
         float relief = 1.0-smoothstep(0.15,0.72,fwidth(slat));
         float ridge = smoothstep(0.39,0.48,abs(fract(slat)-0.5));
         float shade = 0.63+0.37*smoothstep(0.0,0.58,min(p.y,3.13-p.y));
+        if (abs(p.z-143.78)<0.24) {
+            float dx = abs(p.x-(p.x>8.0 ? 31.0 : -14.7));
+            float2 lamp = float2(dx-2.04,(p.y-1.38)*0.95);
+            float pool = exp(-0.56*dot(lamp,lamp));
+            _surface.emission.rgb += float3(0.42,0.31,0.192)*pool*shade*(1.0-0.18*ridge);
+            shade *= 0.68+0.32*smoothstep(0.02,0.17,dx);
+        }
         _surface.diffuse.rgb *= shade*(1.0-relief*(0.25*ridge+0.044*cos(slat*6.283)));
         """]
         closure.geometry?.materials = [curtain]
@@ -528,6 +637,31 @@ enum SceneBuilder {
         closure.isHidden = !world.westShuttersClosed
         root.addChildNode(closure)
         return scene
+    }
+
+    private static func addSouthSuitePartition(_ world:World,root:SCNNode) {
+        let group = SCNNode(), faces = MeshBuilder(), seals = MeshBuilder()
+        let x = SouthSuite.split, r = SouthSuite.halfThickness
+        let low = World.deck+0.046, high = SouthSuite.ceiling-0.018
+        let start = SouthSuite.rear+0.11, end = SouthSuite.front-0.065
+        seals.prism(Poly.rect(x-r+0.006,x+r-0.006,start,end),y0:low,y1:high)
+        let pitch = (end-start)/12
+        for i in 0..<12 {
+            let z = start+Float(i)*pitch
+            faces.prism(Poly.rect(x-r,x+r,z+0.004,z+pitch-0.004),y0:low+0.086,y1:high-0.04)
+        }
+        for (mesh,finish) in [(faces,Mat.suitePlaster),(seals,Mat.dark)] {
+            let geometry = mesh.geometry()
+            geometry.materials = [material(for:finish)]
+            group.addChildNode(SCNNode(geometry:geometry))
+        }
+        group.name = SouthSuite.nodeName
+        group.isHidden = !world.southSuiteDivided
+        root.addChildNode(group)
+    }
+
+    static func syncSouthSuite(_ world:World,root:SCNNode) {
+        root.childNode(withName:SouthSuite.nodeName,recursively:false)?.isHidden = !world.southSuiteDivided
     }
 
     private static func addEastPartitions(_ world:World,root:SCNNode) {
@@ -590,12 +724,57 @@ enum SceneBuilder {
         root.childNode(withName:"West passage shutters",recursively:false)?.isHidden = !world.westShuttersClosed
     }
 
+    private static func sideEntranceDoors() -> SCNNode {
+        let bank = SCNNode()
+        bank.name = "Side entrance sliders"
+        let glass = material(for:.westSash)
+        let metal = material(for:.pierFrame)
+        let stripe = material(for:.ivory)
+        for s:Float in [-1,1] {
+            let frame = SCNNode()
+            frame.simdPosition = V3(SidePortal.line+0.12,World.deck,s*SidePortal.center)
+            for direction:Float in [-1,1] {
+                let leaf = SCNNode()
+                let half = SidePortal.half/2
+                func part(_ z:Float,_ y:Float,_ width:Float,_ height:Float,_ t:Float,_ finish:SCNMaterial) {
+                    let box = SCNBox(width:CGFloat(t),height:CGFloat(height),length:CGFloat(width),chamferRadius:0)
+                    box.materials = [finish]
+                    let node = SCNNode(geometry:box)
+                    node.simdPosition = V3(0,y,z)
+                    if finish === glass { node.renderingOrder = 10 }
+                    leaf.addChildNode(node)
+                }
+                part(0,1.39,2*half-0.104,2.43,0.018,glass)
+                for k:Float in [-1,1] { part(k*(half-0.026),1.37,0.052,2.62,0.065,metal) }
+                part(0,0.12,2*half,0.125,0.065,metal)
+                part(0,2.63,2*half,0.075,0.065,metal)
+                part(0,1.16,2*half-0.104,0.10,0.027,stripe)
+                leaf.simdPosition.z = direction*half
+                frame.addChildNode(leaf)
+            }
+            bank.addChildNode(frame)
+        }
+        return bank
+    }
+
     private static func addEntranceDoors(to root:SCNNode) {
         let bank = SCNNode()
         bank.name = "entrance-pivots"
         bank.simdPosition.y = World.deck
         let prototype = SCNNode()
-        let frame = material(for:.shellMetal)
+        // Broad brushed panels pick up the light at the open plaza edge.
+        // A fixed vertical grain remains attached to the moving leaf.
+        let frame = pbr(rgb(0.77,0.76,0.73),roughness:0.39,metalness:0.43)
+        frame.diffuse.contents = bitmap(width:512,height:512) { _ in
+            for i in 0..<512 {
+                let t = CGFloat(i)/512
+                let grain = CGFloat((i*47+i*i*19)%29)/940
+                let level = 0.748+grain+0.031*cos(t*11)+0.026*sin(t*5)
+                rgb(level,level-0.005,level-0.022).setFill()
+                CGRect(x:i,y:0,width:1,height:512).fill()
+            }
+        }
+        frame.diffuse.mipFilter = .linear
         let seal = material(for:.pierFrame)
         let glass = material(for:.westSash)
         let half = EntranceDoor.leaf/2
@@ -651,6 +830,14 @@ enum SceneBuilder {
     }
 
     static func syncEntranceDoors(root:SCNNode,eye:V3) {
+        if let sliders = root.childNode(withName:"Side entrance sliders",recursively:false) {
+            for frame in sliders.childNodes {
+                let t = SidePortal.opening(eye:eye,center:frame.simdPosition.z)
+                for (i,leaf) in frame.childNodes.enumerated() {
+                    leaf.simdPosition.z = (i==0 ? -1 : 1)*SidePortal.half*(0.5+t)
+                }
+            }
+        }
         guard let bank = root.childNode(withName:"entrance-pivots",recursively:false) else { return }
         for bay in bank.childNodes {
             let open = EntranceDoor.opening(eye:eye,center:bay.simdPosition.z)
@@ -807,7 +994,7 @@ enum SceneBuilder {
         let base, roof: Float
 
         init?(_ item:PrismItem) {
-            guard item.mat == .cityGlass || item.mat == .cityConcrete,
+            guard item.mat == .cityGlass || item.mat == .cityConcrete || item.mat == .parkCladding,
                   item.y1 > 21, let last = item.pts.last else { return nil }
             var best = Float.infinity
             var u = P2.zero, mid = P2.zero, extent = P2.zero
@@ -847,7 +1034,50 @@ enum SceneBuilder {
         return glazing
     }
 
-    private static func material(for mat: Mat, skyline:[SkylineBlock] = []) -> SCNMaterial {
+    // Register to the two staggered groups after the East wing scale
+    // correction. Only the high roof steel receives the lantern bounce.
+    private static func lightEastTrusses(_ m:SCNMaterial, roofs:[EastRoof]) {
+        guard roofs.count == 6 else { return }
+        func origin(_ r:EastRoof)->String {
+            "float2(\(r.x0),\((r.z0+r.z1)/2))"
+        }
+        m.name = "East lantern steel"
+        m.shaderModifiers = [.surface: """
+        #pragma arguments
+        float eastBounce;
+        #pragma body
+        float3 steelP = (scn_frame.inverseViewTransform*float4(_surface.position,1.0)).xyz;
+        float2 rowP = steelP.xz-(steelP.z>0.0 ? \(origin(roofs[0])) : \(origin(roofs[3])));
+        if (rowP.x>=0.0 && rowP.x<=270.0 && abs(rowP.y)<=45.0 && steelP.y>16.2) {
+            float2 localP = float2(fract(rowP.x/90.0)*90.0-45.0,rowP.y);
+            float2 q = abs(localP);
+            // Distance to the nearest of the four 45 m clerestories.
+            // Include the ends so the wash rounds off beyond each corner.
+            float2 delta = float2(max(q.x,q.y)-22.36,max(0.0,min(q.x,q.y)-22.5));
+            float heightGap = max(0.0,abs(steelP.y-29.85)-0.83);
+            float distance2 = dot(delta,delta)+heightGap*heightGap;
+            float sky = 1.13*exp(-distance2/16.0)+0.31*exp(-distance2/92.0);
+            float3 normalW = normalize((scn_frame.inverseViewTransform*float4(_surface.normal,0.0)).xyz);
+            float3 target = float3(clamp(localP.x,-22.36,22.36),29.85,clamp(localP.y,-22.36,22.36));
+            if (q.x>q.y) target.x = sign(localP.x)*22.36;
+            else target.z = sign(localP.y)*22.36;
+            float3 dir = target-float3(localP.x,steelP.y,localP.y);
+            float facingBand = max(0.0,dot(normalW,dir)/max(length(dir),0.01));
+            // The 9 m lighting grid follows the parabolic bottom chord.
+            float2 rack = min(round(q/9.0)*9.0,float2(36.0));
+            float radial = max(rack.x,rack.y)/42.0;
+            float dy = steelP.y-(18.47-2.05*radial*radial);
+            float2 planar = q-rack;
+            float lamp = exp(-0.35*dot(planar,planar)-0.26*dy*dy);
+            float3 bounce = float3(0.78,0.86,1.0)*sky*(0.32+0.68*facingBand);
+            bounce += float3(0.14,0.14,0.155)*lamp;
+            _surface.emission.rgb += eastBounce*bounce;
+        }
+        """]
+        m.setValue(NSNumber(value:Float(1)),forKey:"eastBounce")
+    }
+
+    private static func material(for mat: Mat, skyline:[SkylineBlock] = [], banks:[EastBank] = []) -> SCNMaterial {
         let m = SCNMaterial()
         m.lightingModel = .physicallyBased
         m.roughness.contents = 0.85
@@ -867,6 +1097,77 @@ enum SceneBuilder {
             m.metalness.contents = metalness
         }
         switch mat {
+        case .pierBlocks:
+            tiled(bitmap(width:512,height:512) { rect in
+                rgb(0.33,0.33,0.32).setFill()
+                rect.fill()
+                for i in 0..<8 {
+                    for j in 0..<8 {
+                        let v = CGFloat((i*37+j*11+i*j)%9)*0.009
+                        let k:CGFloat = (i+j)%2==0 ? 0.56+v : 0.44+v
+                        let x = CGFloat(i*64), y = CGFloat(j*64)
+                        rgb(k,k-0.01,k-0.025).setFill()
+                        CGRect(x:x+1,y:y+1,width:62,height:62).fill()
+                        rgb(k+0.065,k+0.059,k+0.05).setFill()
+                        CGRect(x:x+2,y:y+1,width:60,height:2).fill()
+                    }
+                }
+            },size:2.4)
+        case .pierPile:
+            tiled(bitmap(width:512,height:512) { rect in
+                rgb(0.39,0.32,0.25).setFill()
+                rect.fill()
+                for i in 0..<256 {
+                    let v = CGFloat((i*57+i*i*3)%23)*0.006
+                    let x = CGFloat(i*2)
+                    rgb(0.32+v,0.265+v,0.205+v).setFill()
+                    CGRect(x:x,y:0,width:2,height:512).fill()
+                    let y = CGFloat(i*173%401)
+                    rgb(0.25+v,0.21+v,0.16+v).setFill()
+                    CGRect(x:x,y:y,width:1,height:CGFloat(12+i*31%94)).fill()
+                }
+            },size:1.9)
+            m.roughness.contents = 0.95
+        case .bridgeScreen:
+            m.diffuse.contents = rgb(0.56,0.62,0.64)
+            m.transparency = 0.32
+            m.transparencyMode = .singleLayer
+            m.isDoubleSided = true
+            m.writesToDepthBuffer = false
+            m.roughness.contents = 0.38
+        case .nationalFlag, .whiteFlag:
+            m.diffuse.contents = rgb(0.96,0.95,0.93)
+            m.isDoubleSided = true
+            m.roughness.contents = 0.96
+            if mat == .nationalFlag {
+                // A centred disc spanning three fifths of the 1.6 m hoist.
+                m.shaderModifiers = [.surface:"""
+                #pragma body
+                float3 clothP = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
+                float radius = length(clothP.xy-float2(15.78,\(World.deck+8.1)));
+                float aa = max(0.001,fwidth(radius)*0.55);
+                _surface.diffuse.rgb = mix(float3(0.54,0.002,0.038),_surface.diffuse.rgb,smoothstep(0.48-aa,0.48+aa,radius));
+                """]
+            }
+        case .mastBlue:
+            m.diffuse.contents = rgb(0.18,0.44,0.65)
+            m.roughness.contents = 0.42
+        case .guideway:
+            m.diffuse.contents = rgb(0.6,0.71,0.78)
+        case .portalLamp, .stayCable:
+            m.diffuse.contents = rgb(0.125,0.135,0.138)
+        case .staySocket:
+            m.diffuse.contents = rgb(0.39,0.43,0.46)
+            m.metalness.contents = 0.46
+        case .parkCladding:
+            m.diffuse.contents = rgb(0.89,0.865,0.81)
+            m.roughness.contents = 0.73
+        case .parkPane:
+            m.diffuse.contents = rgb(0.28,0.38,0.46)
+            m.roughness.contents = 0.17
+            m.metalness.contents = 0.29
+        case .stationPavers:
+            panel(rgb(0.53,0.61,0.67),rgb(0.31,0.34,0.37),size:0.27,lineWidth:6,noise:0.052)
         case .parkPavers:
             panel(rgb(0.49,0.49,0.48),rgb(0.33,0.33,0.32),size:0.32,lineWidth:5,noise:0.089)
         case .parkSand:
@@ -1042,21 +1343,44 @@ enum SceneBuilder {
             m.diffuse.contents = rgb(0.235,0.264,0.33)
             m.metalness.contents = 0.55
             m.roughness.contents = 0.37
+        case .portalDrum:
+            m.name = "Canopy column jackets"
+            m.diffuse.contents = rgb(0.225,0.23,0.258)
+            m.metalness.contents = 0.58
+            m.roughness.contents = 0.32
+            m.shaderModifiers = [.surface: """
+            #pragma body
+            \(portalCoordinates)
+            float3 eye = scn_frame.inverseViewTransform[3].xyz;
+            float2 normal = radial/max(length(radial),0.001);
+            float2 reflected = reflect(normalize(portalPoint.xz-eye.xz),normal);
+            // Broad plaza opening and narrower strips beside the two piers.
+            float plaza = smoothstep(0.58,0.98,-reflected.x);
+            float strip = exp(-110.0*pow(abs(abs(reflected.x)-0.38),2.0));
+            float rim = 1.0-abs(dot(normal,normalize(eye.xz-portalPoint.xz)));
+            float shade = 1.0-0.65*smoothstep(7.8,8.7,portalPoint.y);
+            _surface.emission.rgb = float3(0.98,0.99,1.0)*shade*(0.032*plaza+0.055*strip+0.065*rim*rim);
+            """]
         case .galleryLobbyGlass:
-            m.diffuse.contents = rgb(0.14,0.24,0.21)
+            m.name = "East balcony glazing"
+            // A non-opaque diffuse alpha enables blending in the Metal
+            // render path even when a surface modifier supplies reflections.
+            m.diffuse.contents = rgb(0.14,0.24,0.21,0.32)
             m.metalness.contents = 0.15
             m.roughness.contents = 0.21
-            m.transparencyMode = .singleLayer
-            m.transparency = 0.57
+            m.blendMode = .alpha
             m.writesToDepthBuffer = false
             m.isDoubleSided = false
             // Reflect the opposite clerestory across the glazed edge.
             // Keep the interior view out from the corridor unobstructed.
             m.shaderModifiers = [.surface: """
+            #pragma transparent
             #pragma body
             float3 p = (scn_frame.inverseViewTransform*float4(_surface.position,1.0)).xyz;
             float3 ray = p-scn_frame.inverseViewTransform[3].xyz;
             float facing = sign(p.z+3.75)*ray.z;
+            float grazing = pow(1.0-abs(normalize(ray).z),4.0);
+            _surface.diffuse.a = mix(0.28,0.74,step(0.0,facing))+0.17*grazing;
             float2 hit = p.xy+ray.xy*(29.4/max(0.6,facing));
             float2 pitch = float2(2.308262,1.96);
             float2 g = abs(fract((hit-float2(252.609,10.5))/pitch+0.5)-0.5)*pitch;
@@ -1081,24 +1405,46 @@ enum SceneBuilder {
             m.metalness.contents = 0.29
             m.roughness.contents = 0.38
         case .portalTile:
-            tiled(bitmap(width:512,height:512) { rect in
-                rgb(0.38,0.37,0.39).setFill()
+            // One atlas covers the forecourt. Centre the 400 mm grid on the
+            // approach axis so the two diagonal cuts get mirrored border tiles.
+            let span:CGFloat = 25.6
+            let stones = bitmap(width:2048,height:2048) { rect in
+                rgb(0.36,0.34,0.32).setFill()
                 rect.fill()
-                for i in 0..<12 {
-                    for j in 0..<12 {
-                        let x = i % 6, y = j % 6
-                        let alternate = (i/6 + j/6).isMultiple(of:2)
-                        let pale = (1...4).contains(x) && (1...4).contains(y)
-                        let link = alternate ? (2...3).contains(x) : (2...3).contains(y)
-                        let level: CGFloat = pale || link ? 0.71 : 0.43
-                        let shade = level + CGFloat((i*7+j*3)%5)*0.009
-                        rgb(shade,shade-0.012,shade-0.004).setFill()
-                        let pitch: CGFloat = 512/12
-                        CGRect(x:CGFloat(i)*pitch,y:CGFloat(j)*pitch,width:pitch-0.52,height:pitch-0.52).fill()
+                for row in 0..<64 {
+                    let z = min(abs(row-32),abs(row-31))
+                    for col in 0..<64 {
+                        let x = col-32
+                        let edge = Int((Double(z)+0.5)*1.06)-x
+                        // Paired pale slabs share a single dark course. Break
+                        // the crossbars where the long frames join.
+                        let u = (col+1)%9, v = z%9
+                        let rail = u==0 || v==0 || (u%3==0 && v<6) || (v%3==0 && u>3)
+                        let tint = CGFloat((row*37+col*13+row*col)%11)*0.003
+                        let level:CGFloat = (rail ? 0.49 : 0.845)+tint
+                        var color = rgb(level,level-0.012,level-0.028)
+                        if edge<=2 {
+                            let clay = edge==1 && z%4<2
+                            color = clay ? rgb(0.71+tint,0.515+tint,0.42+tint) :
+                                           rgb(0.66+tint,0.64+tint,0.605+tint)
+                        }
+                        color.setFill()
+                        CGRect(x:col*32,y:row*32,width:32,height:32).insetBy(dx:0.22,dy:0.22).fill()
                     }
                 }
-            },size:4.8)
-            m.roughness.contents = 0.81
+            }
+            tiled(stones,size:span)
+            var uv = SCNMatrix4MakeScale(1/span,1/span,1)
+            uv.m41 = 0.5-21.2/span
+            uv.m42 = 0.5
+            m.diffuse.contentsTransform = uv
+            m.roughness.contents = 0.69
+        case .portalStripe:
+            panel(rgb(0.46,0.445,0.425),rgb(0.32,0.31,0.3),size:0.4,lineWidth:3,noise:0.024)
+        case .portalThreshold:
+            panel(rgb(0.68,0.65,0.62),rgb(0.47,0.45,0.43),size:0.4,lineWidth:3,noise:0.022)
+        case .portalInlay:
+            panel(rgb(0.68,0.49,0.405),rgb(0.44,0.35,0.31),size:0.4,lineWidth:3,noise:0.028)
         case .bridgePier:
             panel(rgb(0.71,0.704,0.68),rgb(0.6,0.585,0.55),size:2.1,lineWidth:1.25,noise:0.047)
             m.shaderModifiers = [.surface: """
@@ -1111,6 +1457,8 @@ enum SceneBuilder {
             """]
         case .bridgePanel:
             panel(rgb(0.45,0.42,0.38),rgb(0.3,0.29,0.28),size:2.5,lineWidth:1.4,noise:0.035)
+        case .yaguraTile:
+            panel(rgb(0.75,0.74,0.705),rgb(0.36,0.355,0.34),size:0.194,lineWidth:9,noise:0.035)
         case .bridgeTile:
             tiled(bitmap(width:512,height:512) { rect in
                 rgb(0.3,0.29,0.27).setFill()
@@ -1137,6 +1485,17 @@ enum SceneBuilder {
                 }
             }, size: 4.8)
             m.roughness.contents = 0.85
+        case .thermalGlass:
+            m.diffuse.contents = rgb(0.12,0.21,0.31)
+            m.roughness.contents = 0.19
+            m.metalness.contents = 0.38
+            m.shaderModifiers = [.surface: """
+            #pragma body
+            float3 reflected = reflect(-normalize(_surface.view),_surface.normal);
+            float sky = smoothstep(-0.15,0.75,(scn_frame.inverseViewTransform*float4(reflected,0.0)).y);
+            float grazing = pow(1.0-saturate(dot(normalize(_surface.view),_surface.normal)),3.0);
+            _surface.emission.rgb += float3(0.40,0.57,0.74)*sky*(0.12+0.39*grazing);
+            """]
         case .crownGreen: panel(rgb(0.38,0.58,0.49),rgb(0.36,0.56,0.47),size:4,noise:0.035,roughness:0.9)
         case .grass: panel(rgb(0.27, 0.42, 0.2), rgb(0.25, 0.4, 0.19), size: 5, noise: 0.063, roughness: 1)
         case .path: panel(rgb(0.63, 0.6, 0.56), rgb(0.55, 0.52, 0.48), size: 1.5, lineWidth: 2, noise: 0.027)
@@ -1187,16 +1546,20 @@ enum SceneBuilder {
             #pragma body
             float3 sp = (scn_frame.inverseViewTransform*float4(_surface.position,1.0)).xyz;
             float3 toEye = scn_frame.inverseViewTransform[3].xyz-sp;
-            float2 tile = float2(sp.x+49.5,abs(sp.z-322.0)-34.5);
+            // Preserve the sign of the reflected ray on either side of the divider.
+            float reflectionSpan = \(SouthBay.radius);
+            float2 tile = float2(sp.x+49.5,sp.z-322.0-sign(sp.z-322.0)*reflectionSpan);
             bool upper = sp.y>14.0;
-            float2 pitch = upper ? float2(10.0,11.5) : float2(5.083333,5.75);
+            float2 pitch = upper ? float2(10.0,reflectionSpan/3.0) : float2(5.083333,reflectionSpan/6.0);
             float2 origin = upper ? tile : tile-float2(0.605,0.0);
             float2 grid = (fract(origin/pitch+0.5)-0.5)*pitch;
             float2 spread = grid/pitch;
             float lux = exp(-5.4*dot(spread,spread));
             float2 hit = origin-toEye.xz*(upper ? 13.0 : 12.2)/max(toEye.y,0.5);
             float2 lamp = (fract(hit/pitch+0.5)-0.5)*pitch;
-            float limit = 1.0-smoothstep(0.91,1.12,max(abs(hit.x)/29.5,abs(hit.y)/34.5));
+            float limit = 1.0-smoothstep(0.91,1.12,max(abs(hit.x)/29.5,abs(hit.y)/reflectionSpan));
+            // Paired emitters flank the rails on both levels.
+            lamp.y = abs(lamp.y)-(upper ? 0.79 : 0.76);
             float gloss = limit*exp(-dot(lamp,lamp)*(upper ? 0.15 : 0.39));
             float wear = sin(dot(tile,float2(0.58,0.19))+sin(tile.y*0.67))+cos(dot(tile,float2(-0.31,0.78)));
             _surface.diffuse.rgb *= 0.91+0.14*lux+0.034*wear;
@@ -1210,6 +1573,15 @@ enum SceneBuilder {
             """]
         case .eastConcrete, .eastPit:
             let cover = mat == .eastPit
+            m.name = cover ? "East access plates" : "East sealed slab"
+            // Each pair of outlet banks straddles a pier. Use the registered
+            // inside edges so the reflection follows each actual offset.
+            func centres(_ south:Bool,_ loading:Bool)->String {
+                let row = banks.filter { ($0.wall>0)==south && $0.loading==loading }.sorted { $0.a<$1.a }
+                guard row.count == 6 else { return "float3(-1000.0)" }
+                let xs = [0,2,4].map { String((row[$0].b+row[$0+1].a)/2) }
+                return "float3("+xs.joined(separator:",")+")"
+            }
             if cover {
                 // Align cover plates to the channel centre rather than the
                 // world texture origin. Width and fixings are inferred.
@@ -1221,6 +1593,8 @@ enum SceneBuilder {
             // Diffuse daylight under each square lantern and a broad,
             // rough reflection of its perimeter in the sealed floor.
             m.shaderModifiers = [.surface: """
+            #pragma arguments
+            float eastPolish;
             #pragma body
             float3 floorP = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
             float3 eyeP = scn_frame.inverseViewTransform[3].xyz;
@@ -1263,7 +1637,53 @@ enum SceneBuilder {
                 _surface.diffuse.rgb *= tint*(1.0+3.9*relief*visibility)*(1.0-0.72*fade*(1.0-detail));
             }
             _surface.emission.rgb += float3(0.054,0.064,0.08)*shine+float3(0.10,0.078,0.04)*edge;
+            // Project the reflected sightline onto the near faces of the
+            // arcades. The two rows face in opposite directions.
+            float rowDir = floorP.z>0.0 ? 1.0 : -1.0;
+            bool freight = ray.y*rowDir>0.0;
+            float signZ = ray.y>0.0 ? 1.0 : -1.0;
+            float wallZ = freight ? 40.922 : 39.962;
+            float rise = (wallZ-gridP.y*signZ)/max(abs(ray.y),0.001);
+            float wallX = floorP.x+ray.x*rise;
+            float3 lobbyX = rowDir>0.0 ? \(centres(true,false)) : \(centres(false,false));
+            float3 yardX = rowDir>0.0 ? \(centres(true,true)) : \(centres(false,true));
+            float3 piers = freight ? yardX : lobbyX;
+            float station = wallX-origin.x;
+            float pierX = station<90.0 ? piers.x : (station<180.0 ? piers.y : piers.z);
+            float sideX = abs(wallX-pierX);
+            float bankEnd = origin.x+90.0*clamp(floor(station/90.0),0.0,2.0)+(wallX<pierX ? 3.1 : 86.9);
+            float span = abs(bankEnd-pierX);
+            float pitch = (span-3.52)/12.0;
+            float lampDX = freight ? (fract((sideX-3.52)/pitch)-0.5)*pitch : (fract(wallX/3.12)-0.5)*3.12;
+            float blur = \(cover ? "0.40" : "0.68");
+            float lampH = freight ? 4.645 : 4.24;
+            float wash = exp(-lampDX*lampDX/(0.29+blur)-0.52*abs(lampH-rise));
+            float glow = exp(-pow(abs(rise-lampH),2.0)/(0.52+blur));
+            float openings = smoothstep(3.1,4.5,sideX)*(1.0-smoothstep(span-0.8,span+0.8,sideX));
+            float arcade = smoothstep(12.6,14.5,sideX);
+            float posts = abs(fract((sideX-13.75)*3.0/max(1.0,span-14.25)+0.5)-0.5);
+            float clear = freight ? 1.0 : mix(1.0,smoothstep(0.01,0.14,posts),arcade);
+            float bayLight = wash*(0.46+glow)*arcade + glow*0.34;
+            if (freight && sideX<12.8) {
+                // The two strip lights hang along each loading passage.
+                float stripX = floorP.x+ray.x*(5.81-floorP.y);
+                float stripZ = (gridP.y+ray.y*(5.81-floorP.y))*rowDir;
+                float stripD = abs(abs(abs(stripX-pierX)-8.32)-2.4);
+                bayLight = exp(-stripD*stripD/blur)*smoothstep(40.8,43.2,stripZ)*(1.0-smoothstep(49.0,52.0,stripZ));
+            }
+            float bounds = smoothstep(-0.3,0.8,station)*(1.0-smoothstep(269.2,270.3,station));
+            float visible = bounds*smoothstep(0.0,0.6,rise)*(1.0-smoothstep(6.2,8.4,rise));
+            visible *= 1.0-smoothstep(37.0,41.2,abs(gridP.y));
+            float reflectance = eastPolish*visible*\(cover ? "0.34" : "0.25");
+            _surface.diffuse.rgb *= 1.0-reflectance*(0.86-0.27*openings*clear);
+            _surface.emission.rgb += reflectance*(float3(0.074,0.077,0.085)+openings*clear*
+                (float3(0.21,0.19,0.155)+float3(0.78,0.65,0.43)*bayLight));
+            // A softer cool return from the lantern on sealed concrete.
+            float viewDist = length(eyeP-floorP);
+            float haze = smoothstep(2.0,10.0,viewDist)*(1.0-smoothstep(18.0,41.0,viewDist));
+            _surface.emission.rgb += float3(0.045,0.052,0.073)*daylight*haze*eastPolish;
             """]
+            m.setValue(NSNumber(value:Float(banks.count == 24 ? 1 : 0)),forKey:"eastPolish")
         case .eastDisplay:
             m.diffuse.contents = rgb(0.32,0.39,0.42)
             m.roughness.contents = 0.24
@@ -1322,7 +1742,31 @@ enum SceneBuilder {
             _surface.diffuse.rgb *= ao*grain*0.78;
             _surface.emission.rgb += float3(0.22,0.21,0.14)*wash*ao;
             """]
-        case .eastLampHalo, .southHalo:
+        case .westClerestory:
+            // The two high returns above West 3 and 4 mirror the space
+            // frame. Only the inward face picks up the diagonal roof grid.
+            m.lightingModel = .constant
+            m.diffuse.contents = NSColor.white
+            m.isDoubleSided = true
+            m.shaderModifiers = [.surface: """
+            #pragma body
+            float3 pos = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
+            float3 eye = scn_frame.inverseViewTransform[3].xyz;
+            bool rear = abs(pos.z-129.3)<0.05;
+            float3 axis = rear ? float3(0.0,0.0,-1.0) : float3(-1.0,0.0,0.0);
+            float3 ray = reflect(normalize(pos-eye),axis);
+            float2 q = pos.xz+ray.xz*(25.6-pos.y)/max(0.025,ray.y)-float2(8.0,107.3);
+            float2 bars = abs(fract(float2(q.x+q.y,q.x-q.y)/5.5+0.5)-0.5);
+            float2 pane = abs(fract(q/1.375+0.5)-0.5);
+            float roof = 1.0-smoothstep(21.0,22.2,max(abs(q.x),abs(q.y)));
+            float frame = smoothstep(0.014,0.045,min(bars.x,bars.y));
+            float sash = smoothstep(0.018,0.046,min(pane.x,pane.y));
+            float glow = smoothstep(0.02,0.38,ray.y)*roof*frame*(0.55+0.45*sash);
+            float3 shade = mix(float3(0.035,0.032,0.03),float3(0.125,0.117,0.109),glow);
+            if (dot(eye-pos,axis)<0.0) shade = float3(0.15,0.187,0.209);
+            _surface.diffuse.rgb = shade;
+            """]
+        case .eastRoofHalo, .eastLampHalo, .southHalo, .atriumHalo:
             m.lightingModel = .constant
             m.writesToDepthBuffer = false
             m.blendMode = .add
@@ -1332,14 +1776,87 @@ enum SceneBuilder {
                 for i in 1...63 {
                     let r = CGFloat(64-i)/64
                     let v = mat == .southHalo ? 0.58*exp(-10*r*r)+0.19*exp(-3*r*r) : 0.38*exp(-6*r*r)
-                    rgb(v*0.9,v*0.93,v).setFill()
+                    if mat == .eastRoofHalo {
+                        let glow = 0.79*exp(-18*r*r)+0.20*exp(-4.9*r*r)
+                        rgb(glow*0.94,glow*0.965,glow).setFill()
+                    } else if mat == .atriumHalo {
+                        let beam = 0.78*exp(-16*r*r)+0.16*exp(-4*r*r)
+                        rgb(beam,beam*0.82,beam*0.54).setFill()
+                    } else { rgb(v*0.9,v*0.93,v).setFill() }
                     NSBezierPath(ovalIn:rect.insetBy(dx:CGFloat(i),dy:CGFloat(i))).fill()
                 }
             }
+        case .eastClerestory:
+            m.lightingModel = .constant
+            m.diffuse.contents = rgb(0.955,0.975,1)
+            m.emission.contents = rgb(0.69,0.78,0.93)
+        case .eastLiner:
+            m.name = "East roof lining"
+            m.isDoubleSided = true
+            m.diffuse.contents = rgb(0.245,0.242,0.23)
+            m.roughness.contents = 0.83
+            m.shaderModifiers = [.surface: """
+            #pragma arguments
+            float linerDaylight;
+            #pragma body
+            float2 p = abs(_surface.diffuseTexcoord);
+            float h = (scn_frame.inverseViewTransform*float4(_surface.position,1.0)).y;
+            float radius = max(p.x,p.y);
+            float2 offset = float2(radius-22.36,max(0.0,min(p.x,p.y)-22.5));
+            float gap = max(0.0,abs(h-29.85)-0.83);
+            float d2 = dot(offset,offset)+gap*gap;
+            float wash = 0.38*exp(-d2/9.0)+0.119*exp(-d2/106.0);
+            // Shallow seams on the metal liner parallel to each eave.
+            float run = min(p.x,p.y);
+            float footprint = max(fwidth(run),0.001);
+            float joint = abs(fract(run/1.125+0.5)-0.5)*1.125;
+            float seam = (1.0-smoothstep(0.007,0.016+footprint,joint))
+                       * (1.0-smoothstep(0.08,0.38,footprint));
+            float edge = smoothstep(39.0,45.0,radius);
+            float3 light = float3(0.043,0.041,0.038)*(1.0-0.61*edge)
+                         + float3(0.72,0.84,1.0)*wash;
+            _surface.diffuse.rgb *= 1.0-0.34*seam;
+            _surface.emission.rgb += linerDaylight*light*(1.0-0.38*seam);
+            """]
+            m.setValue(NSNumber(value:Float(1)),forKey:"linerDaylight")
         case .eastDaylight:
             m.lightingModel = .constant
             m.diffuse.contents = rgb(0.77,0.86,0.98)
             m.emission.contents = rgb(0.37,0.46,0.6)
+        case .dividerBand:
+            m.diffuse.contents = rgb(0.355,0.342,0.33)
+            m.roughness.contents = 0.74
+            m.shaderModifiers = [.surface: """
+            #pragma body
+            float y = (scn_frame.inverseViewTransform*float4(_surface.position,1.0)).y;
+            float edge = min(y-16.34,18.14-y);
+            _surface.diffuse.rgb *= 0.62+0.38*smoothstep(0.0,0.42,edge);
+            """]
+        case .dividerHousing:
+            m.diffuse.contents = rgb(0.84,0.825,0.785)
+            m.roughness.contents = 0.71
+            m.shaderModifiers = [.surface: """
+            #pragma body
+            float3 p = (scn_frame.inverseViewTransform*float4(_surface.position,1.0)).xyz;
+            float2 panel = float2((p.y-12.44)/0.975,p.z/3.0);
+            float2 dist = abs(fract(panel+0.5)-0.5);
+            float2 blur = max(fwidth(panel),float2(0.001));
+            float2 line = (1.0-smoothstep(float2(0.0),blur+0.004,dist))*min(float2(1.0),0.009/blur);
+            float light = 0.86+0.14*smoothstep(12.4,15.6,p.y);
+            _surface.diffuse.rgb *= light*(1.0-0.34*line.x-0.18*line.y);
+            _surface.emission.rgb += float3(0.135,0.122,0.104)*light;
+            """]
+        case .dividerSteel:
+            m.diffuse.contents = rgb(0.85,0.845,0.828)
+            m.roughness.contents = 0.61
+            m.shaderModifiers = [.surface: """
+            #pragma body
+            float h = (scn_frame.inverseViewTransform*float4(_surface.position,1.0)).y;
+            float joint = abs(fract((h-0.18)/4.0+0.5)-0.5)*4.0;
+            float aa = max(0.003,fwidth(h));
+            float seam = (1.0-smoothstep(0.0,aa+0.01,joint))*min(1.0,0.026/aa);
+            _surface.diffuse.rgb *= (1.0-0.42*seam)*(0.72+0.28*smoothstep(0.0,0.38,h));
+            """]
         case .eastSteel:
             m.diffuse.contents = rgb(0.394,0.397,0.406)
             m.roughness.contents = 0.65
@@ -1492,6 +2009,11 @@ enum SceneBuilder {
             panel(rgb(0.72,0.68,0.61),rgb(0.48,0.46,0.42),size:0.60,lineWidth:2,noise:0.024,roughness:0.46)
         case .southStone:
             panel(rgb(0.81,0.795,0.76),rgb(0.68,0.67,0.65),size:0.9,lineWidth:1,noise:0.037,roughness:0.28)
+        case .southFluting:
+            tiled(tileImage(base:rgb(0.64,0.64,0.67),line:rgb(0.32,0.32,0.35),
+                            lineWidth:50,noise:0.006,vertical:false),size:0.089)
+            m.metalness.contents = 0.22
+            m.roughness.contents = 0.57
         case .southShutter:
             tiled(tileImage(base:rgb(0.79,0.78,0.76),line:rgb(0.49,0.48,0.46),
                             lineWidth:38,noise:0.008,vertical:false),size:0.084)
@@ -1513,8 +2035,8 @@ enum SceneBuilder {
             m.shaderModifiers = [.surface: """
             #pragma body
             float3 p = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
-            float edge = min(13.0-abs(p.x+32.67),7.5-abs(p.z-238.43));
-            float pool = sin((p.x+31.0033)*3.14159/(p.x< -31.0033 ? 7.3333 : 5.6667))*sin((p.z-230.93)*0.41888);
+            float edge = min(12.86667-abs(p.x+32.80333),min(245.93-p.z,p.z-(p.x > -24.93667 ? 230.13 : 230.93)));
+            float pool = sin((p.x+31.0033)*3.14159/(p.x< -31.0033 ? 7.3333 : 5.53333))*sin((p.z-230.93)*0.41888);
             _surface.diffuse.rgb *= (0.68+0.32*smoothstep(0.0,1.05,edge))*(0.94+0.26*pool*pool);
             """]
         case .suiteSoffit:
@@ -1527,7 +2049,7 @@ enum SceneBuilder {
             #pragma body
             float3 p = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
             if (p.y>10.0) {
-                float w = p.x < -31.0033 ? 7.33333 : 5.66667;
+                float w = p.x < -31.0033 ? 7.33333 : 5.53333;
                 float2 q = abs(fract((p.xz+float2(31.0033,-230.93))/float2(w,7.5))-0.5)*float2(w,7.5);
                 float2 v = q-float2(w*0.5-1.47,2.28);
                 float rim = length(max(v,float2(0.0)))+min(0.0,max(v.x,v.y))-0.51;
@@ -1601,6 +2123,25 @@ enum SceneBuilder {
             """]
         case .galleryStone:
             panel(rgb(0.85,0.75,0.67),rgb(0.54,0.49,0.41),size:0.6,lineWidth:1.8,noise:0.13,roughness:0.23)
+        case .galleryWeb:
+            // The web is vertical, so measure transverse distance along
+            // the 6 in 17.2 roof pitch to keep the holes circular.
+            m.diffuse.contents = rgb(0.45,0.435,0.41)
+            m.roughness.contents = 0.49
+            m.metalness.contents = 0.31
+            m.shaderModifiers = [.surface: """
+            #pragma body
+            float3 p = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
+            float z = abs(p.z+3.8);
+            float phase = fract(z*38.0/17.2)-0.5;
+            float y = p.y-25.6575+z*6.0/17.2;
+            float radius = length(float2(phase*(17.2/38.0),y));
+            if (radius < 0.118) { discard_fragment(); }
+            _surface.diffuse.rgb *= 0.62+0.38*smoothstep(0.119,0.141,radius);
+            """]
+        case .gallerySoffit:
+            panel(rgb(0.54,0.515,0.465),rgb(0.46,0.43,0.38),size:2.3,lineWidth:1,noise:0.018)
+            m.roughness.contents = 0.9
         case .galleryDuct:
             m.diffuse.contents = rgb(0.44,0.436,0.413)
             m.metalness.contents = 0.39
@@ -1703,7 +2244,69 @@ enum SceneBuilder {
             float pane = fract(sin(dot(cell,float2(42.12,78.27)))*785.4);
             float above = smoothstep(-0.2,0.2,scn_frame.inverseViewTransform[3].y-p.y);
             _surface.diffuse.rgb *= 0.89+0.12*pane;
-            _surface.emission.rgb += float3(0.48,0.5,0.51)*(1.0-above)*(0.92+0.08*pane);
+            // Frosted panes have a slightly warmer, darker border
+            // where they overlap the glazing bars.
+            float2 uv = fract((p.xz-float2(-14.0,85.3))/1.375);
+            float2 edge = min(uv,1.0-uv);
+            float inset = smoothstep(0.01,0.09,min(edge.x,edge.y));
+            float3 light = mix(float3(0.52,0.45,0.34),float3(0.94,0.884,0.79),inset);
+            _surface.emission.rgb += light*(1.0-above)*(0.92+0.08*pane);
+            """]
+        case .westTerracePane, .westTerraceSlope:
+            // Keep the roof lantern and pivoting entrance leaves independent.
+            let slope = mat == .westTerraceSlope
+            m.name = slope ? "Atrium raked glass" : "Atrium terrace glass"
+            m.lightingModel = .constant
+            m.blendMode = .alpha
+            m.writesToDepthBuffer = false
+            m.isDoubleSided = true
+            m.diffuse.contents = NSColor.white
+            m.transparency = slope ? 0.94 : 0.82
+            m.transparencyMode = .singleLayer
+            m.shaderModifiers = [.surface: """
+            #pragma body
+            float3 p = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
+            float3 n = normalize((scn_frame.inverseViewTransform*float4(_surface.normal,0.0)).xyz);
+            float3 ray = normalize(p-scn_frame.inverseViewTransform[3].xyz);
+            float3 r = reflect(ray,n);
+            bool west = abs(n.x)>abs(n.z);
+            float t = west ? (p.z-84.0)/1.40625 : (p.x+14.8)/1.4;
+            float pane = fract(sin(floor(t)*39.67)*872.35);
+            float edge = smoothstep(0.02,0.063,min(fract(t),1.0-fract(t)));
+            float grazing = pow(1.0-abs(dot(ray,n)),3.0);
+            float sky = smoothstep(-0.025,0.09,r.y+0.009*(pane-0.5));
+            float3 tint = mix(float3(0.071,0.091,0.094),float3(0.29,0.36,0.416),sky);
+            if (p.y > 20.43) {
+                // The projecting band looks down at the shaded terrace.
+                tint = mix(float3(0.009,0.016,0.019),float3(0.072,0.092,0.101),sky);
+            } else if (!west && r.z < -0.01 && r.y > -0.12) {
+                // Project the tower's sloping front onto the upright return.
+                float k = (31.2+0.6245*(p.y-27.3)-p.z)/(r.z-0.6245*r.y);
+                float2 hit = p.xy+r.xy*k;
+                float halfSpan = 31.2+0.6245*(hit.y-27.3);
+                float x = abs(hit.x-0.8);
+                float inside = min(min(halfSpan-x,x+halfSpan-47.0),min(hit.y-27.3,52.6-hit.y));
+                float3 pier = p+r*((31.2-p.z)/r.z);
+                float post = min(7.7-abs(abs(pier.x-0.8)-23.5),27.3-pier.y);
+                tint = mix(tint,float3(0.048,0.067,0.082),smoothstep(-0.55,0.55,post));
+                tint = mix(tint,float3(0.15,0.16,0.164),smoothstep(-0.65,0.65,inside));
+            } else if (west && r.x < -0.01) {
+                // Four perimeter reflectors over the raised timber strip.
+                float3 hit = p+r*((-79.7-p.x)/r.x);
+                float dz = min(min(abs(hit.z-65.2),abs(hit.z-106.8)),min(abs(hit.z-150.7),abs(hit.z-193.4)));
+                float disc = min(3.1-dz,0.18-abs(hit.y-23.6));
+                float stem = min(0.23-abs(dz-2.34),22.87-hit.y);
+                tint *= 1.0-0.52*smoothstep(-0.28,0.28,max(disc,stem));
+            }
+            // A bright diffusing band from the indoor side, with the
+            // darker reflected terrace retained on the exterior.
+            float3 eye = scn_frame.inverseViewTransform[3].xyz;
+            bool insideGallery = west ? eye.x > -14.8 : eye.z > 84.0;
+            if (insideGallery && eye.y<25.6) {
+                float daylight = smoothstep(15.2,20.7,p.y);
+                tint = mix(float3(0.46,0.445,0.44),float3(0.80,0.82,0.94),daylight);
+            }
+            _surface.diffuse.rgb = tint*(0.86+0.2*pane+0.25*grazing)*(0.48+0.52*edge);
             """]
         case .westEave, .westSash:
             // The leaning band reflects the deck, the upright windows the sky.
@@ -1730,21 +2333,71 @@ enum SceneBuilder {
             _surface.emission.rgb += mix(float3(0.026,0.026,0.022),float3(0.20,0.23,0.24),sky)
                 * (0.68+0.22*pane+0.35*grazing);
             """]
-        case .escalatorPane:
-            m.diffuse.contents = rgb(0.08,0.29,0.39)
+        case .towerIncline:
+            m.name = "Tower escalator glazing"
+            m.diffuse.contents = rgb(0.08,0.29,0.39,0.36)
             m.roughness.contents = 0.12
             m.metalness.contents = 0.37
-            m.isDoubleSided = true
-            m.transparencyMode = .singleLayer
+            m.isDoubleSided = false
+            m.blendMode = .alpha
             m.writesToDepthBuffer = false
-            m.transparency = 0.52
             m.shaderModifiers = [.surface: """
+            #pragma transparent
+            #pragma body
+            float3 pos = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
+            float3 eye = scn_frame.inverseViewTransform[3].xyz;
+            float3 ray = normalize(pos-eye);
+            float grazing = pow(1.0-abs(ray.z),3.0);
+            float slope = 22.55/46.4;
+            float height = pos.y-35.15+(pos.x-38.3)*slope;
+            float col = (pos.x+(3.4-height)*slope/(1.0+slope*slope)-43.5)*18.0/41.2;
+            float row = (height+1.64)/1.26;
+            float pane = fract(sin(floor(col)*29.52+floor(row)*11.2)*139.6);
+            float open = smoothstep(43.6,49.0,pos.x);
+            float3 tint = float3(0.105,0.225,0.31);
+            bool outside = (eye.z+20.9)*sign(pos.z+20.9)>1.74;
+            if (outside) {
+                // The plaza-facing panes reflect the sky and darken
+                // beneath the overhanging east corner of the tower.
+                float2 uv = fract(float2(col,row));
+                float2 edge = min(uv,1.0-uv);
+                float gasket = smoothstep(0.005,0.023,min(edge.x,edge.y*0.55));
+                float light = smoothstep(47.0,52.5,pos.x+0.56*height);
+                float sky = smoothstep(-0.05,0.44,ray.y);
+                float3 shade = float3(0.008,0.028,0.047);
+                float3 blue = mix(float3(0.012,0.075,0.103),float3(0.123,0.273,0.348),sky);
+                float roof = 1.0-smoothstep(0.0,0.095,abs(ray.y-0.16+0.014*(pane-0.5)));
+                float3 reflected = mix(shade,blue,light)*(0.81+0.32*pane)*(0.52+0.48*gasket);
+                _surface.diffuse.rgb *= 0.14;
+                _surface.diffuse.a = 0.90+0.08*grazing;
+                _surface.emission.rgb += reflected+float3(0.018,0.033,0.047)*roof*open;
+            } else {
+                // Leave the city visible through the nearer face when riding.
+                _surface.diffuse.a = 0.34+0.38*grazing;
+                float sky = smoothstep(-0.18,0.42,ray.y);
+                float gain = (0.32+0.68*open)*(0.81+0.34*pane);
+                _surface.emission.rgb += tint*sky*(0.74+grazing)*gain;
+            }
+            """]
+        case .escalatorPane:
+            m.name = "Plaza and roof glazing"
+            m.diffuse.contents = rgb(0.08,0.29,0.39,0.36)
+            m.roughness.contents = 0.12
+            m.metalness.contents = 0.37
+            m.isDoubleSided = false
+            m.blendMode = .alpha
+            m.writesToDepthBuffer = false
+            m.shaderModifiers = [.surface: """
+            #pragma transparent
             #pragma body
             float3 pos = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
             float3 eye = scn_frame.inverseViewTransform[3].xyz;
             float3 ray = normalize(pos-eye);
             float sky = smoothstep(-0.18,0.42,ray.y);
             float grazing = pow(1.0-abs(ray.z),3.0);
+            // Closed thin boxes have a face towards each observer.
+            // Blend only that face so the tint is applied once per wall.
+            _surface.diffuse.a = 0.34+0.38*grazing;
             float grade = 35.15-(pos.x-38.3)*22.55/46.4;
             float height = pos.y-grade;
             float column = floor((pos.x+(3.4-height)*0.393-43.5)*18.0/41.2);
@@ -1761,6 +2414,13 @@ enum SceneBuilder {
             m.diffuse.contents = rgb(0.32,0.39,0.42)
             m.metalness.contents = 0.73
             m.roughness.contents = 0.29
+        case .pierWeb:
+            // Pale painted steel behind the blue curtain wall. Indirect
+            // light reaches the faces of the webs between the floor trays.
+            m.diffuse.contents = rgb(0.71,0.76,0.79)
+            m.roughness.contents = 0.52
+            m.metalness.contents = 0.18
+            m.emission.contents = rgb(0.235,0.265,0.29)
         case .towerBrace:
             m.diffuse.contents = rgb(0.84,0.86,0.88)
             m.roughness.contents = 0.48
@@ -1828,6 +2488,64 @@ enum SceneBuilder {
             m.transparencyMode = .singleLayer
             m.roughness.contents = 0.34
             m.writesToDepthBuffer = false
+        case .entryGlass:
+            m.name = "Entrance curtain wall"
+            // On the outside of the vestibule trace the view back into
+            // the shaded gap under the tower. Leave the view out clear.
+            m.diffuse.contents = rgb(0.51,0.66,0.72,0.2)
+            m.blendMode = .alpha
+            m.isDoubleSided = true
+            m.writesToDepthBuffer = false
+            m.roughness.contents = 0.16
+            m.shaderModifiers = [.surface: """
+            #pragma transparent
+            #pragma body
+            float3 point = (scn_frame.inverseViewTransform*float4(_surface.position,1.0)).xyz;
+            float3 eye = scn_frame.inverseViewTransform[3].xyz;
+            if (eye.x<31.92 && point.x<32.01) {
+                float3 ray = normalize(point-eye);
+                ray.x = -ray.x;
+                float2 pane = floor(float2(point.z/1.4,(point.y-10.22)/1.88));
+                float tint = fract(sin(dot(pane,float2(17.13,36.89)))*874.51);
+                ray.y += (tint-0.5)*0.009;
+                float fresnel = pow(1.0-abs(ray.x),3.0);
+                float edge = min((point.x+46.2)/max(-ray.x,0.001),
+                                 (47.0-sign(ray.z)*point.z)/max(abs(ray.z),0.001));
+                float ceiling = smoothstep(33.2,34.2,point.y+ray.y*edge);
+                float sky = smoothstep(0.0,0.12,ray.y)*(1.0-ceiling);
+                float3 light = mix(float3(0.07,0.088,0.10),float3(0.43,0.62,0.77),sky);
+                // Intersect the 15.4 m square tower piers and their rails.
+                float2 origin = point.xz-float2(0.8,0.0);
+                float2 inv = sign(ray.xz)/max(abs(ray.xz),float2(0.0001));
+                float nearHit = 200.0;
+                for (int i=0;i<4;i++) {
+                    float2 center = float2(i<2 ? 23.5 : -23.5, i%2==0 ? 23.5 : -23.5);
+                    float2 toCenter = (center-origin)*inv;
+                    float2 halfRange = 7.7*abs(inv);
+                    float2 enter = toCenter-halfRange;
+                    float2 leave = toCenter+halfRange;
+                    float t = max(enter.x,enter.y);
+                    float h = point.y+ray.y*t;
+                    if (t>0.0 && t<nearHit && t<min(leave.x,leave.y) && h<27.4 && h>5.6) {
+                        nearHit = t;
+                        float2 local = origin+ray.xz*t-center;
+                        float u = enter.x>enter.y ? local.y : local.x;
+                        float2 grid = abs(fract(float2(u/1.275,(h-5.6)/\(TowerPierGrid.pitch)))-0.5);
+                        float rail = smoothstep(0.414,0.49,max(grid.x,grid.y));
+                        light = float3(0.023,0.046,0.068)+rail*0.094;
+                    }
+                }
+                float roof = (12.51-point.y)/(abs(ray.y)<0.001 ? 0.001 : ray.y);
+                float2 hit = point.xz+ray.xz*roof;
+                if (roof>0.0 && roof<nearHit && hit.x>=16.38 && hit.x<31.83 && abs(hit.y)<7.86) {
+                    float seam = smoothstep(0.438,0.497,abs(fract((hit.x-16.85)/1.64)-0.5));
+                    light = float3(0.075,0.08,0.09)+seam*0.08;
+                }
+                _surface.diffuse.rgb = float3(0.024,0.05,0.065);
+                _surface.diffuse.a = 0.69+0.09*tint+0.21*fresnel;
+                _surface.emission.rgb = light*(0.64+0.12*tint+0.21*fresnel);
+            }
+            """]
         case .clearPane, .pierPane:
             let tint = mat == .pierPane ? rgb(0.045,0.14,0.18,0.46) : rgb(0.65,0.81,0.88,0.15)
             tiled(bitmap(width: 16, height: 16) { rect in
@@ -1845,6 +2563,15 @@ enum SceneBuilder {
                 #pragma body
                 float3 p = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
                 float3 camera = scn_frame.inverseViewTransform[3].xyz;
+                if (p.x>267.0 && p.x<475.0 && p.y>5.58 && p.y<9.25 &&
+                    (abs(p.z-13.28)<0.06 || abs(p.z+20.88)<0.06)) {
+                    float3 sight = normalize(p-camera);
+                    float oblique = pow(1.0-abs(sight.z),3.0);
+                    float hood = smoothstep(7.25,8.52,p.y);
+                    _surface.diffuse.rgb = float3(0.09,0.095,0.10);
+                    _surface.diffuse.a = 0.18+0.16*hood+0.23*oblique;
+                    _surface.emission.rgb += float3(0.046,0.057,0.072)*oblique*(1.0-hood);
+                }
                 bool upperPane = abs(p.z-73.5)<0.08 && p.y>5.58 && p.y<12.48 && p.x<21.5;
                 bool lowerPane = abs(p.z-74.02)<0.08 && p.y<4.81 && p.x<(-4.3);
                 if ((upperPane || lowerPane) && p.x>(-21.5) && camera.z>74.2) {
@@ -1933,19 +2660,53 @@ enum SceneBuilder {
                     float skyLight = sky*skyline*(1.0-opposite);
                     float seam = smoothstep(0.45,0.49,abs(fract((atEdge.x+atEdge.y)/4.7)-0.5));
                     float soffit = (1.0-open)*(1.0-0.7*seam);
-                    float glint = skyLight*(0.8+0.4*tint)*(0.026+1.03*fresnel);
+                    // Station elevation shows a dark blue frontal face and
+                    // a bright sliver of sky on the inward return. Keep
+                    // the reflected buildings darker than the open sky.
+                    float glint = skyLight*(0.72+0.56*tint)*(0.014+1.65*fresnel);
+                    float edgeSky = smoothstep(0.42,0.88,grazing)*skyLight;
                     _surface.metalness = 0.76;
                     _surface.roughness = 0.24+0.08*tint;
                     _surface.diffuse.rgb = float3(0.002,0.008,0.019)*(0.55+0.6*tint);
-                    _surface.emission.rgb += float3(0.37,0.74,0.88)*glint
+                    _surface.emission.rgb += float3(0.44,0.73,1.0)*glint + float3(0.32,0.38,0.44)*edgeSky
                         +float3(0.018,0.016,0.014)*soffit+float3(0.012,0.019,0.023)*bevel
                         +float3(0.02,0.03,0.043)*opposite*bars;
-                    _surface.diffuse.a = min(0.84,0.30+0.115*tint+0.29*glint+0.13*fresnel);
+                    _surface.diffuse.a = min(0.91,0.48+0.14*tint+0.27*glint+0.15*fresnel);
+                } else if (pos.z>=210.5 && pos.z<228.99 && pos.x< -90.5 && pos.x> -108.2 &&
+                           scn_frame.inverseViewTransform[3].x<pos.x) {
+                    float3 ray = normalize(pos-scn_frame.inverseViewTransform[3].xyz);
+                    float sky = smoothstep(-0.02,0.45,ray.y);
+                    _surface.diffuse.rgb = float3(0.012,0.055,0.09);
+                    _surface.diffuse.a = 0.71;
+                    _surface.emission.rgb = mix(float3(0.01,0.06,0.069),float3(0.012,0.142,0.26),sky);
+                } else if (pos.z>=228.99 && pos.z<=391.01 && pos.x< -101.5 && pos.x> -103.4 &&
+                           scn_frame.inverseViewTransform[3].x<pos.x) {
+                    // Blue sky reflection on the park side. Preserve the
+                    // clear view out of the gallery when looking west.
+                    float3 ray = normalize(pos-scn_frame.inverseViewTransform[3].xyz);
+                    float light = smoothstep(-0.07,0.36,ray.y);
+                    float shade = 1.0-smoothstep(0.15,0.95,(pos.y>14.9 ? 22.86 : 9.12)-pos.y);
+                    float tint = fract(sin(floor((pos.z-229.0)/1.62)*37.19)*241.8);
+                    _surface.diffuse.rgb = float3(0.008,0.055,0.105);
+                    _surface.diffuse.a = 0.65+0.13*light;
+                    _surface.emission.rgb = float3(0.007,0.142,0.275)*(0.45+0.56*light+0.11*tint)*(1.0-0.65*shade);
                 }
                 """]
             }
         case .glass:
             tiled(glassImage(), size: 3)
+            m.shaderModifiers = [.surface: """
+            #pragma body
+            float3 p = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
+            float z = abs(p.z+3.8);
+            if (p.x>242.15 && p.x<540.35 && z<17.2 && abs(p.y-26.0+z*6.0/17.2)<0.033
+                && scn_frame.inverseViewTransform[3].y<p.y) {
+                float haze = 1.0-0.20*smoothstep(10.0,17.2,z);
+                _surface.diffuse.a = 0.82;
+                _surface.diffuse.rgb = float3(0.24,0.26,0.28);
+                _surface.emission.rgb += float3(0.63,0.65,0.68)*haze;
+            }
+            """]
             m.roughness.contents = 0.08
             m.metalness.contents = 0.35
             m.isDoubleSided = true
@@ -2049,6 +2810,11 @@ enum SceneBuilder {
             m.diffuse.contents = rgb(0.39,0.53,0.17)
             m.roughness.contents = 0.94
             m.isDoubleSided = true
+        case .plazaMitre:
+            m.diffuse.contents = rgb(0.36,0.35,0.324)
+            m.roughness.contents = 0.31
+            m.metalness.contents = 0.66
+            m.isDoubleSided = true
         case .plazaScreen:
             // MeshBuilder supplies distances in metres along and up the slope.
             // Fade to the mean coverage once the staggered holes become subpixel.
@@ -2058,9 +2824,11 @@ enum SceneBuilder {
             float2 grid = _surface.diffuseTexcoord / float2(0.105,0.102);
             float3 n = normalize((scn_frame.inverseViewTransform*float4(_surface.normal,0.0)).xyz);
             float sky = smoothstep(-0.3,0.38,n.y);
-            float height = smoothstep(0.0,1.36,_surface.diffuseTexcoord.y);
+            float height = smoothstep(0.0,1.24,_surface.diffuseTexcoord.y);
+            float band = min(_surface.diffuseTexcoord.y,1.242-_surface.diffuseTexcoord.y);
             _surface.emission.rgb += mix(float3(0.025,0.024,0.019),float3(0.28,0.34,0.44),sky)*(0.48+0.52*height);
             float detail = 1.0-smoothstep(0.19,0.78,max(fwidth(grid.x),fwidth(grid.y)));
+            detail *= smoothstep(0.045,0.062,band);
             grid.x += 0.5*fmod(floor(grid.y),2.0);
             float r = length(fract(grid)-0.5);
             if (r < 0.267*detail) { discard_fragment(); }
@@ -2097,12 +2865,47 @@ enum SceneBuilder {
             m.shaderModifiers = [.surface: """
             #pragma body
             float3 pos = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
-            float2 p = abs(pos.xz-float2(0.8,0.0));
-            float2 tile = floor(p/2.85);
-            float tint = fract(sin(dot(tile,float2(12.99,78.23)))*4375.8);
+            float2 xy = pos.xz-float2(0.8,0.0);
+            float2 p = abs(xy);
+            float2 grid = xy/2.85;
+            float2 tile = floor(grid);
+            // Main diagonals reverse across each joint. Give the two
+            // triangular sheets independent tints and rolling directions.
+            float2 cell = fract(grid);
+            float parity = fract((tile.x+tile.y)*0.5)*2.0;
+            float flank = step(mix(cell.x,1.0-cell.x,parity),cell.y);
+            float tint = fract(sin(dot(tile,float2(12.99,78.23))+flank*51.7)*4375.8);
+            // Four stamped repeats per bay. Keep the folds sharp overhead
+            // and filter them out at grazing angles on the long approach.
+            float2 stamp = grid*4.0;
+            float2 uv = fract(stamp)-0.5;
+            float2 slope = abs(uv.x)>abs(uv.y) ? float2(sign(uv.x),0.0) : float2(0.0,sign(uv.y));
+            float2 footprint = fwidth(stamp);
+            float detail = 1.0-smoothstep(0.09,0.48,max(footprint.x,footprint.y));
+            float3 eye = scn_frame.inverseViewTransform[3].xyz;
+            float3 view = normalize(eye-pos);
+            float2 light = normalize(float2(-0.72,0.52)+0.46*view.xz);
+            float relief = dot(slope,light)*detail;
             float edge = min(11.45-min(p.x,p.y),abs(p.x-p.y));
-            float shade = (0.5+0.5*smoothstep(0.0,2.4,edge))*(0.88+0.23*tint);
-            _surface.diffuse.rgb *= shade;
+            float shade = (0.38+0.62*smoothstep(0.0,2.4,edge))*(0.84+0.32*tint);
+            // Soft reflection of paving beyond the roof shadow. On the
+            // station approach the far arm catches more sky than the near one.
+            float2 ground = xy-view.xz*(pos.y-5.6)/max(0.15,-view.y);
+            float openDeck = smoothstep(30.0,73.0,length(ground));
+            float across = dot(xy,-view.xz)/34.5;
+            float daylight = smoothstep(-0.65,0.8,across);
+            float3 panel = _surface.diffuse.rgb*shade*(1.0+0.15*relief);
+            // Pale paving directly below, shaded by the piers near the
+            // outside corners. Reduce this lobe at grazing incidence.
+            float paving = smoothstep(0.32,0.91,-view.y)*(0.46-0.14*view.x);
+            // Along the station axis the near arm reflects the shadow
+            // beneath the tower. Preserve the open deck at the far end
+            // and the paving directly below when looking straight up.
+            float grazing = 1.0-smoothstep(0.41,0.78,-view.y);
+            panel *= mix(1.0,0.31+0.49*daylight,grazing);
+            _surface.diffuse.rgb = panel*(0.64+0.52*daylight);
+            _surface.emission.rgb += panel*(0.045+paving+openDeck*0.35*daylight);
+            _surface.roughness = 0.44+0.09*tint-0.04*relief;
             """]
         case .towerSkin:
             // Each large triangular sheet carries eight rows of pressed
@@ -2152,8 +2955,8 @@ enum SceneBuilder {
                     path.stroke()
                 }
                 lattice(first:0,rows:68,step:16,line:0.72,ink:rgb(0.65,0.63,0.60))
-                lattice(first:0,rows:8,step:128,line:3.15,ink:rgb(0.39,0.36,0.32))
-                lattice(first:1024,rows:1,step:64,line:3,ink:rgb(0.39,0.36,0.32))
+                lattice(first:0,rows:8,step:128,line:4.1,ink:rgb(0.265,0.24,0.212))
+                lattice(first:1024,rows:1,step:64,line:3.7,ink:rgb(0.265,0.24,0.212))
             },size:9.4)
             var uv = SCNMatrix4MakeScale(1/9.4,1/25.3,1)
             uv.m42 = 52.6/25.3
@@ -2188,8 +2991,7 @@ enum SceneBuilder {
             float high = smoothstep(0.4,8.1,v);
             float outer = smoothstep(10.0,47.0,along);
             float exposure = 0.14+0.84*high+0.34*outer;
-            float face = 0.5+0.5*clamp((local.x+local.y*0.4)/47.0,-1.0,1.0);
-            float bounce = exposure*(0.80+0.25*face)*exp(-0.7*inset);
+            float bounce = exposure*exp(-0.7*inset);
             float3 eye = scn_frame.inverseViewTransform[3].xyz;
             float3 view = normalize(eye-pos);
             float3 n = normalize((scn_frame.inverseViewTransform*float4(_surface.normal,0.0)).xyz);
@@ -2202,13 +3004,35 @@ enum SceneBuilder {
             float radial = p.x>p.y ? abs(n.x) : abs(n.z);
             float reveal = (1.0-smoothstep(0.58,0.80,radial))*smoothstep(33.0,35.0,pos.y);
             float seam = smoothstep(0.012,0.044,abs(fract((radius-40.42)/1.44+0.5)-0.5));
-            float3 metal = mix(_surface.diffuse.rgb*(0.96+0.08*sheet),rim,border);
+            // The sloping sheets mostly reflect the ground. Approximate the
+            // broad sunlit side of the plaza in world space, so the warm
+            // highlight travels across all four elevations with the eye.
+            float3 plane = normalize(float3(n.x,0.0,n.z));
+            float3 lateral = ray-plane*dot(plane,ray);
+            float facing = dot(lateral.xz,float2(0.8,0.6));
+            float lobe = smoothstep(-0.39,0.55,facing+(sheet-0.5)*0.043);
+            float spread = 1.0-smoothstep(0.68,0.97,abs(dot(view,plane)));
+            float sunlight = mix(0.53,lobe,spread);
+            // Diffuse plaza light reaches both halves of the station face.
+            // Keep the moving reflection strongest at oblique sightlines.
+            float oblique = smoothstep(0.36,0.84,length(lateral.xz));
+            float contrast = 0.24+0.37*oblique;
+            float3 reflected = float3(1.118,1.077,1.003)
+                             + (sunlight-0.53)*contrast*float3(1.0,0.96,0.87);
+            float3 metal = mix(_surface.diffuse.rgb*(0.923+0.154*sheet),rim,border);
             metal = mix(metal,float3(0.126,0.121,0.116)*(0.42+0.58*seam),reveal);
             bounce *= 1.0-0.88*reveal;
             float shade = mix(0.055+0.945*exp(-0.65*inset),0.21,reveal);
-            _surface.diffuse.rgb = metal*shade*(0.65+0.24*high);
-            _surface.emission.rgb += metal*float3(0.89,0.847,0.79)*bounce*(0.62+glint);
-            _surface.roughness = 0.43+0.10*sheet;
+            reflected = mix(reflected,float3(0.81),reveal);
+            _surface.diffuse.rgb = metal*shade*(0.52+0.24*high)*reflected;
+            _surface.emission.rgb += metal*reflected*bounce*(0.57+glint);
+            // Inclined returns below the meeting floors reflect the bright
+            // plaza through the gaps between piers. Keep the upper recess dark.
+            float below = 1.0-smoothstep(33.2,34.25,pos.y);
+            float inward = 1.0-smoothstep(0.52,0.78,radial);
+            float floorLight = smoothstep(0.32,0.88,-view.y);
+            _surface.emission.rgb += metal*below*inward*(0.05+0.74*floorLight);
+            _surface.roughness = 0.48+0.105*sheet;
             _surface.metalness *= shade;
             """]
             m.roughness.contents = 0.42
@@ -2271,7 +3095,7 @@ enum SceneBuilder {
             m.metalness.contents = 0.8
         case .solar:
             tiled(bitmap(width: 256, height: 256) { rect in
-                rgb(0.085, 0.18, 0.26).setFill()
+                rgb(0.046, 0.159, 0.254).setFill()
                 rect.fill()
                 for i in 0..<12 {
                     let x = CGFloat(i) * 256 / 12
@@ -2297,6 +3121,16 @@ enum SceneBuilder {
             if (room.y<10.0 && room.x< -80.0) {
                 h = room.y-5.666;
                 dx = abs(room.x+85.74)-2.66*round(abs(room.x+85.74)/2.66);
+            }
+            if (room.y<10.0 && room.x>=-80.0 && ((room.z>=248.8 && room.z<=255.0) || (room.z>=393.8 && room.z<397.1))) {
+                h = room.y-5.666;
+                float center = room.x < -27.82 ? -35.64 : -20.0;
+                float width = 15.4;
+                if (room.z>=393.8) {
+                    center = room.x < -49.5 ? (room.x < -61.5 ? -65.6 : -57.4) : (room.x < -37.5 ? -41.6 : -33.4);
+                    width = 8.0;
+                }
+                dx = abs(abs(room.x-center)-width*0.239)-width*0.126;
             }
             if (room.y>20.0) {
                 float ax = abs(room.x);
@@ -2365,6 +3199,10 @@ enum SceneBuilder {
             },size:0.5)
             m.metalness.contents = 0.52
             m.roughness.contents = 0.48
+        case .southDuct:
+            m.diffuse.contents = rgb(0.64,0.63,0.60)
+            m.roughness.contents = 0.69
+            m.metalness.contents = 0.18
         case .southBeam:
             panel(rgb(0.43, 0.30, 0.21), rgb(0.3, 0.2, 0.12), size: 4, lineWidth: 1, noise: 0.08)
         case .wood:
@@ -2399,6 +3237,16 @@ enum SceneBuilder {
             float band = 0.5+0.5*cos(0.44*pos.z+0.12*pos.y);
             _surface.diffuse.rgb *= 0.67+0.33*tone;
             _surface.emission.rgb += float3(0.93,0.94,0.96)*(0.024+0.042*band+0.45*glint);
+            """]
+        case .westLookoutPane:
+            m.diffuse.contents = rgb(0.63,0.68,0.65)
+            m.roughness.contents = 0.43
+            m.shaderModifiers = [.surface: """
+            #pragma body
+            float3 pane = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
+            float2 uv = fract(float2((abs(pane.x-8.3)+pane.z)/2.45,(pane.y-3.67)/2.08));
+            float rim = smoothstep(0.0,0.12,min(uv.y,1.0-uv.y));
+            _surface.diffuse.rgb *= 0.79+0.10*rim+0.16*uv.y+0.04*sin(uv.x*6.283);
             """]
         case .westSoffit:
             panel(rgb(0.75,0.73,0.70),rgb(0.41,0.39,0.37),size:2.75,lineWidth:1.45,noise:0.009)
@@ -2471,6 +3319,20 @@ enum SceneBuilder {
                 }
             },size:3.2)
             m.roughness.contents = 0.82
+        case .westCapMetal:
+            tiled(bitmap(width:512,height:512) { rect in
+                for i in 0..<8 {
+                    let x = CGFloat(i*64), t = CGFloat(i*3%7)*0.004
+                    rgb(0.68+t,0.603+t,0.56+t).setFill()
+                    CGRect(x:x,y:0,width:64,height:rect.height).fill()
+                    rgb(0.46,0.415,0.38).setFill()
+                    CGRect(x:x,y:0,width:3,height:rect.height).fill()
+                    rgb(0.83,0.77,0.71).setFill()
+                    CGRect(x:x+3,y:0,width:2,height:rect.height).fill()
+                }
+            },size:4.4)
+            m.roughness.contents = 0.67
+            m.metalness.contents = 0.22
         case .westRoofSheet:
             tiled(bitmap(width:512,height:512) { rect in
                 rgb(0.43,0.42,0.4).setFill()
@@ -2486,6 +3348,47 @@ enum SceneBuilder {
             },size:5.5)
             m.isDoubleSided = true
             m.roughness.contents = 0.85
+        case .atriumScreen:
+            // Trace the reflection in the front glass to the far clerestory
+            // or to the underside of the glazed roof, whichever comes first.
+            m.diffuse.contents = rgb(0.022,0.024,0.033)
+            m.roughness.contents = 0.34
+            m.shaderModifiers = [.surface: """
+            #pragma body
+            float3 point = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
+            float3 eye = scn_frame.inverseViewTransform[3].xyz;
+            float3 ray = reflect(normalize(point-eye),float3(0.0,0.0,-1.0));
+            float wallT = (point.z-85.3)/max(-ray.z,0.001);
+            float roofT = (25.6-point.y)/max(ray.y,0.001);
+            float3 hit = point+min(wallT,roofT)*ray;
+            float2 grid = float2(hit.x-8.0,roofT<wallT ? hit.z-107.3 : hit.y-15.0);
+            float pitch = roofT<wallT ? 2.75 : 2.2;
+            float2 bars = abs(fract(grid/pitch+0.5)-0.5);
+            float pane = smoothstep(0.025,0.085,min(bars.x,bars.y));
+            float diag = abs(fract((grid.x+grid.y)/5.5+0.5)-0.5);
+            float frame = smoothstep(0.02,0.046,diag);
+            float light = smoothstep(8.2,10.1,hit.y)*(1.0-smoothstep(21.0,23.0,abs(grid.x)));
+            float transmission = 0.24+0.76*smoothstep(14.5,15.5,hit.y);
+            float mask = (0.16+0.84*pane*frame)*light*transmission;
+            _surface.emission.rgb += float3(0.132,0.15,0.19)*mask;
+            """]
+        case .westCheek:
+            m.diffuse.contents = rgb(0.86,0.83,0.79)
+            m.roughness.contents = 0.72
+            m.shaderModifiers = [.surface: """
+            #pragma body
+            float3 wc = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
+            // Lay out the joints from the high corner of each mirrored wall.
+            float2 delta = float2(abs(wc.x-8.0)-10.25,wc.y-(0.92+5.85*2.8/4.25));
+            float2 rake = normalize(float2(4.25,2.8));
+            float2 grid = float2(dot(delta,rake),dot(delta,float2(-rake.y,rake.x)))/1.06;
+            float2 seam = abs(fract(grid+0.5)-0.5);
+            float joint = 1.0-smoothstep(0.002,0.010,min(seam.x,seam.y));
+            float foot = smoothstep(0.0,0.35,wc.y);
+            float finish = (0.76+0.24*foot)*(1.0-0.14*joint);
+            _surface.diffuse.rgb *= finish;
+            _surface.emission.rgb += float3(0.34,0.269,0.212)*finish;
+            """]
         case .westLining:
             panel(rgb(0.33, 0.32, 0.31), rgb(0.21, 0.21, 0.21), size: 2.75, lineWidth: 3,
                   noise: 0.03, roughness: 0.65)
@@ -2543,12 +3446,13 @@ enum SceneBuilder {
         case .atriumFloor:
             // One 96 m swatch. The granite diamonds share the skylight axis
             // and the outer paving continues as narrow bands to the galleries.
+            m.name = "Atrium granite"
             tiled(bitmap(width: 2304, height: 2304) { _ in
-                let paper = rgb(0.91, 0.875, 0.79), stone = rgb(0.31, 0.415, 0.365)
-                let basalt = rgb(0.205, 0.20, 0.184)
+                let paper = rgb(0.91, 0.875, 0.79), stone = rgb(0.415, 0.465, 0.405)
+                let basalt = rgb(0.165, 0.152, 0.145)
                 let transform = NSAffineTransform()
                 transform.translateX(by: 1152, yBy: 1152)
-                transform.scale(by: 24)
+                transform.scale(by: 24 * Self.atriumSlab)
                 transform.concat()
                 func square(_ half: CGFloat, _ color: NSColor) {
                     color.setFill()
@@ -2564,77 +3468,77 @@ enum SceneBuilder {
                     color.setFill()
                     p.fill()
                 }
-                let sand = rgb(0.81,0.71,0.58), pitch:CGFloat = 2.75
-                square(48,sand)
-                // The perimeter bands cross the aisle on half a column bay.
+                // In the rectified venue photograph, the centre square
+                // spans ten slab widths. Each green field is four across.
+                let sand = rgb(0.79,0.67,0.535)
+                square(48/Self.atriumSlab,sand)
                 for _ in 0..<4 {
-                    for j in -12...12 {
+                    for j in -6...6 {
                         basalt.setFill()
-                        CGRect(x:CGFloat(j)*pitch-0.19,y:19.25,width:0.38,height:15.75).fill()
+                        CGRect(x:CGFloat(j*5)-0.5,y:37,width:1,height:42).fill()
                     }
                     let turn = NSAffineTransform()
                     turn.rotate(byDegrees:90)
                     turn.concat()
                 }
-                // Green granite occupies a diamond inside a buff square grid.
-                // Clip each cell at the diagonal so partial stones meet the border.
-                func cells(_ color:NSColor, accent:NSColor) {
+                func cells(_ color:NSColor) {
                     for i in -7..<7 {
                         for j in -7..<7 {
-                            let cell = CGRect(x:CGFloat(i)*pitch,y:CGFloat(j)*pitch,width:pitch,height:pitch)
+                            let cell = CGRect(x:CGFloat(i*5),y:CGFloat(j*5),width:5,height:5)
                             color.setFill()
-                            cell.insetBy(dx:0.265,dy:0.265).fill()
-                            let ix = min(i+7,6-i), iz = min(j+7,6-j)
-                            if ix == iz || ix+iz == 6 || (ix == 0 && iz < 4) || (iz == 0 && ix < 4) {
-                                accent.setFill()
-                                cell.insetBy(dx:0.89,dy:0.89).fill()
+                            cell.insetBy(dx:0.5,dy:0.5).fill()
+                            if i == j || i+j == -1 {
+                                basalt.setFill()
+                                cell.insetBy(dx:1.5,dy:1.5).fill()
                             }
                         }
                     }
                 }
-                cells(paper,accent:basalt)
+                cells(paper)
                 NSGraphicsContext.saveGraphicsState()
                 let clip = NSBezierPath()
-                clip.move(to:CGPoint(x:0,y:19.25))
-                clip.line(to:CGPoint(x:19.25,y:0))
-                clip.line(to:CGPoint(x:0,y:-19.25))
-                clip.line(to:CGPoint(x:-19.25,y:0))
+                clip.move(to:CGPoint(x:0,y:35))
+                clip.line(to:CGPoint(x:35,y:0))
+                clip.line(to:CGPoint(x:0,y:-35))
+                clip.line(to:CGPoint(x:-35,y:0))
                 clip.close()
                 clip.addClip()
-                square(20,paper)
-                cells(stone,accent:basalt)
+                square(36,paper)
+                cells(stone)
                 NSGraphicsContext.restoreGraphicsState()
-                // Two overlapping outlines make each arm. The intersection
-                // leaves a smaller lozenge and the far point reaches the aisle.
+                square(10.5,paper)
+                // Paint all four fields before stroking the interlocking
+                // borders so that each crossing retains both diagonals.
                 for _ in 0..<4 {
-                    for offset:CGFloat in [11.75,17.65] {
-                        NSGraphicsContext.saveGraphicsState()
-                        let shift = NSAffineTransform()
-                        shift.translateX(by:0,yBy:offset)
-                        shift.concat()
-                        diamond(5.9,paper)
-                        NSGraphicsContext.restoreGraphicsState()
-                    }
-                    for offset:CGFloat in [11.75,17.65,23.55] {
-                        let r:CGFloat = offset>20 ? 3.35 : 5.9
-                        let ring = NSBezierPath()
-                        ring.move(to:CGPoint(x:0,y:offset+r))
-                        ring.line(to:CGPoint(x:r,y:offset))
-                        ring.line(to:CGPoint(x:0,y:offset-r))
-                        ring.line(to:CGPoint(x:-r,y:offset))
-                        ring.close()
-                        ring.lineWidth = offset>20 ? 0.39 : 0.68
-                        basalt.setStroke()
-                        ring.stroke()
+                    for outline in [false,true] {
+                        for offset:CGFloat in [20,29,38,47] {
+                            NSGraphicsContext.saveGraphicsState()
+                            let shift = NSAffineTransform()
+                            shift.translateX(by:0,yBy:offset)
+                            shift.concat()
+                            if outline {
+                                let ring = NSBezierPath()
+                                ring.move(to:CGPoint(x:0,y:9))
+                                ring.line(to:CGPoint(x:9,y:0))
+                                ring.line(to:CGPoint(x:0,y:-9))
+                                ring.line(to:CGPoint(x:-9,y:0))
+                                ring.close()
+                                ring.lineWidth = sqrt(2.0)
+                                basalt.setStroke()
+                                ring.stroke()
+                            } else {
+                                diamond(9,paper)
+                            }
+                            NSGraphicsContext.restoreGraphicsState()
+                        }
                     }
                     let turn = NSAffineTransform()
                     turn.rotate(byDegrees:90)
                     turn.concat()
                 }
-                square(5.55,paper)
-                diamond(5.88,stone)
-                square(2.94,paper)
-                square(0.54,basalt)
+                diamond(10,stone)
+                square(5,paper)
+                square(1,basalt)
             }, size: 96)
             var uv = m.diffuse.contentsTransform
             uv.m41 = 0.5 - 8 / 96.0
@@ -2760,6 +3664,11 @@ enum SceneBuilder {
             panel(rgb(0.62, 0.54, 0.44), rgb(0.54, 0.46, 0.38), size: 3, lineWidth: 1, noise: 0.012, roughness: 0.54)
         case .safetyYellow:
             m.diffuse.contents = rgb(0.95, 0.71, 0.09)
+        case .atriumGrate:
+            m.name = "West open grating"
+            m.diffuse.contents = rgb(0.45,0.42,0.39)
+            m.roughness.contents = 0.57
+            m.metalness.contents = 0.37
         case .annexGrate:
             tiled(bitmap(width: 128, height: 128) { rect in
                 rgb(0.66, 0.66, 0.65).setFill()
@@ -3031,10 +3940,13 @@ enum SceneBuilder {
             _surface.diffuse.rgb *= shade*(1.0-0.94*holes);
             """]
         case .hallStone:
+            m.name = "Entrance Hall polished stone"
             tiled(tileImage(base: rgb(0.92,0.91,0.9),line:rgb(0.65,0.64,0.63),
-                            lineWidth:2,noise:0.085),size:0.55)
+                            lineWidth:2,noise:0.14),size:0.55)
             m.roughness.contents = 0.36
             m.shaderModifiers = [.surface: """
+            #pragma arguments
+            float hallReflection;
             #pragma body
             float3 hallP = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
             float3 hallCam = scn_frame.inverseViewTransform[3].xyz;
@@ -3043,8 +3955,8 @@ enum SceneBuilder {
             float bay = abs(fract(hallUV.x/8.8+0.5)-0.5)*8.8;
             float stripe = abs(abs(hallUV.y)-6.05);
             float diamond = stripe+bay;
-            float3 pinkStone = float3(0.78,0.56,0.46);
-            float3 blackStone = float3(0.09,0.099,0.106);
+            float3 pinkStone = float3(0.74,0.50,0.365);
+            float3 blackStone = float3(0.048,0.059,0.053);
             float3 whiteStone = float3(0.95,0.91,0.84);
             float aa = clamp(fwidth(hallUV.x)+fwidth(hallUV.y),0.006,0.22);
             float3 stone = mix(blackStone,pinkStone,smoothstep(0.23-aa,0.23+aa,crossBand));
@@ -3057,7 +3969,9 @@ enum SceneBuilder {
             float pillar = length(float2(bay,abs(hallUV.y)-11.65));
             float counter = max(0.0,length(hallP.xz-float2(60.0,-14.65))-1.78);
             stone *= 1.0-0.46*exp(-pillar*pillar)-0.55*exp(-counter*counter*3.0);
-            _surface.diffuse.rgb *= stone;
+            float2 slab = floor(hallUV/0.55);
+            float grain = fract(sin(dot(slab,float2(21.55,11.73)))*153.45);
+            _surface.diffuse.rgb *= stone*(0.94+0.095*grain);
             // Reflect both lamps of each pendant pair. The two end spans
             // are shorter than the regular 8.8 metre structural bays.
             float2 mirror = hallUV+(hallP.xz-hallCam.xz)*(16.53-hallP.y)/max(0.25,hallCam.y-hallP.y);
@@ -3073,7 +3987,61 @@ enum SceneBuilder {
             float facing = abs(normalize(hallCam-hallP).y);
             float polish = 0.22+0.78*pow(1.0-facing,3.0);
             _surface.emission.rgb += float3(0.92,0.96,1.0)*(core*0.84+halo*0.14)*run*polish;
+            // Follow a reflected ray in metres per metre of rise above the
+            // polished floor. Broaden the silhouettes with distance.
+            float2 slope = (hallP.xz-hallCam.xz)/max(0.25,hallCam.y-hallP.y);
+            float2 invSlope = mix(float2(-1.0),float2(1.0),step(float2(0.0),slope))/max(abs(slope),float2(0.001));
+            float2 limit = (mix(float2(50.0,-15.8),float2(141.9,7.5),step(float2(0.0),slope))-hallP.xz)*invSlope;
+            float edgeH = min(limit.x,limit.y);
+            float2 edgeP = hallP.xz+slope*edgeH;
+            float edgeBlur = 0.07+0.054*max(0.0,edgeH);
+            float3 lightReturn = float3(0.106,0.093,0.082);
+            if (edgeH>0.0 && edgeH<13.9) {
+                if (limit.y<limit.x) {
+                    // Lit side passages, round columns and the grey folded
+                    // fascia over the vent strip on both long elevations.
+                    float post = abs(fract((edgeP.x-58.3)/8.8+0.5)-0.5)*8.8;
+                    float across = post*abs(slope.y)/max(0.01,length(slope));
+                    float shaft = 1.0-smoothstep(0.32,0.47+edgeBlur,across);
+                    float lower = 1.0-smoothstep(3.47-edgeBlur,3.58+edgeBlur,edgeH);
+                    float lamps = 1.0-smoothstep(0.06,0.28+edgeBlur,abs(edgeH-3.51));
+                    float fascia = 1.0-smoothstep(0.31,0.62+edgeBlur,abs(edgeH-4.72));
+                    lightReturn = mix(float3(0.042,0.05,0.06),float3(0.61,0.52,0.405),lower);
+                    lightReturn += float3(0.34,0.32,0.30)*fascia+float3(0.39,0.36,0.29)*lamps;
+                    lightReturn = mix(lightReturn,float3(0.085,0.083,0.08),shaft);
+                } else {
+                    float mullion = abs(fract((edgeP.y+4.15)/1.165+0.5)-0.5);
+                    float opening = smoothstep(0.0,0.21,mullion)*(1.0-smoothstep(6.4,10.0,edgeH));
+                    lightReturn = float3(0.18,0.2,0.22)+float3(0.38,0.42,0.46)*opening;
+                }
+            }
+            // Black direction signs span 3.53 to 8.53 m above the stone.
+            // Only evaluate stations within that slice of the ray.
+            float mask = 0.0;
+            for (int j=0;j<10;j++) {
+                float rise = (58.3+8.8*float(j)-hallP.x)*invSlope.x;
+                if (rise>3.1 && rise<min(edgeH,9.0)) {
+                    float offset = abs(abs(hallUV.y+slope.y*rise)-9.8);
+                    float band = 1.0-smoothstep(2.25,2.78,abs(rise-6.03));
+                    mask = max(mask,band*(1.0-smoothstep(0.19,0.58+rise*0.04,offset)));
+                }
+            }
+            lightReturn = mix(lightReturn,float3(0.015,0.018,0.023),mask);
+            // Freestanding hall guide with a dark header and pale map.
+            float boardH = (75.9-hallP.x)*invSlope.x;
+            if (boardH>0.0 && boardH<min(edgeH,2.73)) {
+                float boardZ = abs(hallP.z+slope.y*boardH-1.9);
+                float board = (1.0-smoothstep(1.09,1.31,boardZ))*smoothstep(0.0,0.17,boardH)
+                              *(1.0-smoothstep(2.47,2.73,boardH));
+                float map = smoothstep(0.39,0.55,boardH)*(1.0-smoothstep(1.77,2.03,boardH));
+                lightReturn = mix(lightReturn,float3(0.067,0.075,0.09)+float3(0.65,0.63,0.59)*map,board);
+            }
+            float viewWeight = smoothstep(0.0,0.5,hallCam.y-hallP.y)*(1.0-smoothstep(11.5,12.0,abs(hallUV.y)));
+            float sheen = hallReflection*viewWeight*(0.08+0.32*pow(1.0-facing,2.1));
+            _surface.diffuse.rgb *= 1.0-sheen;
+            _surface.emission.rgb += lightReturn*sheen;
             """]
+            m.setValue(NSNumber(value:Float(1)),forKey:"hallReflection")
         case .terrazzo:
             tiled(bitmap(width: 256, height: 256) { rect in
                 rgb(0.83, 0.74, 0.69).setFill()
@@ -3200,7 +4168,7 @@ enum SceneBuilder {
                     for i in -1...1 {
                         let x = CGFloat(i*256)+offset
                         let value = CGFloat((i*7+row*9+10)%13)/130
-                        rgb(0.55+value,0.266+value,0.112+value).setFill()
+                        rgb(0.64+value,0.292+value,0.078+value).setFill()
                         CGRect(x:x,y:y,width:256,height:32).fill()
                         rgb(0.27,0.12,0.06,0.48).setFill()
                         CGRect(x:x,y:y,width:256,height:1).fill()
@@ -3215,6 +4183,31 @@ enum SceneBuilder {
             tiled(floor,size:2.4)
             m.emission.contents = rgb(0.146,0.067,0.031)
             m.roughness.contents = 0.26
+            // Project the floor reflection onto the three window planes.
+            // Fade the reflected transoms and posts across the timber grain.
+            m.shaderModifiers = [.surface: """
+            #pragma body
+            float3 room = (scn_frame.inverseViewTransform*float4(_surface.position,1.0)).xyz;
+            float3 eye = scn_frame.inverseViewTransform[3].xyz;
+            float3 ray = normalize(room-eye);
+            room.x -= 0.8;
+            float d = (room.z+39.38)/max(-ray.z,0.001);
+            float side = 1.0;
+            for (int i=0; i<2; ++i) {
+                float s = i==0 ? -1.0 : 1.0;
+                float hit = (room.z+44.19-s*room.x*0.927)/max(s*ray.x*0.927-ray.z,0.001);
+                if (hit<d) { d=hit; side=s*1.36; }
+            }
+            float h = 0.11-ray.y*d;
+            float x = abs(room.x+ray.x*d);
+            float u = abs(side)>1.1 ? (x-5.19)/0.914 : x/1.153+0.5;
+            float window = smoothstep(0.035,0.21,abs(fract(u+0.5)-0.5));
+            window *= smoothstep(0.02,0.23,abs(h-2.76))*(1.0-smoothstep(3.35,3.85,h));
+            window *= smoothstep(0.14,0.42,h)*(1.0-smoothstep(12.0,14.3,x));
+            float light = smoothstep(0.0,1.0,(-room.z-28.0)/9.0);
+            _surface.diffuse.rgb *= float3(1.18,0.99,0.76)*(0.85+0.32*light);
+            _surface.emission.rgb += float3(0.25,0.17,0.105)*window*smoothstep(0.1,0.8,d);
+            """]
         case .diningLinen:
             m.diffuse.contents = rgb(0.29,0.4,0.27)
             m.emission.contents = rgb(0.075,0.093,0.061)
@@ -3386,6 +4379,14 @@ enum SceneBuilder {
             #pragma body
             float3 atr = (scn_frame.inverseViewTransform * float4(_surface.position, 1.0)).xyz - float3(8.0, 0.0, 107.3);
             float edge = max(abs(atr.x),abs(atr.z));
+            // The two enclosed 4F galleries receive little direct sky
+            // light above the signs. Keep the individual fittings bright.
+            if (atr.y>20.39 && atr.y<20.5 && ((atr.z>21.68 && atr.z<37.9 &&
+                atr.x>-22.91 && atr.x<40.6) || (atr.x>21.99 && atr.x<40.6 &&
+                atr.z>-23.31 && atr.z<=21.68))) {
+                _surface.diffuse.rgb *= float3(0.34,0.30,0.28);
+                _surface.emission.rgb *= 0.10;
+            }
             if (edge < 40.0 && atr.y < 14.0 && atr.y > -0.1) {
                 float influence = (1.0 - smoothstep(35.0,40.0,edge)) * (1.0 - smoothstep(12.5,14.0,atr.y));
                 float daylight = 1.0 - smoothstep(15.0,34.0,edge);
@@ -3405,6 +4406,21 @@ enum SceneBuilder {
                 float spill = exp(-0.011*dot(entry-float2(-12.0,75.0),entry-float2(-12.0,75.0)));
                 _surface.emission.rgb += float3(0.72,0.82,1.0)*spill*low*0.25;
                 gain *= 1.0-0.52*soffit;
+                // Warm indirect light from the recessed strip over the
+                // rear gallery, fading down the wall behind the rail.
+                // Warm reflected light under the stair landings on 1F.
+                float under = smoothstep(30.0,33.0,atr.z)*(1.0-smoothstep(34.0,35.0,atr.z));
+                under *= 1.0-smoothstep(3.0,4.5,atr.y);
+                float stairBay = 1.0-smoothstep(15.0,18.0,abs(atr.x));
+                float offsetX = abs(atr.x)-13.25;
+                float hot = exp(-0.36*offsetX*offsetX);
+                _surface.emission.rgb += float3(0.24,0.196,0.153)*under*stairBay*(0.75+0.6*hot);
+                float rear = smoothstep(32.0,33.5,atr.z)*(1.0-smoothstep(36.0,36.3,atr.z));
+                float wash = exp(-abs(atr.y-8.96)*1.28)*rear;
+                _surface.emission.rgb += float3(1.0,0.85,0.63)*wash*0.46;
+                float lid = smoothstep(19.8,21.0,atr.z)*(1.0-smoothstep(33.3,33.6,atr.z));
+                lid *= 1.0-smoothstep(0.03,0.1,abs(atr.y-12.43));
+                _surface.emission.rgb += float3(0.22,0.156,0.09)*lid;
                 gain += float3(0.57,0.44,0.30)*cove;
                 // Fold the twelve columns onto three centres. Keep the shadow
                 // tight at floor level and wash the capitals from the side racks.
@@ -3489,10 +4505,10 @@ enum SceneBuilder {
             float2 reflected = atr.xz+(atr.xz-cameraPos.xz)*(22.87-atr.y)/max(0.35,cameraPos.y-atr.y);
             float2 tracks = float2(reflected.x+reflected.y,reflected.x-reflected.y)/5.5;
             float2 orbit = abs(fract(tracks+float2(0.0,0.5))-0.5)*3.88909;
-            orbit.y -= 0.27;
+            orbit.y -= 0.66;
             float broad = dot(orbit,orbit);
             float extent = max(abs(reflected.x),abs(reflected.y));
-            float shine = (1.0-smoothstep(19.8,22.0,extent))*(0.036+0.14*exp(-broad*4.2));
+            float shine = (1.0-smoothstep(19.8,22.0,extent))*(0.008+0.044*exp(-broad*3.6));
             _surface.emission.rgb += float3(1.0,0.85,0.64)*shine;
             // Reflections of the perimeter downlights at 4 m centres and
             // of the five door bays in the two glazed entrance rows.
@@ -3523,10 +4539,44 @@ enum SceneBuilder {
             float grazing = smoothstep(0.64,0.998,1.0-1.0/max(1.0,length(eyeRay)));
             _surface.emission.rgb += float3(0.64,0.79,1.0)*doorway*(0.075+0.36*grazing)*step(0.01,-eyeRay.z);
             // Antialiased stone joints stay narrow at walking height.
-            float2 joints = abs(fract(atr.xz*2.0+0.5)-0.5)*0.5;
+            float slab = \(Self.atriumSlab);
+            float2 tile = atr.xz/slab;
+            float2 halfSpan = abs(tile);
+            float along = max(halfSpan.x,halfSpan.y);
+            float across = min(halfSpan.x,halfSpan.y);
+            float arm = clamp(round((along-20.0)/9.0),0.0,3.0);
+            if (abs(along-20.0-arm*9.0)+across<10.0) {
+                tile = float2(tile.x+tile.y,tile.x-tile.y)*0.707107;
+            } else if (along>5.0 && across>5.0) {
+                tile += 0.5;
+            }
+            float2 joints = abs(fract(tile+0.5)-0.5)*slab;
             float2 px = max(fwidth(atr.xz),float2(0.0005));
             float2 grout = (1.0-smoothstep(float2(0.0),0.0025+px,joints))*min(float2(1.0),0.0035/px);
             _surface.diffuse.rgb *= 1.0-0.53*max(grout.x,grout.y);
+            // Larger inclusions in the green and black stone stay
+            // visible after the fine grain falls below the pixel scale.
+            // A second, coarser grain survives the oblique view from 2F.
+            // Rotate the two mineral fields independently to avoid a grid.
+            float2 aggregate = float2(atr.x+atr.z*0.62,atr.z-atr.x*0.62)*13.0;
+            float3 coarseBits = fract(floor(aggregate).xyx*float3(0.113,0.107,0.097));
+            coarseBits += dot(coarseBits,coarseBits.yzx+31.41);
+            float inclusion = fract((coarseBits.x+coarseBits.y)*coarseBits.z);
+            float coverage = 1.0-smoothstep(0.85,2.8,length(fwidth(aggregate)));
+            float2 centre = float2(0.22)+0.56*fract(coarseBits.xy*9.11);
+            float speck = 1.0-smoothstep(0.05,0.32,length(fract(aggregate)-centre));
+            float2 fleckUV = float2(atr.x-atr.z*0.27,atr.z+atr.x*0.27)*38.0;
+            float2 field = floor(fleckUV);
+            float3 bits = fract(field.xyx*float3(0.1031,0.1030,0.0973));
+            bits += dot(bits,bits.yzx+33.33);
+            float mineral = fract((bits.x+bits.y)*bits.z);
+            float fade = 1.0-smoothstep(0.65,2.0,length(fwidth(fleckUV)));
+            float fleck = 1.0-smoothstep(0.06,0.54,length(fract(fleckUV)-0.5));
+            float darkStone = 1.0-smoothstep(0.2,0.55,_surface.diffuse.g);
+            _surface.diffuse.rgb *= 1.0+coverage*(inclusion-0.5)*(0.045+0.31*darkStone);
+            _surface.diffuse.rgb += coverage*speck*mix(-0.065,0.128*darkStone,smoothstep(0.44,0.83,inclusion));
+            _surface.diffuse.rgb += darkStone*fade*fleck*(0.21*smoothstep(0.80,1.0,mineral)-0.078*(1.0-smoothstep(0.0,0.32,mineral)));
+            _surface.diffuse.rgb = max(_surface.diffuse.rgb,float3(0.003));
             float2 stoneUV = float2(atr.x+atr.z*0.39,atr.z-atr.x*0.39)*148.0;
             float2 footprint = fwidth(stoneUV);
             float grainWeight = 1.0-smoothstep(0.4,1.9,max(footprint.x,footprint.y));
@@ -3536,7 +4586,35 @@ enum SceneBuilder {
             float polish = 1.0-smoothstep(0.1,0.66,_surface.diffuse.g);
             _surface.diffuse.rgb *= 1.0+grainWeight*(chip-0.5)*(0.14+0.63*polish);
             _surface.diffuse.rgb += grainWeight*polish*smoothstep(0.965,0.999,chip)*0.108;
+            // Square metal rim set into the rotated paving on the
+            // entrance side, ten diagonal slab pitches from the origin.
+            float2 lid = abs(float2(atr.x+atr.z,atr.z-atr.x)*0.707107+10.0*slab);
+            float rim = abs(max(lid.x,lid.y)-0.137);
+            float aa = max(0.001,0.5*fwidth(rim));
+            float line = (1.0-smoothstep(0.005,0.009+aa,rim))*min(1.0,0.011/aa);
+            _surface.diffuse.rgb = mix(_surface.diffuse.rgb,float3(0.23,0.19,0.14),line);
+            // The frosted roof scatters direct light over the inlay.
+            float diffuseSky = 0.64*(1.0-smoothstep(16.0,24.0,edge));
+            _surface.emission.rgb += _surface.diffuse.rgb*float3(1.03,1.0,0.96)*diffuseSky;
+            _surface.diffuse.rgb *= 1.0-diffuseSky;
             """]
+        }
+        if mat == .portalRod || mat == .steel || mat == .truss || mat == .atriumGrate {
+            var modifiers = m.shaderModifiers ?? [:]
+            let prior = modifiers[.surface] ?? "#pragma body"
+            modifiers[.surface] = prior + "\n" + """
+            // Sky bounced off the warm granite reaches the underside of
+            // the tubular frame. Keep the service grating in partial shade.
+            float3 webP = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
+            float2 webXZ = abs(webP.xz-float2(8.0,107.3));
+            if (max(webXZ.x,webXZ.y)<22.5 && webP.y>20.5 && webP.y<25.85) {
+                float wash = smoothstep(20.5,23.0,webP.y);
+                float3 webN = (scn_frame.inverseViewTransform * float4(_surface.normal,0.0)).xyz;
+                float bounce = 0.45+0.55*max(0.0,-webN.y);
+                _surface.emission.rgb += float3(0.19,0.158,0.126)*wash*bounce*_surface.diffuse.rgb;
+            }
+            """
+            m.shaderModifiers = modifiers
         }
         // South hall indirect light in building coordinates, repeated across
         // the divider. Reuse the same falloff on adjacent material batches.
@@ -3595,12 +4673,16 @@ enum SceneBuilder {
             float sx = abs(sh.x + 49.5);
             float sz = abs(sh.z - 322.0);
             float sy = sh.y >= 14.97 ? sh.y-15.0 : sh.y;
-            if (sx < 34.5 && sz < 69.1 && sy >= -0.01 && sh.y < 33.1) {
+            float halfBay = \(SouthBay.radius);
+            float stepZ = halfBay/6.0;
+            if (sx < halfBay && sz < 2.0*halfBay && sy >= -0.01 && sh.y < 33.1) {
                 float dist = min(30.5-sx,69.0-sz);
                 float inset = smoothstep(-4.0,0.5,dist);
-                float support = length(float2(sh.x+50.0,sz-2.9));
+                float along = abs(sz-stepZ*0.5);
+                if (sh.y < 14.97) along = min(along,abs(sz-halfBay));
+                float support = length(float2(sx,along));
                 float occlusion = 1.0-0.58*exp(-max(0.0,support-0.76)*1.65);
-                float lateral = abs(fract(sz/5.75)-0.5)*5.75;
+                float lateral = abs(fract(sz/stepZ)-0.5)*stepZ;
                 float cone = lateral/(0.37+max(0.0,5.0-sy)*0.37);
                 float pool = exp(-cone*cone)*exp(-abs(sy-4.23)*0.36);
                 float falloff = 0.56 + 0.35*inset;
@@ -3614,9 +4696,23 @@ enum SceneBuilder {
                     falloff = 0.72+0.30*sin(clamp((sy-5.0)*0.42,0.0,3.14));
                     falloff *= 1.0-0.39*smoothstep(10.0,12.4,sy);
                     if (sh.y>27.9) {
-                        float edgeRoof = abs((sx+abs(sz-34.5))-34.5);
-                        falloff = 0.82-0.39*smoothstep(30.4,34.5,sx+abs(sz-34.5));
+                        float edgeRoof = abs((sx+abs(sz-halfBay))-halfBay);
+                        falloff = 0.82-0.39*smoothstep(halfBay-4.1,halfBay,sx+abs(sz-halfBay));
                         falloff += 0.14*exp(-edgeRoof);
+                        // Pale perimeter girders frame a light steel diamond.
+                        // Beyond the step the exposed secondary grid is dark.
+                        float radius = sx+abs(sz-halfBay);
+                        float outer = smoothstep(halfBay+0.1,halfBay+0.6,radius);
+                        float girder = 1.0-smoothstep(0.24,0.53,edgeRoof);
+                        if (\(mat == .truss ? "true" : "false")) {
+                            falloff = mix(falloff,0.26,outer)+0.71*girder;
+                            _surface.emission.rgb += float3(0.14,0.136,0.132)*girder;
+                        } else {
+                            falloff = 0.91-0.17*outer;
+                            if (sz<2.03 && sx<30.5) {
+                                _surface.emission.rgb += float3(0.18,0.17,0.15);
+                            }
+                        }
                     }
                 }
                 _surface.diffuse.rgb *= mix(1.0,falloff,smoothstep(-4.0,-2.0,dist));
@@ -3739,6 +4835,24 @@ enum SceneBuilder {
                     ctx.addLine(to:CGPoint(x:x,y:y))
                     ctx.addLine(to:CGPoint(x:x+42+random()*214,y:y))
                     ctx.strokePath()
+                }
+            }
+            if !south {
+                // Broken right angles and overlapping adhesive traces in
+                // the empty exhibition floor photographs.
+                for _ in 0..<32 {
+                    ctx.saveGState()
+                    ctx.translateBy(x:165+random()*694,y:165+random()*694)
+                    ctx.rotate(by:CGFloat(Int(random()*4)) * .pi/2 + random()*0.06-0.03)
+                    let width = 3+random()*5, run = 33+random()*116
+                    ctx.setFillColor(rgb(0.99,0.97,0.91,0.08+random()*0.14).cgColor)
+                    ctx.fill(CGRect(x:0,y:0,width:run,height:width))
+                    ctx.fill(CGRect(x:0,y:width,width:width,height:20+random()*70))
+                    for _ in 0..<11 {
+                        ctx.setFillColor(rgb(0.16,0.14,0.11,0.04+random()*0.12).cgColor)
+                        ctx.fill(CGRect(x:random()*run,y:random()*width,width:1+random()*10,height:random()*3))
+                    }
+                    ctx.restoreGState()
                 }
             }
             for _ in 0..<(south ? 660 : 420) {
@@ -4012,8 +5126,35 @@ enum SceneBuilder {
                 ring.stroke()
                 text("↙",158,139,108)
                 text("↓",480,139,108)
-                text("WC  ♿︎",158,39,59)
-                text("☎︎",480,18,91)
+                // Paired restroom figures, wheelchair and telephone on
+                // the lower row of the suspended four-square board.
+                for (i,cx) in [CGFloat(73),148].enumerated() {
+                    NSColor.white.setFill()
+                    NSBezierPath(ovalIn:CGRect(x:cx-13,y:104,width:26,height:26)).fill()
+                    let torso = NSBezierPath(roundedRect:CGRect(x:cx-22,y:52,width:44,height:47),xRadius:9,yRadius:9)
+                    torso.fill()
+                    if i == 1 {
+                        let skirt = NSBezierPath()
+                        skirt.move(to:CGPoint(x:cx,y:103))
+                        skirt.line(to:CGPoint(x:cx-31,y:39))
+                        skirt.line(to:CGPoint(x:cx+31,y:39))
+                        skirt.close()
+                        skirt.fill()
+                    }
+                    for dx:CGFloat in [-14,3] { CGRect(x:cx+dx,y:15,width:11,height:44).fill() }
+                }
+                text("♿︎",241,13,98)
+                let receiver = NSBezierPath()
+                receiver.move(to:CGPoint(x:405,y:110))
+                receiver.curve(to:CGPoint(x:451,y:28),controlPoint1:CGPoint(x:402,y:74),controlPoint2:CGPoint(x:424,y:39))
+                receiver.lineWidth = 18
+                receiver.lineCapStyle = .round
+                NSColor.white.setStroke()
+                receiver.stroke()
+                for p in [CGPoint(x:397,y:98),CGPoint(x:441,y:20)] {
+                    NSBezierPath(roundedRect:CGRect(origin:p,size:CGSize(width:32,height:25)),xRadius:6,yRadius:6).fill()
+                }
+                text("♿︎",540,17,93)
             } else {
                 let cap = NSBezierPath()
                 cap.move(to:CGPoint(x:0,y:560))
@@ -4264,21 +5405,25 @@ enum SceneBuilder {
 
     // Raised lettering on the station-facing fascia. Fit the ink bounds,
     // excluding font ascender and baseline padding, to the metal band.
-    private static func towerLetters(_ s:Sign) -> SCNNode {
+    private static func raisedLetters(_ s:Sign) -> SCNNode {
+        let portal = s.height != nil
         let run = NSAttributedString(string:s.text,attributes:[
-            .font:NSFont.systemFont(ofSize:96,weight:.bold), .kern:6.0
+            .font:NSFont.systemFont(ofSize:96,weight:.bold), .kern:portal ? 11.0 : 6.0
         ])
         let text = SCNText(string:run,extrusionDepth:6)
         text.flatness = 0.28
         text.chamferRadius = 0.32
-        let face = pbr(rgb(0.062,0.091,0.13),roughness:0.45,metalness:0.25)
+        let face = pbr(portal ? rgb(0.96,0.97,0.95) : rgb(0.062,0.091,0.13),roughness:0.45,metalness:0.25)
+        if portal { face.emission.contents = rgb(0.29,0.31,0.32) }
         let edge = pbr(rgb(0.21,0.24,0.27),roughness:0.39,metalness:0.57)
         text.materials = [face,face,edge,edge,edge]
         let node = SCNNode(geometry:text)
         let (a,b) = node.boundingBox
-        node.name = "Station fascia lettering"
+        node.name = portal ? "Entrance canopy lettering" : "Station fascia lettering"
         node.pivot = SCNMatrix4MakeTranslation((a.x+b.x)/2,(a.y+b.y)/2,a.z)
-        node.simdScale = V3(s.width*0.915/Float(b.x-a.x),1.09/Float(b.y-a.y),0.14/Float(b.z-a.z))
+        let width = portal ? s.width : s.width*0.915
+        node.simdScale = V3(width/Float(b.x-a.x),(s.height ?? 1.09)/Float(b.y-a.y),
+                            (portal ? 0.088 : 0.14)/Float(b.z-a.z))
         node.simdPosition = s.pos
         node.simdEulerAngles.y = s.yaw
         return node
@@ -4677,10 +5822,63 @@ enum SceneBuilder {
         return root
     }
 
+    private static func bayMenu(burger:Bool) -> NSImage {
+        let items = burger ? [("クラシック","Classic"),("チーズ","Cheddar"),("ダブル","Double"),("てりやき","Teriyaki")] :
+                             [("醤油","Shoyu"),("塩","Shio"),("味噌","Miso"),("味玉","Egg ramen")]
+        return bitmap(width:2048,height:200) { rect in
+            let ink = rgb(0.16,0.12,0.1), gold = rgb(0.93,0.59,0.2)
+            let green = rgb(0.27,0.58,0.2), cream = rgb(1,0.97,0.87)
+            cream.setFill()
+            rect.fill()
+            for (i,item) in items.enumerated() {
+                let x = CGFloat(i*512)
+                func oval(_ l:CGFloat,_ y:CGFloat,_ w:CGFloat,_ h:CGFloat,_ color:NSColor) {
+                    color.setFill()
+                    NSBezierPath(ovalIn:CGRect(x:x+l,y:y,width:w,height:h)).fill()
+                }
+                func bar(_ y:CGFloat,_ h:CGFloat,_ color:NSColor) {
+                    color.setFill()
+                    NSBezierPath(roundedRect:CGRect(x:x+25,y:y,width:152,height:h),xRadius:9,yRadius:9).fill()
+                }
+                oval(18,12,166,156,rgb(0.86,0.81,0.69))
+                if burger {
+                    bar(39,23,gold)
+                    bar(59,14,green)
+                    bar(71,26,ink)
+                    if i==2 { bar(96,17,ink) }
+                    bar(i==2 ? 109 : 94,12,i==1 ? gold : rgb(0.79,0.21,0.1))
+                    oval(25,102,152,63,gold)
+                    for k in 0..<11 { oval(48+CGFloat(k*31%106),128+CGFloat(k*17%26),7,4,cream) }
+                } else {
+                    oval(15,15,172,172,.white)
+                    oval(24,24,154,154,i==1 ? gold : rgb(0.61,0.31,0.13))
+                    for k in 0..<7 {
+                        let r = CGRect(x:x+48+CGFloat(k*7%22),y:51+CGFloat(k*13%30),width:82,height:65)
+                        cream.setStroke()
+                        let loop = NSBezierPath(ovalIn:r)
+                        loop.lineWidth = 3
+                        loop.stroke()
+                    }
+                    oval(105,107,53,49,rgb(0.93,0.67,0.49))
+                    oval(46,65,42,50,.white)
+                    oval(54,75,26,30,gold)
+                    if i==3 { oval(83,45,42,50,.white); oval(91,55,26,30,gold) }
+                    for k in 0..<14 { oval(55+CGFloat(k*17%50),124+CGFloat(k*11%24),9,7,green) }
+                }
+                for (label,y,pt) in [(item.0,114,42),(item.1,65,35),("¥"+String(800+100*i),13,36)] {
+                    (label as NSString).draw(at:CGPoint(x:x+214,y:CGFloat(y)),withAttributes:[
+                        .font:NSFont.systemFont(ofSize:CGFloat(pt),weight:.semibold),.foregroundColor:ink])
+                }
+                ink.setFill()
+                CGRect(x:x,y:16,width:2,height:168).fill()
+            }
+        }
+    }
+
     private static func signNode(_ s: Sign) -> SCNNode {
         if s.text == "World clocks 6F" { return zoneDisplay(s) }
         if s.text == "Plaza LED" { return plazaProgram(s) }
-        if s.text == "TOKYO BIG SIGHT" && s.pos.y>30 { return towerLetters(s) }
+        if s.text == "TOKYO BIG SIGHT" { return raisedLetters(s) }
         let m = SCNMaterial()
         m.lightingModel = .constant
         var size = CGSize(width: CGFloat(s.width), height: CGFloat(s.width) / 5)
@@ -4898,14 +6096,34 @@ enum SceneBuilder {
             m.diffuse.contents = textImage(s.text,width:s.text.hasPrefix("Garden") ? 960 : 1450,height:192,
                                            background:rgb(0.79,0.12,0.12),color:rgb(1,0.96,0.8),weight:.medium)
         } else if s.text.hasPrefix("West Hall ") && s.text.hasSuffix(" corner") {
-            m.diffuse.contents = bitmap(width:880,height:420) { rect in
-                rgb(0.98,0.97,0.94).setFill()
-                rect.fill()
-                let blue = rgb(0.07,0.18,0.48)
-                textImage("西",width:228,height:228,background:blue,color:.white)
-                    .draw(in:CGRect(x:147,y:96,width:228,height:228))
-                textImage(s.text.filter { $0.isNumber },width:290,height:370,background:nil,color:blue)
-                    .draw(in:CGRect(x:382,y:25,width:290,height:370))
+            if s.text.contains(" 1 ") || s.text.contains(" 2 ") {
+                m.diffuse.contents = bitmap(width:1080,height:600) { rect in
+                    rgb(0.98,0.97,0.94).setFill()
+                    rect.fill()
+                    let blue = rgb(0.07,0.18,0.48)
+                    blue.setFill()
+                    NSBezierPath(roundedRect:CGRect(x:64,y:190,width:235,height:220),xRadius:32,yRadius:32).fill()
+                    func label(_ value:String,_ x:Int,_ y:Int,_ w:Int,_ h:Int,_ ink:NSColor) {
+                        textImage(value,width:w,height:h,background:nil,color:ink,weight:.medium)
+                            .draw(in:CGRect(x:x,y:y,width:w,height:h))
+                    }
+                    label("West",83,321,197,96,.white)
+                    label("西",75,122,213,272,.white)
+                    label(s.text.filter { $0.isNumber },298,12,278,576,.black)
+                    label("出口",577,301,190,163,.black)
+                    label("Exit",579,224,151,143,.black)
+                    label("出口 / 出口 / 출구",578,174,427,96,.darkGray)
+                }
+            } else {
+                m.diffuse.contents = bitmap(width:880,height:420) { rect in
+                    rgb(0.98,0.97,0.94).setFill()
+                    rect.fill()
+                    let blue = rgb(0.07,0.18,0.48)
+                    textImage("西",width:228,height:228,background:blue,color:.white)
+                        .draw(in:CGRect(x:147,y:96,width:228,height:228))
+                    textImage(s.text.filter { $0.isNumber },width:290,height:370,background:nil,color:blue)
+                        .draw(in:CGRect(x:382,y:25,width:290,height:370))
+                }
             }
         } else if s.text == "West 3·4 pillar" {
             m.diffuse.contents = bitmap(width:240,height:970) { rect in
@@ -5063,16 +6281,68 @@ enum SceneBuilder {
             m.diffuse.contents = bitmap(width: 512, height: 512) { rect in
                 NSColor.white.setFill()
                 rect.fill()
-                rgb(0.04, 0.57, 0.21).setFill()
-                NSBezierPath(roundedRect: CGRect(x: 61, y: 159, width: 194, height: 194), xRadius: 24, yRadius: 24).fill()
-                func text(_ value: String, _ x: Int, _ y: Int, _ size: CGFloat, _ color: NSColor) {
-                    let style: [NSAttributedString.Key: Any] = [.foregroundColor: color, .font: NSFont.systemFont(ofSize: size, weight: .bold)]
-                    (value as NSString).draw(at: CGPoint(x: x, y: y), withAttributes: style)
+                rgb(0.02,0.48,0.13).setFill()
+                NSBezierPath(roundedRect:CGRect(x:64,y:174,width:188,height:194),xRadius:32,yRadius:32).fill()
+                func text(_ value:String,_ x:Int,_ y:Int,_ size:CGFloat,_ color:NSColor = .black,_ weight:NSFont.Weight = .regular) {
+                    let style:[NSAttributedString.Key:Any] = [.foregroundColor:color,.font:NSFont.systemFont(ofSize:size,weight:weight)]
+                    (value as NSString).draw(at:CGPoint(x:x,y:y),withAttributes:style)
                 }
-                text("南", 95, 172, 124, .white)
-                text("SOUTH", 100, 310, 29, .white)
-                text(String(number), 283, 116, 238, .black)
-                text(number == "1" || number == "2" ? "↙    1F" : "↙    4F", 65, 45, 36, .darkGray)
+                text("南",101,180,112,.white)
+                text("South",102,303,42,.white,.medium)
+                let digit = String(number)
+                text(digit,number=="1" ? 299 : 285,128,238,.black,.medium)
+                func line(_ points:[CGPoint],_ tint:NSColor,_ width:CGFloat) {
+                    let p = NSBezierPath()
+                    p.move(to:points[0])
+                    for point in points.dropFirst() { p.line(to:point) }
+                    p.lineWidth = width
+                    tint.setStroke()
+                    p.stroke()
+                }
+                func arrow(_ x:CGFloat,_ side:CGFloat) {
+                    line([CGPoint(x:x+side*44,y:91),CGPoint(x:x,y:47)],.black,11)
+                    line([CGPoint(x:x,y:84),CGPoint(x:x,y:43),CGPoint(x:x+side*41,y:43)],.black,10)
+                }
+                func person(_ x:CGFloat,_ color:NSColor,_ skirt:Bool) {
+                    color.setFill()
+                    NSBezierPath(ovalIn:CGRect(x:x-7,y:82,width:14,height:14)).fill()
+                    NSBezierPath(roundedRect:CGRect(x:x-11,y:49,width:22,height:30),xRadius:5,yRadius:5).fill()
+                    for dx:CGFloat in [-6,6] { CGRect(x:x+dx-3,y:29,width:6,height:26).fill() }
+                    if skirt { line([CGPoint(x:x-15,y:50),CGPoint(x:x+15,y:50)],color,10) }
+                }
+                if number=="1" || number=="2" {
+                    let left = s.yaw>0
+                    arrow(left ? 39 : 473,left ? 1 : -1)
+                    let x:CGFloat = left ? 149 : 363
+                    NSColor.black.setFill()
+                    CGRect(x:x-28,y:32,width:56,height:43).fill()
+                    for dx:CGFloat in [-16,0,16] {
+                        NSColor.white.setFill()
+                        CGRect(x:x+dx-4,y:37,width:8,height:19).fill()
+                        NSBezierPath(ovalIn:CGRect(x:x+dx-4,y:58,width:8,height:8)).fill()
+                    }
+                    text("↓↑",Int(x)-31,68,36,.black,.bold)
+                    let red = rgb(0.71,0.08,0.09)
+                    let cx:CGFloat = left ? 435 : 77
+                    let ring = NSBezierPath(ovalIn:CGRect(x:cx-32,y:34,width:64,height:64))
+                    red.setStroke()
+                    ring.lineWidth = 5
+                    ring.stroke()
+                    line([CGPoint(x:cx-21,y:59),CGPoint(x:cx+20,y:59)],.black,7)
+                    line([CGPoint(x:cx+20,y:65),CGPoint(x:cx+14,y:73),CGPoint(x:cx+17,y:82)],.black,3)
+                    line([CGPoint(x:cx-23,y:89),CGPoint(x:cx+23,y:43)],red,5)
+                } else {
+                    arrow(39,1)
+                    arrow(473,-1)
+                    for side:CGFloat in [-1,1] {
+                        let woman = (side<0) == (s.yaw>0)
+                        let tint = woman ? rgb(0.75,0.08,0.26) : rgb(0.02,0.26,0.64)
+                        let x = 256+side*114
+                        person(x,tint,woman)
+                        text("↑",Int(x-side*34)-12,49,32,tint,.bold)
+                        text("↓",Int(x-side*34)-12,24,32,tint,.bold)
+                    }
+                }
             }
         } else if s.text == "飲茶テラス" || s.text == "麺" {
             size.height = 9.7
@@ -5141,6 +6411,36 @@ enum SceneBuilder {
                 label("エスカレーター",1492,77,57,ink)
                 label("Escalator",1498,24,44,ink)
             }
+        } else if s.text == "Atrium exit arrow" {
+            m.diffuse.contents = bitmap(width:180,height:325) { rect in
+                NSColor.white.setFill()
+                rect.fill()
+                let green = rgb(0.03,0.45,0.24)
+                green.setFill()
+                CGRect(x:14,y:26,width:152,height:142).fill()
+                for (word,y,ink) in [("↑",160,green),("出口",63,NSColor.white)] {
+                    let attrs:[NSAttributedString.Key:Any] = [.font:NSFont.systemFont(ofSize:y>100 ? 129 : 62,weight:.bold),.foregroundColor:ink]
+                    let text = word as NSString
+                    text.draw(at:CGPoint(x:(180-text.size(withAttributes:attrs).width)/2,y:CGFloat(y)),withAttributes:attrs)
+                }
+            }
+        } else if s.text.hasPrefix("West stair blade "), let number = s.text.last {
+            m.diffuse.contents = bitmap(width:420,height:1200) { rect in
+                rgb(0.038,0.036,0.043).setFill()
+                rect.fill()
+                rgb(0.05,0.19,0.53).setFill()
+                NSBezierPath(roundedRect:CGRect(x:35,y:990,width:104,height:121),xRadius:10,yRadius:10).fill()
+                func line(_ text:String,_ x:CGFloat,_ y:CGFloat,_ size:CGFloat) {
+                    (text as NSString).draw(at:CGPoint(x:x,y:y),withAttributes:[
+                        .font:NSFont.systemFont(ofSize:size,weight:.regular),.foregroundColor:NSColor.white])
+                }
+                line("West",52,1063,28)
+                line("西",55,993,62)
+                line(String(number),165,805,303)
+                line("西\(number)ホール",41,729,51)
+                line("West Hall \(number)",42,677,47)
+                line("西\(number)号厅   서 \(number)홀",43,632,32)
+            }
         } else if s.text == "Atrium West Halls" {
             size.height = 2.8
             m.diffuse.contents = bitmap(width:512,height:816) { rect in
@@ -5148,7 +6448,7 @@ enum SceneBuilder {
                 rect.fill()
                 rgb(0.06,0.21,0.62).setFill()
                 NSBezierPath(roundedRect:CGRect(x:112,y:382,width:288,height:340),xRadius:30,yRadius:30).fill()
-                for (text,y,pt) in [("West",592,84),("西",392,180),("西展示棟",210,86),("West Halls",105,78)] {
+                for (text,y,pt) in [("West",592,84),("西",392,180),("西展示棟",233,82),("West Halls",151,68),("西展览馆   서 전시장",65,42)] {
                     let attrs:[NSAttributedString.Key:Any] = [.font:NSFont.systemFont(ofSize:CGFloat(pt)),
                         .foregroundColor:y>300 ? NSColor.white : NSColor.darkGray]
                     let label = text as NSString
@@ -5191,11 +6491,18 @@ enum SceneBuilder {
             }
         } else if s.text.hasPrefix("Atrium West "), let number = s.text.last {
             let lower = number == "1" || number == "2"
-            m.diffuse.contents = bitmap(width:600,height:lower ? 1435 : 1200) { rect in
+            m.diffuse.contents = bitmap(width:600,height:lower ? 1435 : 780) { rect in
                 rgb(0.047,0.048,0.059).setFill()
                 rect.fill()
                 let y = rect.height
                 let left = s.text.contains(" L")
+                if !lower {
+                    // Keep the number above the 1.84 × 0.64 m insert.
+                    let tx = NSAffineTransform()
+                    tx.translateX(by:72,yBy:y*0.29)
+                    tx.scaleX(by:0.76,yBy:0.71)
+                    tx.concat()
+                }
                 let shift:CGFloat = left ? 0 : 316
                 rgb(0.04,0.2,0.79).setFill()
                 NSBezierPath(roundedRect:CGRect(x:54+shift,y:y-291,width:177,height:182),xRadius:18,yRadius:18).fill()
@@ -5255,7 +6562,8 @@ enum SceneBuilder {
                 }
             }
         } else if s.text.hasPrefix("東展示棟  East Halls · 西展示棟") {
-            m.diffuse.contents = bitmap(width:3584,height:300) { rect in
+            let compact = s.width<8
+            m.diffuse.contents = bitmap(width:compact ? 1440 : 3584,height:300) { rect in
                 rgb(0.92,0.915,0.895).setFill()
                 rect.fill()
                 func text(_ string:String,_ x:Int,_ y:Int,_ size:CGFloat,_ color:NSColor,_ weight:NSFont.Weight) {
@@ -5263,20 +6571,34 @@ enum SceneBuilder {
                         .foregroundColor:color,.font:NSFont.systemFont(ofSize:size,weight:weight)])
                 }
                 let ink = rgb(0.1,0.11,0.15)
-                for start in [30,1810] {
-                    text("↑",start,47,164,ink,.bold)
-                    for (x,jp,en,letter,caption,tint) in [
-                        (start+175,"東展示棟","East Halls","東","East",rgb(0.69,0.1,0.2)),
-                        (start+680,"西展示棟","West Halls","西","West",rgb(0.04,0.18,0.45)),
-                        (start+1185,"会議棟","Conference Tower","会議","Conference",rgb(0.47,0.43,0.41))] {
+                // The white fascia spans all four door pairs. The clear
+                // middle section sits behind the canopy's central posts.
+                if compact {
+                    text("↑",16,62,143,ink,.medium)
+                    for (x,jp,en,mark,tint) in [(162,"東展示棟","East Halls","東",rgb(0.69,0.1,0.2)),
+                                                (533,"西展示棟","West Halls","西",rgb(0.04,0.18,0.45)),
+                                                (913,"会議棟","Conference Tower","会議",rgb(0.47,0.43,0.41))] {
                         tint.setFill()
-                        NSBezierPath(roundedRect:CGRect(x:x,y:68,width:148,height:164),xRadius:24,yRadius:24).fill()
-                        let conference = letter.count>1
-                        text(caption,x+(conference ? 7 : 35),178,conference ? 21 : 30,.white,.medium)
-                        text(letter,x+(conference ? 9 : 29),79,conference ? 65 : 92,.white,.medium)
-                        text(jp,x+166,145,58,ink,.semibold)
-                        text(en,x+166,94,conference ? 38 : 47,ink,.regular)
+                        NSBezierPath(roundedRect:CGRect(x:x,y:86,width:118,height:132),xRadius:17,yRadius:17).fill()
+                        text(mark,x+16,mark.count==1 ? 101 : 120,mark.count==1 ? 78 : 42,.white,.medium)
+                        text(jp,x+131,151,47,ink,.semibold)
+                        text(en,x+131,96,39,ink,.regular)
                     }
+                    return
+                }
+                text("↑",74,44,177,ink,.medium)
+                for (x,jp,en,metres,letter,caption,tint) in [
+                    (259,"東展示棟","East Halls","290m","東","East",rgb(0.69,0.1,0.2)),
+                    (2315,"西展示棟","West Halls","130m","西","West",rgb(0.04,0.18,0.45)),
+                    (2820,"会議棟","Conference Tower","40m","会議","Conference",rgb(0.47,0.43,0.41))] {
+                    tint.setFill()
+                    NSBezierPath(roundedRect:CGRect(x:x,y:62,width:148,height:176),xRadius:24,yRadius:24).fill()
+                    let conference = letter.count>1
+                    text(caption,x+(conference ? 7 : 35),182,conference ? 21 : 30,.white,.medium)
+                    text(letter,x+(conference ? 9 : 29),78,conference ? 65 : 92,.white,.medium)
+                    text(jp,x+166,169,54,ink,.semibold)
+                    text(en,x+166,106,51,ink,.regular)
+                    text(metres,x+166,56,38,ink,.regular)
                 }
             }
         } else if s.text == "West room clock" {
@@ -5342,6 +6664,10 @@ enum SceneBuilder {
             }
         } else if s.text == "South site directory" || s.text == "South level directory" {
             m.diffuse.contents = southGuide(level:s.text == "South level directory")
+        } else if s.text == "Bay noodles menu" || s.text == "Bay burgers menu" {
+            m.diffuse.contents = bayMenu(burger:s.text == "Bay burgers menu")
+        } else if s.text.hasPrefix("Noodle Bay ") || s.text.hasPrefix("Pier Burger ") || s.text.hasPrefix("BAY KITCHEN ") {
+            m.diffuse.contents = textImage(s.text,width:1600,height:200,background:nil,color:.white,weight:.bold)
         } else if s.text == "South reception directions" {
             m.diffuse.contents = bitmap(width:3072,height:180) { rect in
                 NSColor.white.setFill()
@@ -5394,12 +6720,6 @@ enum SceneBuilder {
             size.height = 1.02
             m.diffuse.contents = textImage(s.text, width: 1024, height: 210, background: nil,
                                            color: rgb(0.05,0.07,0.12), weight: .bold)
-        } else if s.text == "TOKYO BIG SIGHT" {
-            m.diffuse.contents = textImage(s.text, width: 2048, height: 448, background: nil,
-                                           color: rgb(0.93, 0.91, 0.84),
-                                           weight: .bold, tracking:19)
-            size.height = size.width / 6
-            m.isDoubleSided = true
         } else {
             // Preserve type proportions on long, shallow directional signs.
             let pixels = s.height.map { min(2560,max(256,Int(256*s.width/max(0.1,$0)))) } ?? 1280

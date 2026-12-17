@@ -231,6 +231,22 @@ final class MeshBuilder {
         }
     }
 
+    // True perpendicular section for the steep East divider diagonals.
+    // Recess both broad faces between narrow raised edges.
+    func dividerBrace(_ b:Beam) {
+        let axis = simd_normalize(b.p1-b.p0)
+        let across = V3(-axis.y,axis.x,0)*b.height*0.5
+        let depth = V3(0,0,b.width*0.5)
+        let profile = [P2(-1,-1),P2(-0.78,-1),P2(-0.78,-0.91),P2(0.78,-0.91),
+                       P2(0.78,-1),P2(1,-1),P2(1,1),P2(0.78,1),P2(0.78,0.91),
+                       P2(-0.78,0.91),P2(-0.78,1),P2(-1,1)]
+        let ends = profile.map { across*$0.x+depth*$0.y }
+        for i in ends.indices {
+            let a = ends[i], c = ends[(i+1)%ends.count]
+            quad(b.p0+a,b.p0+c,b.p1+c,b.p1+a)
+        }
+    }
+
     func beam(_ p0: V3, _ p1: V3, width: Float, height: Float) {
         let flat = P2(p1.x - p0.x, p1.z - p0.z)
         let l = simd_length(flat)
@@ -580,6 +596,24 @@ final class MeshBuilder {
         }
     }
 
+    // Open service grating. Long flat bars bear on the transverse
+    // supports and narrow tie bars sit flush with the walking surface.
+    func atriumGrating(_ span:Beam) {
+        let along = simd_normalize(span.p1-span.p0)
+        let across = V3(-along.z,0,along.x)
+        let half = span.width/2
+        for i in -8...8 {
+            let side = abs(i)==8
+            let offset = across*(Float(i)*(half-0.009)/8)
+            beam(span.p0+offset,span.p1+offset,width:side ? 0.018 : 0.007,height:span.height)
+        }
+        for i in 0..<32 {
+            let p = span.p0+(span.p1-span.p0)*((Float(i)+0.5)/32)+V3(0,span.height-0.007,0)
+            let edge = across*(half-0.012)
+            beam(p-edge,p+edge,width:0.009,height:0.008)
+        }
+    }
+
     func lampHalo(_ center:P2, y:Float, radius:Float = 0.96) {
         let base = uvs.count
         func at(_ u:Float,_ v:Float) -> V3 { V3(center.x+u,y,center.y+v) }
@@ -592,6 +626,17 @@ final class MeshBuilder {
 
     func eastRoof(_ roof: EastRoof, lining: Bool, daylight:MeshBuilder) {
         let cx = (roof.x0 + roof.x1) / 2, cz = (roof.z0 + roof.z1) / 2
+        // Metre coordinates relative to this hall, including the
+        // vertical reveals. Repeat the daylight falloff on all six roofs.
+        let first = positions.count
+        defer {
+            if lining {
+                for index in first..<positions.count {
+                    let p = positions[index]
+                    uvs[index] = CGPoint(x:CGFloat(p.x)-CGFloat(cx),y:CGFloat(p.z)-CGFloat(cz))
+                }
+            }
+        }
         let half = (roof.x1 - roof.x0) / 2
         let drop: Float = lining ? 0.26 : 0
         func vertex(_ offset: P2, _ height: Float) -> V3 {
@@ -630,6 +675,31 @@ final class MeshBuilder {
                 band(29.02,30.68,start,start+0.095,self)
                 band(29.02,30.68,start+0.095,start+2.25,daylight)
             }
+            if lining {
+                // The inner wall sits 140 mm behind the outer cladding.
+                // Return to the sloping sheets, then project a folded lip
+                // inward on either side of the continuous window strip.
+                func fold(_ y:Float,_ offset:Float,_ from:Float,_ to:Float) {
+                    func at(_ x:Float,_ z:Float) -> V3 {
+                        vertex(a*x+b*z,y+drop)
+                    }
+                    quad(at(from,-h),at(from,h),at(to,h),at(to,-h))
+                    if offset != 0 {
+                        quad(at(to,-h),at(to,h),at(to,h)+V3(0,offset,0),at(to,-h)+V3(0,offset,0))
+                    }
+                }
+                fold(28.1-drop,0,h,h-0.14)
+                fold(32.4-drop,0,h-0.14,h)
+                fold(29.02,-0.095,h-0.14,h-0.45)
+                fold(30.68,0.095,h-0.14,h-0.45)
+                for k in 0..<20 {
+                    let z = -h+Float(k)*2.25+0.0475
+                    let p = a*(h-0.14)+b*z
+                    let q = a*(h-0.45)+b*z
+                    quad(vertex(p,29.02+drop),vertex(q,29.02+drop),
+                         vertex(q,30.68+drop),vertex(p,30.68+drop))
+                }
+            }
             tri(crown, top, vertex(b * (half / 2), 32.4))
             tri(crown, vertex(b * (half / 2), 32.4), peak)
         }
@@ -647,7 +717,9 @@ final class MeshBuilder {
                     let east = g.mat == .galleriaShade
                     let arc = 4*u*(1-u)
                     let fold = abs(sin(v*5*Float.pi))
-                    let sag = arc*(east ? 0.265 : min(0.23,step*0.105)*(0.55+0.45*fold))
+                    // The centre of each suspended sheet hangs below its
+                    // tensioned edges. Keep the maximum drop at 265 mm.
+                    let sag = arc*(east ? 0.15+0.115*fold : min(0.23,step*0.105)*(0.55+0.45*fold))
                     return V3(start + 0.035 + (step - 0.07) * u,
                               g.eave + (g.ridge - g.eave) * v - sag,
                               outer + (axis - outer) * v)
@@ -657,7 +729,7 @@ final class MeshBuilder {
                     // through the gap beside the longitudinal purlins.
                     let a = Float(strip) / 5 + (g.mat == .galleriaShade ? 0.009 : 0.005)
                     let b = Float(strip + 1) / 5 - (g.mat == .galleriaShade ? 0.018 : 0.005)
-                    let divisions = g.mat == .entranceShade ? 4 : 1
+                    let divisions = 4
                     for row in 0..<divisions {
                       for segment in 0..<6 {
                         let u = Float(segment) / 6, v = Float(segment + 1) / 6
@@ -829,90 +901,203 @@ final class MeshBuilder {
         indices += [base, base + 1, base + 2, base, base + 2, base + 3]
     }
 
-    func southRoof(_ bay: SouthBay, panels: Bool) {
-        let directions = [P2(1, 0), P2(0, -1), P2(-1, 0), P2(0, 1)]
-        func point(_ v: P2, _ y: Float) -> V3 {
-            bay.point(v.x * bay.half, v.y * bay.half, y - 0.35)
-        }
-        func array(_ a: V3, _ b: V3, _ c: V3) {
-            if panels {
-                let centre = (a + b + c) / 3
-                func inset(_ p: V3) -> V3 { centre + (p - centre) * 0.926 + V3(0, 0.06, 0) }
-                tri(inset(a), inset(b), inset(c))
-            } else { tri(a, b, c); tri(c, b, a) }
-        }
-        for i in directions.indices {
-            let a = directions[i], b = directions[(i + 1) % 4]
-            let left = point(a, bay.eave), right = point(b, bay.eave)
-            let corner = point(a + b, bay.eave), midpoint = (left + right) / 2
-            let highA = point(a, bay.lip), highB = point(b, bay.lip)
-            array(left, corner, midpoint)
-            array(midpoint, corner, right)
-            if !panels {
-                quad(left, right, highB, highA)
-                quad(highA, highB, right, left)
+    // Each square is divided into four raised faces and four flat corners.
+    // Trim in metres in the plane of the face so the access paths stay
+    // parallel even across the long diagonals.
+    static func southRoof(_ bay:SouthBay, builder:(Mat)->MeshBuilder) {
+        let sheet = builder(.roof), frame = builder(.steel), cells = builder(.solar)
+        let edge = builder(.dark)
+        func bank(_ outline:[V3],axis:V3) {
+            let u = simd_normalize(axis)
+            let normal = simd_normalize(simd_cross(outline[1]-outline[0],outline[2]-outline[0]))
+            let v = simd_cross(normal,u)
+            // The two service walks crossing the crown are wider than
+            // the module aisles. Offset each edge in its own face plane.
+            func margin(_ a:V3,_ b:V3) -> Float {
+                guard normal.y < 0.99999 else { return 0.49 }
+                if abs(a.x-bay.cx)+abs(b.x-bay.cx)<0.01 ||
+                   abs(a.z-bay.cz)+abs(b.z-bay.cz)<0.01 { return 1.14 }
+                return 0.49
             }
-            array(highA, highB, point(.zero, bay.peak))
+            var ring = outline.indices.map { i -> V3 in
+                let p = outline[i]
+                let before = simd_normalize(outline[(i+outline.count-1)%outline.count]-p)
+                let after = simd_normalize(outline[(i+1)%outline.count]-p)
+                let incoming = margin(p,outline[(i+outline.count-1)%outline.count])
+                let outgoing = margin(p,outline[(i+1)%outline.count])
+                let sine = simd_length(simd_cross(before,after))
+                let inset = (before*outgoing+after*incoming)/sine
+                return p + inset + normal*0.14
+            }
+            // A corner of the centre strip touches each ridge without
+            // sharing an edge. Clip those tips along the roof plane.
+            if normal.y < 0.99999 && outline.count == 4 {
+                for axis in [0,2] {
+                    let centre = axis == 0 ? bay.cx : bay.cz
+                    let side:Float = ring[0][axis] < centre ? -1 : 1
+                    var clipped:[V3] = []
+                    for i in ring.indices {
+                        let p = ring[i], q = ring[(i+1)%ring.count]
+                        let a = side*(p[axis]-centre)-1.14
+                        let b = side*(q[axis]-centre)-1.14
+                        if a >= 0 { clipped.append(p) }
+                        if (a<0) != (b<0) { clipped.append(p+(q-p)*(a/(a-b))) }
+                    }
+                    ring = clipped
+                }
+            }
+            for i in ring.indices {
+                let p = ring[i], q = ring[(i+1)%ring.count]
+                edge.quad(p-normal*0.145,q-normal*0.145,q,p)
+                frame.beam(p-V3(0,0.03,0),q-V3(0,0.03,0),width:0.087,height:0.068)
+            }
+            let start = cells.uvs.count
+            // All banks are convex, including the five-sided returns.
+            let base = Int32(start)
+            for p in ring {
+                cells.push(p,normal)
+                let delta = p-ring[0]
+                cells.uvs[cells.uvs.count-1] = CGPoint(x:CGFloat(simd_dot(delta,u)),y:CGFloat(simd_dot(delta,v)))
+            }
+            for i in 2..<ring.count {
+                cells.indices += [base,base+Int32(i-1),base+Int32(i)]
+            }
+        }
+        let ends = [P2(1,0),P2(0,-1),P2(-1,0),P2(0,1)]
+        func point(_ p:P2,_ y:Float) -> V3 { bay.point(p.x*bay.half,p.y*bay.half,y+0.02) }
+        let peak = point(.zero,bay.peak)
+        for i in ends.indices {
+            let a = ends[i], b = ends[(i+1)%4]
+            let left = point(a,bay.eave), right = point(b,bay.eave)
+            let corner = point(a+b,bay.eave)
+            let highA = point(a,bay.lip), highB = point(b,bay.lip)
+            sheet.tri(corner,right,left)
+            sheet.tri(left,right,corner)
+            sheet.quad(left,right,highB,highA)
+            sheet.quad(highA,highB,right,left)
+            sheet.tri(peak,highA,highB)
+            sheet.tri(highB,highA,peak)
+            if (corner.z-bay.cz)*bay.dividerDirection > 0 {
+                // The two inside corners share the divider walk. The
+                // transverse lanes run continuously between both crowns.
+                let h = bay.half, mid = h/2
+                let x:Float = corner.x < bay.cx ? 1 : -1
+                func inner(_ a:Float,_ b:Float) -> V3 {
+                    corner+V3(x*a,0,-bay.dividerDirection*b)
+                }
+                func field(_ points:[V3]) {
+                    let order = x*bay.dividerDirection > 0 ? points : Array(points.reversed())
+                    bank(order,axis:V3(1,0,0))
+                }
+                let l:Float = 13, r:Float = 24
+                field([corner,inner(l,0),inner(l,mid),inner(0,mid)])
+                field([inner(l,0),inner(r,0),inner(r,h-r),inner(mid,mid),inner(l,mid)])
+                field([inner(r,0),inner(h,0),inner(r,h-r)])
+                field([inner(0,mid),inner(l,mid),inner(l,h-l),inner(0,h)])
+                field([inner(l,mid),inner(mid,mid),inner(l,h-l)])
+            } else {
+                // End corners have a diagonal walk through the 3x3 grid.
+                func flat(_ j:Int,_ k:Int)->V3 {
+                    corner+(right-corner)*(Float(j)/3)+(left-corner)*(Float(k)/3)
+                }
+                for j in 0..<3 {
+                    for k in 0..<(3-j) {
+                        let origin = flat(j,k), u = flat(j+1,k), v = flat(j,k+1)
+                        if j == k {
+                            let end = j == 0 ? flat(1,1) : (u+v)/2
+                            bank([origin,u,end],axis:right-corner)
+                            bank([origin,end,v],axis:right-corner)
+                        } else {
+                            var field = [origin,u]
+                            if j+k<2 { field.append(flat(j+1,k+1)) }
+                            field.append(v)
+                            bank(field,axis:right-corner)
+                        }
+                    }
+                }
+            }
+            // Rotated rectangular centre strip between three triangles.
+            let m = (peak+highA)/2, n = (peak+highB)/2
+            let axis = highB-highA, p = highA+axis*0.25, q = highB-axis*0.25
+            bank([peak,m,n],axis:axis)
+            bank([m,highA,p],axis:axis)
+            bank([m,p,q,n],axis:axis)
+            bank([n,q,highB],axis:axis)
+            frame.beam(highA,highB,width:0.25,height:0.16)
+            frame.beam(peak,highA,width:0.19,height:0.12)
         }
     }
 
-    // Raised diamond roofs seen from the plaza and the rooftop exhibition
-    // area. Use a shared grid for the double curvature and the recessed band.
+    // Four curved faces meet along the cardinal ridges. Run the standing
+    // seams down each face, carrying their spacing onto the lower sheet.
     static func westCap(_ bay:WestBay, builder:(Mat)->MeshBuilder) {
-        let sheet = builder(.roof), rim = builder(.wallPanel)
+        let sheet = builder(.westCapMetal), rim = builder(.wallPanel)
         let shadow = builder(.darkGlass), frame = builder(.shellMetal)
         let count = 32
         func coord(_ i:Int)->Float { Float(i)*2/Float(count)-1 }
-        for i in 0..<count {
-            let a = coord(i), b = coord(i+1)
-            for j in 0..<count {
-                let c = coord(j), d = coord(j+1)
-                let p = bay.skin(a,c), q = bay.skin(b,c)
-                let r = bay.skin(b,d), s = bay.skin(a,d)
-                sheet.quad(p,s,r,q)
-                if i%2 == 0 {
-                    frame.beam(p,s,width:0.045,height:0.045)
-                }
-            }
-        }
+        let center = bay.point(0,0,0)
+        let down = V3(0,Float(0.34),0)
         for face in 0..<4 {
-            func edge(_ t:Float,_ inset:Float=0,_ drop:Float=0)->V3 {
-                let uv:P2
+            func cap(_ t:Float,_ r:Float = 1)->V3 {
                 switch face {
-                case 0: uv = P2(1,t)
-                case 1: uv = P2(-t,1)
-                case 2: uv = P2(-1,-t)
-                default: uv = P2(t,-1)
+                case 0: return bay.skin(r,t*r)
+                case 1: return bay.skin(-t*r,r)
+                case 2: return bay.skin(-r,-t*r)
+                default: return bay.skin(t*r,-r)
                 }
-                let p = bay.skin(uv.x,uv.y)
-                let center = V3(bay.x,p.y,bay.z)
-                return p+(center-p)*(inset/15.556)-V3(0,drop,0)
             }
-            // A sloped apron fills each corner of the square bay. Its outer
-            // edges meet the adjoining bays at the continuous eave line.
-            let mid = edge(0)
-            let corner = bay.point(2*(mid.x-bay.x),2*(mid.z-bay.z),WestBay.eave)
+            let mid = cap(0)
+            let axis = simd_normalize(V3(mid.x,0,mid.z)-center)
+            let along = V3(-axis.z,0,axis.x)
+            let footRadius = WestBay.outerHalf - 0.44*sqrt(Float(2))
+            func inset(_ t:Float) -> V3 {
+                let p = cap(t)
+                return p+(V3(center.x,p.y,center.z)-p)*(1-footRadius/WestBay.outerHalf)
+            }
+            func base(_ t:Float) -> V3 { inset(t)-V3(0,1.55,0) }
+            // The sheet finishes with an arch on each side of the square.
+            // Its low points meet the perimeter gutter at the corners.
+            func edge(_ t:Float) -> V3 {
+                let l = base(t)
+                let end = l+axis*(footRadius*(1-abs(t))/sqrt(Float(2)))
+                let arch = abs(t)*(2-abs(t))
+                return V3(end.x,WestBay.eave+(l.y-WestBay.eave)*arch,end.z)
+            }
+            func outer(_ v:V3)->V3 {
+                let p = center+(v-center)*(WestBay.half/footRadius)
+                return V3(p.x,v.y,p.z)
+            }
+            let start = sheet.uvs.count
             for i in 0..<count {
                 let a = coord(i), b = coord(i+1)
-                let p = edge(a), q = edge(b)
-                let l = edge(a,0.44,1.55), r = edge(b,0.44,1.55)
-                let toe = edge(a,0.44,0.34), next = edge(b,0.44,0.34)
-                rim.quad(p,q,edge(b,0,0.34),edge(a,0,0.34))
-                frame.quad(edge(a,0,0.34),edge(b,0,0.34),next,toe)
+                for j in 0..<8 {
+                    let r = Float(j)/8, s = Float(j+1)/8
+                    if j == 0 { sheet.tri(cap(0,0),cap(b,s),cap(a,s)) }
+                    else { sheet.quad(cap(a,r),cap(b,r),cap(b,s),cap(a,s)) }
+                    if i == 0 { frame.beam(cap(a,r),cap(a,s),width:0.16,height:0.075) }
+                }
+                let p = cap(a), q = cap(b), l = base(a), r = base(b)
+                let toe = inset(a)-down, next = inset(b)-down
+                rim.quad(p,q,q-down,p-down)
+                frame.quad(p-down,q-down,next,toe)
                 shadow.quad(toe,next,r,l)
-                sheet.tri(l,r,corner)
                 rim.beam(l,r,width:0.46,height:0.14)
-                // The fins project out from the dark recess under the lip.
-                let h = edge(a,0.17,0.34)
-                frame.quad(h,toe,l,edge(a,0.17,1.55))
+                let h = (p+inset(a))/2-down
+                frame.quad(h,toe,l,h-V3(0,1.21,0))
                 frame.beam(l,h,width:0.085,height:0.06)
-                if i%4 == 0 { frame.beam(l,corner,width:0.07,height:0.08) }
+                let e = edge(a), f = edge(b)
+                sheet.quad(l,r,f,e)
+                let g = V3(e.x,WestBay.eave,e.z), k = V3(f.x,WestBay.eave,f.z)
+                rim.quad(e,f,k,g)
+                rim.beam(e,f,width:0.28,height:0.14)
+                // Close the valley between adjoining bays at the eave datum.
+                frame.quad(g,k,outer(k),outer(g))
             }
-            let foot = edge(-1,0.44,1.55)
-            let end = edge(-1)
-            sheet.tri(foot,corner,bay.point(end.x-bay.x,end.z-bay.z,WestBay.eave))
-            let other = edge(1)
-            sheet.tri(edge(1,0.44,1.55),bay.point(other.x-bay.x,other.z-bay.z,WestBay.eave),corner)
+            for i in start..<sheet.uvs.count {
+                let v = sheet.positions[i]
+                let d = V3(Float(v.x),0,Float(v.z))-center
+                sheet.uvs[i] = CGPoint(x:CGFloat(simd_dot(d,along)),y:CGFloat(simd_dot(d,axis)))
+            }
         }
     }
 
@@ -931,10 +1116,10 @@ final class MeshBuilder {
         }
     }
 
-    func entranceGlazing() {
+    func entranceGlazing(frontGlass:MeshBuilder) {
         let frames = EntranceRoof.frames
         let front = frames[0]
-        tri(front.point(-1,0),front.point(1,0),front.point(1,1))
+        frontGlass.tri(front.point(-1,0),front.point(1,0),front.point(1,1))
         for (a,b) in zip(frames,frames.dropFirst()) {
             for side:Float in [-1,1] {
                 // The change of angle twists the rear panels. Triangulate each

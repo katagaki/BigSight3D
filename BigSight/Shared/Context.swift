@@ -35,7 +35,25 @@ extension World {
                 let h = (f["h"] as? NSNumber)?.floatValue ?? 14
                 guard h > y, pts.count >= 3 else { continue }
                 if Poly.contains(Poly.normalized(pts), P2(100, -560)) { continue }
+                // The separate office rectangle is replaced with the recessed
+                // eight-storey wing built on the common base.
+                if pts.count==4 && Poly.contains(pts,P2(178,-319)) { continue }
+                if pts.count==16 && Poly.contains(pts,P2(177,-321)) {
+                    ariakePark(pts,hotel:false)
+                    continue
+                }
+                if pts.count==12 && Poly.contains(pts,P2(107,-309)) {
+                    ariakePark(pts,hotel:true)
+                    continue
+                }
                 if Poly.contains(pts,P2(-60,512)) || Poly.contains(pts,P2(-38,478)) { continue }
+                // Low park pavilion beside the rotary. Retain the surveyed footprint.
+                if Poly.contains(pts,P2(28,-474)) {
+                    prism(pts,0,3.05,.wallPanel)
+                    prism(pts,3.05,3.48,.stationGlazing,solid:false)
+                    prism(pts,3.48,3.74,.canopy,solid:false)
+                    continue
+                }
                 if Poly.contains(pts,P2(52,514)) {
                     prism(pts,y,7.78,.wallPanel)
                     continue
@@ -97,6 +115,105 @@ extension World {
             }
         }
         if hasDepot { depotBuildings() }
+    }
+
+    // The two map outlines overlap. The larger describes a shared podium,
+    // while only the narrow, bent strip rises to guest-room height.
+    private func ariakePark(_ footprint:[P2],hotel:Bool) {
+        func strip(_ a:P2,_ b:P2,_ low:Float,_ high:Float,_ mat:Mat,_ depth:Float) {
+            let v = simd_normalize(b-a)
+            // Podium and office are wound oppositely to the hotel.
+            let n = P2(-v.y,v.x)*(hotel ? depth : -depth)
+            func point(_ q:P2,_ y:Float)->V3 { V3(q.x+n.x,y,q.y+n.y) }
+            let (l,r) = hotel ? (a,b) : (b,a)
+            bridgeFaces.append((point(l,low),point(r,low),point(r,high),point(l,high),mat))
+        }
+        func rail(_ a:P2,_ b:P2,_ y:Float,_ width:Float,_ h:Float,_ mat:Mat) {
+            beams.append(Beam(p0:V3(a.x,y,a.y),p1:V3(b.x,y,b.y),width:width,height:h,mat:mat))
+        }
+        func glazing(_ a:P2,_ b:P2,_ y:Float,_ h:Float,_ pitch:Float,_ mat:Mat) {
+            let count = max(1,Int((simd_distance(a,b)/pitch).rounded()))
+            let step = (b-a)/Float(count)
+            strip(a,b,y,y+h,mat,0.08)
+            for i in 0..<count {
+                let q = a+step*Float(i)
+                strip(q,q+simd_normalize(step)*0.095,y,y+h,.truss,0.14)
+            }
+        }
+        if !hotel {
+            prism(footprint,0,14.9,.parkCladding)
+            prism(footprint,14.9,15.45,.wallPanel,solid:false)
+            // Glazed retail corner and its two-storey entrance.
+            for i in 1...11 {
+                let a = footprint[i], b = footprint[i+1]
+                for j in 0..<3 {
+                    let y = Float(j)*4.65
+                    glazing(a,b,y+0.24,4.28,1.48,.parkPane)
+                    rail(a,b,y+4.59,0.45,0.22,.truss)
+                }
+                rail(a,b,14.65,0.62,0.53,.canopy)
+                if i==5 || i==7 { rail(a,b,4.42,3.6,0.31,.canopy) }
+            }
+            for i in 12...15 {
+                let a = footprint[i], b = footprint[(i+1)%footprint.count]
+                glazing(a,b,1,3.6,2,.parkPane)
+                strip(a,b,6.1,7.3,.bayTrim,0.07)
+                strip(a,b,10.5,11.7,.bayTrim,0.07)
+            }
+            let office = [P2(161.7,-297.4),P2(161.7,-312),P2(165.5,-312),P2(165.5,-323),
+                          P2(161.6,-323),P2(161.6,-337.3),P2(201.6,-337.1),P2(201.6,-323),
+                          P2(197.7,-323),P2(197.7,-312),P2(201.6,-312),P2(201.6,-297.2)]
+            prism(office,15.45,35.1,.cityGlass,solid:false)
+            for (a,b) in zip(office,office.dropFirst()+[office[0]]) {
+                for floor in 0..<5 {
+                    let y = 15.45+Float(floor)*3.93
+                    glazing(a,b,y+0.3,2.38,1.8,.parkPane)
+                    rail(a,b,y+3.28,0.35,1.18,.steel)
+                }
+            }
+            box(172,185,35.1,38.7,-328,-312,.wallPanel,solid:false)
+            return
+        }
+        // Follow both surveyed faces, preserving the offset core on the south.
+        prism(footprint,15.45,70.9,.parkCladding,solid:false)
+        prism(footprint,70.9,73.8,.parkPane,solid:false)
+        prism(footprint,73.8,75,.parkCladding,solid:false)
+        for i in footprint.indices {
+            let a = footprint[i], b = footprint[(i+1)%footprint.count]
+            let count = max(1,Int((simd_distance(a,b)/3.13).rounded()))
+            let step = (b-a)/Float(count)
+            for row in 0..<17 {
+                let y = 16.35+Float(row)*3.2
+                rail(a,b,y,0.47,0.32,.canopy)
+                strip(a,b,y+0.19,y+0.34,.bayTrim,0.042)
+                if [0,5,8,10].contains(i) { continue }
+                for j in 0..<count {
+                    let q = a+step*Float(j)
+                    let mat:Mat = (j*7+row*3+i)%13==0 ? .darkGlass : .parkPane
+                    strip(q+step*0.27,q+step*0.73,y+0.8,y+2.42,mat,0.064)
+                    strip(q+step*0.25,q+step*0.75,y+0.68,y+0.8,.truss,0.11)
+                }
+            }
+            rail(a,b,70.84,0.64,0.38,.canopy)
+            glazing(a,b,71.15,2.51,1.38,.parkPane)
+            rail(a,b,74.87,0.69,0.32,.canopy)
+        }
+        box(89,110,75,89.5,-317,-298,.wallPanel,solid:false)
+        box(88.8,110.2,89.18,89.5,-317.2,-297.8,.canopy,solid:false)
+        for i in 0..<2 {
+            let z:Float = i==0 ? -317.1 : -297.9
+            rail(P2(89,z),P2(110,z),86.1,0.35,1.9,.bayTrim)
+        }
+        // Open circular screen over the curved end of the roof.
+        for i in 0..<28 {
+            func at(_ j:Int)->P2 {
+                let t = Float(j)*Float.pi/14
+                return P2(67+5.85*cos(t),-304.2+5.85*sin(t))
+            }
+            let a = at(i)
+            rail(a,at(i+1),79.3,0.36,0.38,.bayTrim)
+            beams.append(Beam(p0:V3(a.x,75,a.y),p1:V3(a.x,79.3,a.y),width:0.18,height:0.18,mat:.bayTrim))
+        }
     }
 
     // The two approaches turn south from the West Halls and descend to

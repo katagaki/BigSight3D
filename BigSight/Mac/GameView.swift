@@ -17,6 +17,8 @@ final class GameView: SCNView, SCNSceneRendererDelegate {
     private var pendingFlyToggle = false
     private var pendingMapToggle = false
     private var pendingPartitions:[Int] = []
+    private var pendingSuiteToggle = false
+    private var pendingShadeToggle = false
     private var pendingWestToggle = false
     private var captured = false
     private var lastTime: TimeInterval?
@@ -148,6 +150,18 @@ final class GameView: SCNView, SCNSceneRendererDelegate {
         lock.unlock()
     }
 
+    @objc func toggleSouthSuite(_ sender:Any?) {
+        lock.lock()
+        pendingSuiteToggle.toggle()
+        lock.unlock()
+    }
+
+    @objc func toggleGalleriaShades(_ sender:Any?) {
+        lock.lock()
+        pendingShadeToggle.toggle()
+        lock.unlock()
+    }
+
     @objc func toggleWestShutters(_ sender:Any?) {
         lock.lock()
         pendingWestToggle.toggle()
@@ -184,6 +198,10 @@ final class GameView: SCNView, SCNSceneRendererDelegate {
         let mapToggle = pendingMapToggle
         let partitions = pendingPartitions
         pendingPartitions.removeAll()
+        let suiteToggle = pendingSuiteToggle
+        pendingSuiteToggle = false
+        let shadeToggle = pendingShadeToggle
+        pendingShadeToggle = false
         let westToggle = pendingWestToggle
         pendingWestToggle = false
         mouseDX = 0
@@ -199,7 +217,7 @@ final class GameView: SCNView, SCNSceneRendererDelegate {
         }
         input.forward = axis(13, 1)
         input.strafe = axis(2, 0)
-        input.vertical = max(axis(14, 12), held.contains(49) ? 1 : 0)
+        input.vertical = held.contains(49) ? 1 : axis(14, 12)
         input.turn = axis(123, 124)
         input.look = axis(126, 125)
 
@@ -223,6 +241,19 @@ final class GameView: SCNView, SCNSceneRendererDelegate {
             } else {
                 hud.flash("Move clear of the partition first")
             }
+        }
+        if suiteToggle, let root = scene?.rootNode {
+            if world.divideSouthSuite(!world.southSuiteDivided,player:player.pos) {
+                SceneBuilder.syncSouthSuite(world,root:root)
+                hud.syncPartitions()
+                hud.flash(world.southSuiteDivided ? "South A and B divided" : "South A and B combined")
+            } else {
+                hud.flash("Move clear of the partition first")
+            }
+        }
+        if shadeToggle, let shades = scene?.rootNode.childNode(withName:"Galleria roof shades",recursively:false) as? GalleriaShades {
+            shades.toggleCoverage()
+            hud.flash(shades.isHidden ? "Galleria roof shades hidden" : "Galleria roof shades shown")
         }
         if westToggle, let root = scene?.rootNode {
             if world.setWestShutters(closed:!world.westShuttersClosed,player:player.pos) {

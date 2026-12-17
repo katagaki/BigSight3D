@@ -61,6 +61,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                          keyEquivalent: "")
         viewMenu.addItem(withTitle:"Toggle West 1–2 Shutters",action:#selector(GameView.toggleWestShutters(_:)),
                          keyEquivalent:"j")
+        viewMenu.addItem(withTitle:"Toggle South A–B Partition",action:#selector(GameView.toggleSouthSuite(_:)),
+                         keyEquivalent:"")
+        viewMenu.addItem(withTitle:"Toggle Galleria Roof Shades",action:#selector(GameView.toggleGalleriaShades(_:)),
+                         keyEquivalent:"")
         let partitions = NSMenu(title:"Toggle East Partition")
         for (index,wall) in World.shared.eastPartitions.enumerated() {
             let item = partitions.addItem(withTitle:wall.name,action:#selector(GameView.toggleEastPartition(_:)),

@@ -126,6 +126,14 @@ final class HUDScene: SKScene {
         }
         let ship = world.elevators.first { $0.shipTerminal && $0.containsRider(player) }
         if let car = ship { lift = "Ariake   "+(car.moving ? "→ " : "")+String(car.at+1)+"F" }
+        let yagura = world.elevators.first { $0.yagura && $0.containsRider(player) }
+        if let car = yagura { lift = "Yagura   "+(car.moving ? "→ " : "")+String(car.at+1)+"F" }
+        let arrival = world.elevators.first { $0.southArrival && $0.containsRider(player) }
+        if let car = arrival { lift = "South   "+(car.moving ? "→ " : "")+String(car.at+2)+"F" }
+        let south = world.elevators.first { $0.southHall != nil && $0.containsRider(player) }
+        if let car = south, let hall = car.southHall {
+            lift = "South \(hall)   "+(car.moving ? "→ " : "")+Area.floorNames[World.level(forHeight:car.stops[car.at])]
+        }
         let west = world.elevators.first { $0.westArrival && $0.containsRider(player) }
         if let car = west { lift = "West   "+(car.moving ? "→ " : "")+Area.floorNames[car.at] }
         let key = (lift ?? "") + (area?.name ?? "") + (area?.floorLabel ?? "") + (player.flying ? "f" : "")
@@ -133,7 +141,9 @@ final class HUDScene: SKScene {
             lastArea = key
             if let lift {
                 areaLabel.text = lift
-                subLabel.text = west != nil ? "E  ↑   Q  ↓     1F 西1·2   2F 連絡通路   4F 西3·4" : ship != nil ? "E  ↑   Q  ↓     1F 桟橋   2F 待合所   3F 連絡橋" : garage != nil ? "E  ↑   Q  ↓     2F → 南1·2    5F → 南3·4" : "E  ↑   Q  ↓     1F · 2F · 6F · 7F · 8F"
+                let southHint = south?.stops.first == World.deck ? "E  ↑   Q  ↓     2F コンコース   4F 南3·4" : "E  ↑   Q  ↓     1F 展示ホール   2F バルコニー"
+                let arrivalHint = arrival?.stops.count == 2 ? "E  ↑   Q  ↓     2F イベントプラザ   3F 屋上テラス" : "E  ↑   Q  ↓     2F · 3F · 4F"
+                subLabel.text = arrival != nil ? arrivalHint : south != nil ? southHint : yagura != nil ? "E  ↑   Q  ↓     1F 国際展示場駅   2F やぐら橋" : west != nil ? "E  ↑   Q  ↓     1F 西1·2   2F 連絡通路   4F 西3·4" : ship != nil ? "E  ↑   Q  ↓     1F 桟橋   2F 待合所   3F 連絡橋" : garage != nil ? "E  ↑   Q  ↓     2F → 南1·2    5F → 南3·4" : "E  ↑   Q  ↓     1F · 2F · 6F · 7F · 8F"
             } else if let area {
                 areaLabel.text = area.name
                 subLabel.text = "\(area.jp) · \(area.floorLabel)"
@@ -170,8 +180,20 @@ final class HUDScene: SKScene {
         }
     }
 
+    private let suiteLayer = SKNode()
     private let partitionLayer = SKNode()
     func syncPartitions() {
+        suiteLayer.removeAllChildren()
+        if world.southSuiteDivided {
+            let path = CGMutablePath(), x = CGFloat(SouthSuite.split)
+            path.move(to:mapPoint(x:x,z:CGFloat(SouthSuite.rear)))
+            path.addLine(to:mapPoint(x:x,z:CGFloat(SouthSuite.front)))
+            let line = SKShapeNode(path:path)
+            line.strokeColor = .systemOrange
+            line.lineWidth = bigMap ? 3 : 2
+            line.name = "South A+B divider"
+            suiteLayer.addChild(line)
+        }
         partitionLayer.removeAllChildren()
         for i in world.closedEast {
             let wall = world.eastPartitions[i]
@@ -243,6 +265,8 @@ final class HUDScene: SKScene {
             label.position = c
             layers[area.level].addChild(label)
         }
+        suiteLayer.zPosition = 1
+        layers[1].addChild(suiteLayer)
         partitionLayer.zPosition = 1
         layers[0].addChild(partitionLayer)
         syncPartitions()

@@ -115,6 +115,7 @@ extension World {
 
     func resolve(_ target: P2, y: Float) -> P2? {
         for i in closedEast where eastPartitions[i].occupied(target,y:y) { return nil }
+        if southSuiteDivided && SouthSuite.occupied(target,y:y) { return nil }
         if westShuttersClosed && WestPassage.occupied(target,y:y) { return nil }
         let r = Player.radius
         var q = target
@@ -122,6 +123,23 @@ extension World {
             var pushed = false
             for s in solids where s.inBounds(q, margin: r) {
                 guard blocks(s, q, y) else { continue }
+                if s.circular {
+                    // Resolve once along the column radius. Sequential pushes
+                    // from neighbouring facets bias a head-on hit sideways.
+                    let centre = (s.lo+s.hi)*0.5
+                    let radius = (s.hi.x-s.lo.x)*0.5
+                    var delta = q-centre
+                    // Ignore sub-millimetre rounding from the site transform.
+                    if abs(delta.x)<0.0002 { delta.x = 0 }
+                    if abs(delta.y)<0.0002 { delta.y = 0 }
+                    let distance = simd_length(delta)
+                    if distance <= radius { return nil }
+                    if distance < radius+r {
+                        q = centre+delta*((radius+r+0.001)/distance)
+                        pushed = true
+                    }
+                    continue
+                }
                 if Poly.contains(s.pts, q) { return nil }
                 for i in s.pts.indices {
                     let c = Poly.closest(onSegment: s.pts[i], s.pts[(i + 1) % s.pts.count], to: q)
