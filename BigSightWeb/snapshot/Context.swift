@@ -71,7 +71,7 @@ extension World {
            let bytes = try? JSONSerialization.data(withJSONObject:entries),
            let city = try? JSONDecoder().decode([CityExterior].self,from:bytes) {
             cityExteriors = city.filter { $0.valid }
-            for building in cityExteriors {
+            for building in cityExteriors where building.kind != "tft" {
                 let top = building.vertices.map { $0.y }.max() ?? 0
                 for footprint in building.footprints {
                     solids.append(Solid(pts:footprint,y0:0,y1:top))

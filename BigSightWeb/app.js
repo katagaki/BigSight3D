@@ -220,8 +220,11 @@ function map(){
  ctx.clearRect(0,0,360,360)
  ctx.save();ctx.translate(180,180)
  ctx.strokeStyle='#78a9ffcc';ctx.lineWidth=2;ctx.fillStyle='#4589ff33'
+ // TFT and the underground station use different levels from the exhibition halls.
+ const inTFT=x>=-255&&x<=-134&&z>=-338&&z<=-221
+ const level=y< -4&&z< -530?'B1':inTFT&&y>30?'9F':inTFT&&y>=11?'3F':y<4?'1F':y<12?'2F':'4F'
  for(const [,floor,p] of world.areas){
-  if(!fly&&floor!==(y<4?'1F':y<12?'2F':'4F'))continue
+  if(!fly&&floor!==level)continue
   ctx.beginPath()
   for(let i=0;i<p.length;i+=2)ctx.lineTo(p[i]-x,p[i+1]-z)
   ctx.closePath();ctx.fill();ctx.stroke()

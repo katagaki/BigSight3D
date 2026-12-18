@@ -21,7 +21,7 @@ await p.route('**/data/world.bin',async route=>{
 await p.goto('http://localhost:8787/')
 const ready=()=>p.waitForFunction(()=>document.querySelector('#status').textContent==='',null,{timeout:90000})
 await ready()
-for(const loc of ['Entrance Plaza','Entrance Hall','West Atrium','East Galleria Crosswalk','South Parking Gallery','South glazing from quay','Platform stair opening','Tokyo Big Sight Station']){
+for(const loc of ['Entrance Plaza','Entrance Hall','West Atrium','East Galleria Crosswalk','South Parking Gallery','South glazing from quay','Platform stair opening','TFT East Atrium','TFT Skybridge','TFT Hall 1000','TFT 3F Training','TFT 9F Meetings','Rinkai Platform','Tokyo Big Sight Station']){
  await p.selectOption('#place',{label:loc})
  await ready()
  await p.waitForTimeout(900)
@@ -33,5 +33,5 @@ await p.keyboard.down('w');await p.waitForTimeout(700);await p.keyboard.up('w')
 await p.keyboard.press('r')
 assert.match(await p.innerText('#mode'),/Walk/)
 assert.deepEqual(errors,[])
-console.log('Eight viewpoints, flight and reset passed')
+console.log('Fourteen viewpoints, flight and reset passed')
 }finally{await browser.close()}

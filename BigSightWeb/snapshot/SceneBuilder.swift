@@ -894,11 +894,17 @@ enum SceneBuilder {
             return b
         }
         for exterior in world.cityExteriors {
-            let vertices = exterior.vertices
+            // Public TFT floors replace the closed podium. Preserve the
+            // surveyed upper office elevations and roof plant.
+            let vertices = exterior.vertices.map { v in
+                exterior.kind == "tft" ? V3(v.x,max(15,v.y),v.z) : v
+            }
             for (material,indices) in zip([exterior.facade,Mat.roof,Mat.steel],exterior.faces) {
                 let mesh = builder(material)
                 for i in stride(from:0,to:indices.count,by:3) {
-                    mesh.tri(vertices[indices[i]],vertices[indices[i+1]],vertices[indices[i+2]])
+                    let a=vertices[indices[i]], b=vertices[indices[i+1]], c=vertices[indices[i+2]]
+                    if exterior.kind=="tft" && max(a.y,b.y,c.y)<=15 { continue }
+                    mesh.tri(a,b,c)
                 }
             }
         }

@@ -56,6 +56,14 @@ if CommandLine.arguments.count > 4, CommandLine.arguments[3] == "probe" {
     exit(0)
 }
 private let d = World.deck, u = World.upper
+walk("TFT lobby stairs",from:V3(-208,0,-238),[(-208,-255)],expectY:World.deck,area:"TFT East Atrium",worldSpace:true)
+walk("TFT station walkway to court",from:V3(-123.4,World.deck,-202),[(-123.4,-217),(-194,-217),(-194,-278)],expectY:World.deck,area:"TFT East Atrium",worldSpace:true)
+walk("TFT East to west across bridge",from:V3(-194,World.deck,-278),[(-289,-278)],expectY:World.deck,area:"TFT West Foyer",worldSpace:true)
+for (n,z) in [(1000,Float(-241)),(300,-278),(500,-312)] {
+    walk("TFT hall "+String(n),from:V3(-289,World.deck,-278),[(-289,z),(-325,z)],expectY:World.deck,area:"TFT Hall "+String(n),worldSpace:true)
+}
+walk("TFT east lift 1F to 2F",from:V3(-159,0,-290.5),[(-163.5,-290.5)],wait:2.6,expectY:World.deck,area:"TFT",worldSpace:true)
+walk("TFT east lift 2F to 9F",from:nil,[(-163.5,-290.5)],wait:12,expectY:32.8,area:"TFT",worldSpace:true)
 walk("Rinkai gates -> escalator -> platform", from: V3(99.3, 0, -528), [(99.3, -536), (99.35, -542), (95, -543), (91.5, -545.25), (72, -545.25), (71, -543.2)], expectY: -8, area: "Rinkai Line Platform")
 walk("Rinkai platform -> end stairs -> concourse", from: V3(160, -8, -543.2), [(155.5, -545.25), (136.5, -545.25), (135.5, -542.5), (99.35, -542), (99.3, -530)], expectY: 0, area: "-")
 walk("Rinkai lift up", from: V3(106, -8, -543.3), [(103, -545.25), (100.4, -545.25)], wait: 8, expectY: 0, area: "Kokusai-Tenjijo Station")
@@ -2552,7 +2560,7 @@ let pressureCaps = world.prisms.filter {
 let roofCrossCaps = pressureCaps.filter { $0.y1>25.98 }
 let roofLongCaps = pressureCaps.filter { $0.y1<25.98 }
 verify(roofCrossCaps.count==16 && roofLongCaps.count==48 &&
-       world.prisms.filter { $0.mat == .westSkylight }.count==1,
+       world.prisms.filter { $0.mat == .westSkylight && $0.pts.allSatisfy { (85...130).contains($0.y) } }.count==1,
        "West Atrium rectangular skylight panels in three strips per girder bay")
 func roofIntercepts(_ strips:[PrismItem],_ sign:Float) -> [Float] {
     strips.map { p in
@@ -4398,10 +4406,10 @@ let cityShells = world.cityExteriors
 verify(cityShells.count==26 && Set(cityShells.map { $0.id }).count==26,"26 distinct PLATEAU exteriors")
 let cityFaces = cityShells.flatMap { $0.faces }.reduce(0) { $0+$1.count/3 }
 verify(cityFaces==17811 && cityShells.allSatisfy { $0.valid },"LOD2 walls, roofs and rooftop plant")
-let cityFootprints = cityShells.flatMap { $0.footprints }
-verify(cityFootprints.count==43 && cityFootprints.allSatisfy { outline in
+let cityFootprints = cityShells.filter { $0.kind != "tft" }.flatMap { $0.footprints }
+verify(cityFootprints.count==40 && cityFootprints.allSatisfy { outline in
     world.solids.contains { $0.y0==0 && $0.y1>19 && $0.pts == outline }
-},"PLATEAU ground footprints block entry")
+},"Closed PLATEAU ground footprints block entry outside TFT")
 let cityVolumes = cityShells.flatMap { $0.reflectionVolumes }
 verify(cityVolumes.compactMap(SceneBuilder.SkylineBlock.init).count==27,"Station and distant pier reflection volumes")
 if let pair = cityShells.first(where: { $0.kind=="frontier" }) {
@@ -8056,6 +8064,18 @@ for (name,file) in [("Ariake Frontier View","ariake-frontier"),("Ariake Skyline"
     let dest = world.teleports.first { $0.name==name }!
     shot(file,dest.pos+V3(0,Player.eye,0),yaw:dest.yaw,pitch:dest.pitch,worldSpace:true)
 }
+shot("tft-east",V3(-194,7.18,-272),yaw:1.38,pitch:0.26,worldSpace:true)
+shot("tft-west",V3(-286,7.18,-278),yaw:1.57,pitch:0.1,worldSpace:true)
+shot("tft-bridge",V3(-257,7.18,-278),yaw:1.57,pitch:0,worldSpace:true)
+shot("tft-hall",V3(-296,7.18,-241),yaw:1.57,pitch:0.1,worldSpace:true)
+shot("tft-3",V3(-185,12.78,-294),yaw:0,pitch:0,worldSpace:true)
+shot("tft-9",V3(-185,34.38,-294),yaw:0,pitch:0,worldSpace:true)
+shot("tft-walk",V3(-194,7.18,-217),yaw:0,pitch:0.18,worldSpace:true)
+shot("tft-street",V3(-126,8,-190),yaw:0.6,pitch:0.15,worldSpace:true)
+shot("rinkai-gate",V3(99.3,1.58,-535),yaw:0,pitch:0.14,worldSpace:true)
+shot("rinkai-b1",V3(109,-6.42,-543.3),yaw:1.57,pitch:0,worldSpace:true)
+shot("rinkai-entry",V3(99,1.58,-517),yaw:0,pitch:0.18,worldSpace:true)
+shot("tft-food",V3(-199,7.18,-263),yaw:2.33,pitch:0.05,worldSpace:true)
 shot("ariake-tft",V3(-194,7.18,-181),yaw:0,pitch:0.32,worldSpace:true)
 shot("tower-skyline",V3(10,d+1.58,-60),yaw:-2.68,pitch:0.29,worldSpace:true)
 shot("tower-skyline-side",V3(13,d+1.58,-60),yaw:-2.76,pitch:0.29,worldSpace:true)

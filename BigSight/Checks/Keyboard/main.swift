@@ -272,3 +272,18 @@ precondition(abs(camera.simdPosition.y-arrival.y-9)<0.01)
 press("q",12,12)
 precondition(simd_distance(camera.simdPosition,arrival)<0.01)
 print("PASS South Solar Roofs climb and descent")
+
+for (destination, height) in [("TFT Skybridge",World.deck),("TFT Hall 1000",World.deck),
+                              ("TFT 9F Meetings",32.8),("Rinkai Platform",-8)] {
+    let menu = NSMenuItem()
+    menu.tag = World.shared.teleports.firstIndex { $0.name == destination }!
+    view.teleportFromMenu(menu)
+    tick()
+    let origin = camera.simdPosition
+    precondition(abs(origin.y-height-Player.eye)<0.06,destination)
+    press("w",13,14)
+    precondition(simd_distance(origin,camera.simdPosition)>0.7,destination)
+    press("s",1,14)
+    precondition(simd_distance(origin,camera.simdPosition)<0.06,destination)
+    print("PASS",destination,"menu and walking")
+}
