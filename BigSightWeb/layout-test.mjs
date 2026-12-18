@@ -12,7 +12,7 @@ for(const [width,height] of [[1280,720],[390,844],[820,570],[320,560]]){
  await p.click('#showMap');assert(await p.isHidden('#map'));await p.click('#showMap')
  if(await p.isHidden('#guide'))await p.click('#help')
  const map=await p.locator("#map").boundingBox(),guide=await p.locator("#guide").boundingBox()
- assert(map.y+map.height<=guide.y||guide.x+guide.width<=map.x)
+ assert(map.y+map.height<=guide.y||guide.x+guide.width<=map.x,JSON.stringify({width,height,map,guide}))
  await p.screenshot({path:'raw/layout'+width+'.png'})
  await p.click('#dismiss');assert(await p.isHidden('#guide'))
 }

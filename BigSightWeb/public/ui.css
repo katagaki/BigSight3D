@@ -38,6 +38,8 @@ footer span{gap:7px;padding:0 10px;white-space:nowrap}
 kbd{font:600 12px system-ui,-apple-system,Arial,sans-serif;line-height:22px;min-width:22px;text-align:center;background:#393939;padding:0 6px;color:white;border-bottom:1px solid #6f6f6f}
 footer button{margin-left:6px;border-left:1px solid #393939}
 footer i{width:16px}
+/* Leave space for wider system fonts and wrapped keyboard shortcuts. */
+@media(max-width:960px){#map{bottom:84px}}
 @media(max-width:810px){
  body{--gap:12px}
  #map{width:144px;height:144px;bottom:76px}
@@ -52,11 +54,11 @@ footer i{width:16px}
  footer{flex-wrap:wrap;max-width:calc(100vw - 24px);padding:6px 45px 6px 2px;row-gap:5px}
  footer button{position:absolute;right:0;height:100%;min-width:40px;padding:0}
  footer span{padding:0 6px}
- #map{bottom:100px;width:128px;height:128px}
+ #map{bottom:122px;width:128px;height:128px}
 }
 #map.solo{bottom:24px}
 @media(max-height:440px){#map{width:106px;height:106px}}
-@media(max-width:380px){#map:not(.solo){bottom:124px}}
+@media(max-width:380px){#map:not(.solo){bottom:150px}}
 
 #touch,footer p{display:none}
 body.touch{
