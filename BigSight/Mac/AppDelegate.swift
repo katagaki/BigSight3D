@@ -63,6 +63,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                          keyEquivalent:"j")
         viewMenu.addItem(withTitle:"Toggle South A–B Partition",action:#selector(GameView.toggleSouthSuite(_:)),
                          keyEquivalent:"")
+        viewMenu.addItem(withTitle:"Toggle Galleria Event Posters",action:#selector(GameView.toggleGalleriaPosters(_:)),
+                         keyEquivalent:"")
         viewMenu.addItem(withTitle:"Toggle Galleria Roof Shades",action:#selector(GameView.toggleGalleriaShades(_:)),
                          keyEquivalent:"")
         let partitions = NSMenu(title:"Toggle East Partition")

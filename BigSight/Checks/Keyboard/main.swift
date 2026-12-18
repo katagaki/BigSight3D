@@ -176,6 +176,14 @@ for (key,code,index) in [("q",UInt16(12),1),("q",12,0),("e",14,1),("e",14,2)] {
     print("PASS Ariake",key,index+1)
 }
 
+let eastEvents = view.scene!.rootNode.childNode(withName:SceneBuilder.eastPosters,recursively:false)!
+precondition(eastEvents.isHidden && eastEvents.childNodes.count == 12)
+for hidden in [false,true] {
+    precondition(NSApp.sendAction(#selector(GameView.toggleGalleriaPosters(_:)),to:view,from:nil))
+    tick()
+    precondition(eastEvents.isHidden == hidden)
+    print("PASS Galleria poster menu action hidden",hidden)
+}
 let roofShades = view.scene!.rootNode.childNode(withName:"Galleria roof shades",recursively:false) as! GalleriaShades
 for hidden in [true,false] {
     precondition(NSApp.sendAction(#selector(GameView.toggleGalleriaShades(_:)),to:view,from:nil))

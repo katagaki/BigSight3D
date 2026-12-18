@@ -1,10 +1,97 @@
 import Foundation
 import simd
 
+// PLATEAU exteriors use indexed triangles in centimetres, already in the
+// walkthrough's coordinate frame. The wall, roof and plant groups share vertices.
+struct CityExterior: Decodable {
+    let id: String
+    let kind: String
+    let ground: [[Int]]
+    let cm: [Int]
+    let faces: [[Int]]
+
+    var valid: Bool {
+        !cm.isEmpty && cm.count%3 == 0 && faces.count == 3 &&
+        faces.allSatisfy { $0.count%3 == 0 && $0.allSatisfy { (0..<cm.count/3).contains($0) } } &&
+        !ground.isEmpty && ground.allSatisfy { $0.count>=6 && $0.count%2 == 0 }
+    }
+
+    var footprints: [[P2]] {
+        ground.map { ring in
+            Poly.normalized(stride(from:0,to:ring.count,by:2).map {
+                P2(Float(ring[$0]),Float(ring[$0+1]))/100
+            })
+        }
+    }
+
+    var vertices: [V3] {
+        stride(from:0,to:cm.count,by:3).map {
+            V3(Float(cm[$0]),Float(cm[$0+1]),Float(cm[$0+2]))/100
+        }
+    }
+
+    var facade: Mat {
+        switch kind {
+        case "channelTower", "channelBase": return .channelTower
+        case "twinOffice", "channelOffice": return .channelOffice
+        case "frontier": return .frontierFacade
+        case "tft": return .tftFacade
+        case "residential": return .skylineBalcony
+        default: return .cityGlass
+        }
+    }
+
+    // Limit each reflected volume to its own tower above the shared podium.
+    var reflectionVolumes: [PrismItem] {
+        let v = vertices
+        let upper = faces[0].map { v[$0] }.filter { $0.y>21 }
+        let wings: [[V3]]
+        if kind=="frontier" {
+            wings = [upper.filter { $0.z < -268 },upper.filter { $0.z >= -268 }]
+        } else if id.hasPrefix("bldg_7b6967b9") {
+            wings = [upper.filter { $0.x < -263 },upper.filter { $0.x >= -263 }]
+        } else {
+            wings = [upper]
+        }
+        return wings.compactMap { wing in
+            guard let top = wing.map({ $0.y }).max() else { return nil }
+            let points = wing.filter { $0.y>top*0.55 }.map { P2($0.x,$0.z) }
+            let lo = points.reduce(P2(repeating:Float.infinity),simd_min)
+            let hi = points.reduce(P2(repeating:-Float.infinity),simd_max)
+            return PrismItem(pts:Poly.rect(lo.x,hi.x,lo.y,hi.y),y0:0,y1:top,mat:.cityGlass)
+        }
+    }
+}
+
 extension World {
     func loadContext(_ data: Data) {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let features = root["features"] as? [[String: Any]] else { return }
+        if let plateau = root["plateau"] as? [String:Any], let entries = plateau["buildings"] as? [Any],
+           let bytes = try? JSONSerialization.data(withJSONObject:entries),
+           let city = try? JSONDecoder().decode([CityExterior].self,from:bytes) {
+            cityExteriors = city.filter { $0.valid }
+            for building in cityExteriors {
+                let top = building.vertices.map { $0.y }.max() ?? 0
+                for footprint in building.footprints {
+                    solids.append(Solid(pts:footprint,y0:0,y1:top))
+                }
+            }
+        }
+        // Match the basemap outlines by interior points. Several buildings
+        // have both a parent polygon and separate wings in the basemap.
+        var replacements: [P2] = []
+        for shell in cityExteriors {
+            switch String(shell.id.prefix(13)) {
+            case "bldg_68d0f946": replacements.append(P2(-595,-221))
+            case "bldg_4d5738e4": replacements.append(P2(-305,-273))
+            case "bldg_7b6967b9": replacements += [P2(-310,-510),P2(-266,-510),P2(-223,-510)]
+            case "bldg_8cb7519e": replacements += [P2(-224,-456),P2(-195,-457),P2(-184,-443)]
+            case "bldg_ec2d0546": replacements.append(P2(-315,-447))
+            case "bldg_b09ba112": replacements.append(P2(-385,-442))
+            default: break
+            }
+        }
         let bridge = areas.first { $0.name == "Connecting Bridge" }?.pts
         var railLength: Float = 0
         var hasDepot = false
@@ -34,6 +121,7 @@ extension World {
             case "building":
                 let h = (f["h"] as? NSNumber)?.floatValue ?? 14
                 guard h > y, pts.count >= 3 else { continue }
+                if replacements.contains(where: { Poly.contains(pts,$0) }) { continue }
                 if Poly.contains(Poly.normalized(pts), P2(100, -560)) { continue }
                 // The separate office rectangle is replaced with the recessed
                 // eight-storey wing built on the common base.
@@ -115,6 +203,8 @@ extension World {
             }
         }
         if hasDepot { depotBuildings() }
+        addChannelSkybridge()
+        addChannelShore()
     }
 
     // The two map outlines overlap. The larger describes a shared podium,

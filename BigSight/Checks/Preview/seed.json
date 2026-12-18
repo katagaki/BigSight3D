@@ -1,0 +1,173 @@
+{
+  "tower-station-fit": {
+    "x": 0.8,
+    "y": 7.18,
+    "z": -125,
+    "yaw": 3.1415925,
+    "pitch": 0.2151,
+    "fov": 46.29,
+    "closed": false
+  },
+  "galleria-crossing-fit": {
+    "x": 270.90,
+    "y": 6.80,
+    "z": -3.825,
+    "yaw": -1.57079633,
+    "pitch": 0.006,
+    "fov": 54.5,
+    "closed": true
+  },
+  "hall-atrium-photo40": {
+    "x": 8,
+    "y": 7.268,
+    "z": 86.66,
+    "yaw": 3.14159265,
+    "pitch": 0.041715,
+    "fov": 80.07,
+    "closed": true
+  },
+  "hall-west-side-light": {
+    "x": 33,
+    "y": 1.58,
+    "z": 115,
+    "yaw": -2.19,
+    "pitch": 0.19,
+    "fov": 60,
+    "closed": false
+  },
+  "west-bays-room": {
+    "x": 44.55,
+    "y": 7.18,
+    "z": 110.2,
+    "yaw": -3.05,
+    "pitch": -0.05,
+    "fov": 60,
+    "closed": false
+  },
+  "hall-folds": {
+    "x": 64.4,
+    "y": 7.18,
+    "z": -10.6,
+    "yaw": -0.82,
+    "pitch": 0.61,
+    "fov": 60,
+    "closed": false
+  },
+  "garage-photo": {
+    "x": -129.793,
+    "y": 4.633,
+    "z": 450.34,
+    "yaw": -0.725724,
+    "pitch": 0.188222,
+    "fov": 54.726,
+    "closed": false
+  },
+  "east-truss": {
+    "x": 276,
+    "y": 1.58,
+    "z": 60,
+    "yaw": -1.7,
+    "pitch": 1.17,
+    "fov": 60,
+    "closed": false
+  },
+  "south-four-ducts": {
+    "x": -48,
+    "y": 16.58,
+    "z": 358,
+    "yaw": -0.785,
+    "pitch": 0.62,
+    "fov": 60,
+    "closed": false
+  },
+  "tower-grille": {
+    "x": 10,
+    "y": 7.18,
+    "z": -17,
+    "yaw": 2.645,
+    "pitch": 0.918,
+    "fov": 60,
+    "closed": false
+  },
+  "tower-diamond": {
+    "x": 0.8,
+    "y": 7.18,
+    "z": 0,
+    "yaw": 3.14159265,
+    "pitch": 1.57,
+    "fov": 60,
+    "closed": false
+  },
+  "east-registers": {
+    "x": 278.5,
+    "y": 1.58,
+    "z": 66,
+    "yaw": 3.14159265,
+    "pitch": 0.19,
+    "fov": 60,
+    "closed": false
+  },
+  "west-registers": {
+    "x": 82,
+    "y": 1.58,
+    "z": 127,
+    "yaw": -1.69,
+    "pitch": 0.48,
+    "fov": 60,
+    "closed": false
+  },
+  "tower-elevation": {
+    "x": 0.8,
+    "y": 7.18,
+    "z": -100,
+    "yaw": 3.14159265,
+    "pitch": 0.297,
+    "fov": 60,
+    "closed": false
+  },
+  "east-lobby-step": {
+    "x": 285.5771,
+    "y": 1.58,
+    "z": 13.93,
+    "yaw": 3.14159265,
+    "pitch": 0.43,
+    "fov": 60,
+    "closed": false
+  },
+  "quay-path": {
+    "x": -122,
+    "y": 1.58,
+    "z": 408,
+    "yaw": -3.07,
+    "pitch": 0.01,
+    "fov": 60,
+    "closed": false
+  },
+  "quay-landing": {
+    "x": -122,
+    "y": 1.58,
+    "z": 449,
+    "yaw": 0.1,
+    "pitch": 0.075,
+    "fov": 60,
+    "closed": false
+  },
+  "quay-fence": {
+    "x": -133,
+    "y": 1.58,
+    "z": 439,
+    "yaw": -1.19,
+    "pitch": 0.16,
+    "fov": 60,
+    "closed": false
+  },
+  "garage-quay-fit": {
+    "x": -132.82913,
+    "y": 2.31367,
+    "z": 451.46896,
+    "yaw": -0.75214,
+    "pitch": 0.22069,
+    "fov": 51.621,
+    "closed": false
+  }
+}

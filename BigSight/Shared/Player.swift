@@ -100,7 +100,9 @@ struct Player {
 extension World {
     func ground(_ q: P2, y: Float) -> Float {
         var best: Float = -1000
-        for s in solids where s.inBounds(q, margin: 0.12) {
+        for i in candidates(at:q) {
+            let s = solids[i]
+            guard s.inBounds(q, margin:0.12) else { continue }
             let top = s.top(at: q)
             guard top <= y + Player.stepHeight + 0.01, top > best else { continue }
             if Poly.contains(s.pts, q) || Poly.edgeDistance(s.pts, q) < 0.12 { best = top }
@@ -121,7 +123,23 @@ extension World {
         var q = target
         for _ in 0..<3 {
             var pushed = false
-            for s in solids where s.inBounds(q, margin: r) {
+            var ids = candidates(at:q)
+            var cell = collisionCell(q)
+            var cursor = 0
+            while cursor < ids.count {
+                let index = ids[cursor]
+                cursor += 1
+                let s = solids[index]
+                guard s.inBounds(q,margin:r) else { continue }
+                // A push can enter a new cell. Resume at the next solid in
+                // the original traversal order, even on a column response.
+                defer {
+                    if collisionCell(q) != cell {
+                        cell = collisionCell(q)
+                        ids = candidates(at:q)
+                        cursor = ids.firstIndex(where:{ $0 > index }) ?? ids.count
+                    }
+                }
                 guard blocks(s, q, y) else { continue }
                 if s.circular {
                     // Resolve once along the column radius. Sequential pushes
@@ -152,7 +170,9 @@ extension World {
             }
             if !pushed { return q }
         }
-        for s in solids where s.inBounds(q, margin: r) {
+        for i in candidates(at:q) {
+            let s = solids[i]
+            guard s.inBounds(q,margin:r) else { continue }
             guard blocks(s, q, y) else { continue }
             if Poly.contains(s.pts, q) || Poly.edgeDistance(s.pts, q) < r - 0.02 { return nil }
         }

@@ -19,6 +19,7 @@ final class GameView: SCNView, SCNSceneRendererDelegate {
     private var pendingPartitions:[Int] = []
     private var pendingSuiteToggle = false
     private var pendingShadeToggle = false
+    private var pendingPosterToggle = false
     private var pendingWestToggle = false
     private var captured = false
     private var lastTime: TimeInterval?
@@ -48,7 +49,7 @@ final class GameView: SCNView, SCNSceneRendererDelegate {
         overlaySKScene = hud
         delegate = self
         let start = UserDefaults.standard.integer(forKey: "startArea")
-        player.apply(world.teleports[world.teleports.indices.contains(start - 1) ? start - 1 : 0])
+        moveTo(world.teleports[world.teleports.indices.contains(start - 1) ? start - 1 : 0])
         if UserDefaults.standard.bool(forKey: "bigMap") { hud.toggleMap() }
         if let path = UserDefaults.standard.string(forKey: "snapshot") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
@@ -132,6 +133,11 @@ final class GameView: SCNView, SCNSceneRendererDelegate {
         lock.unlock()
     }
 
+    private func moveTo(_ destination: Teleport) {
+        player.apply(destination)
+        cameraNode.camera?.fieldOfView = destination.fieldOfView
+    }
+
     @objc func teleportFromMenu(_ sender: NSMenuItem) {
         lock.lock()
         pendingTeleport = sender.tag
@@ -153,6 +159,12 @@ final class GameView: SCNView, SCNSceneRendererDelegate {
     @objc func toggleSouthSuite(_ sender:Any?) {
         lock.lock()
         pendingSuiteToggle.toggle()
+        lock.unlock()
+    }
+
+    @objc func toggleGalleriaPosters(_ sender:Any?) {
+        lock.lock()
+        pendingPosterToggle.toggle()
         lock.unlock()
     }
 
@@ -200,6 +212,8 @@ final class GameView: SCNView, SCNSceneRendererDelegate {
         pendingPartitions.removeAll()
         let suiteToggle = pendingSuiteToggle
         pendingSuiteToggle = false
+        let posterToggle = pendingPosterToggle
+        pendingPosterToggle = false
         let shadeToggle = pendingShadeToggle
         pendingShadeToggle = false
         let westToggle = pendingWestToggle
@@ -222,7 +236,7 @@ final class GameView: SCNView, SCNSceneRendererDelegate {
         input.look = axis(126, 125)
 
         if let teleport, world.teleports.indices.contains(teleport) {
-            player.apply(world.teleports[teleport])
+            moveTo(world.teleports[teleport])
             hud.flash(world.teleports[teleport].name)
         }
         if flyToggle {
@@ -250,6 +264,10 @@ final class GameView: SCNView, SCNSceneRendererDelegate {
             } else {
                 hud.flash("Move clear of the partition first")
             }
+        }
+        if posterToggle, let posters = scene?.rootNode.childNode(withName:SceneBuilder.eastPosters,recursively:false) {
+            posters.isHidden.toggle()
+            hud.flash(posters.isHidden ? "Galleria posters hidden" : "Galleria posters shown")
         }
         if shadeToggle, let shades = scene?.rootNode.childNode(withName:"Galleria roof shades",recursively:false) as? GalleriaShades {
             shades.toggleCoverage()

@@ -9,6 +9,13 @@
 /* Begin PBXBuildFile section */
 		04673EE380EFAEFB433578DC /* SceneBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FA86DA6B4E06DA39E2CBEB6 /* SceneBuilder.swift */; };
 		16355B999A1CBB55885B67B5 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = C28FF017AE6663F51567A04E /* main.swift */; };
+		4C62E71EFFC3F1B13DB08EDD /* ChannelFacade.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C8CEAE353A0BE1C69FD4107 /* ChannelFacade.swift */; };
+		BBF2740B8458A2F1C0AB48C0 /* ChannelShore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93F5B8042CEB898ED0B9C7D9 /* ChannelShore.swift */; };
+		44EE0063F6FFE2764EC76EB9 /* PierPlanting.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF6C183C9E15C7C7A86BB709 /* PierPlanting.swift */; };
+		7636651B9D34A276341A2BBE /* EntranceDetails.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90F01832A6A1D0671A2F4393 /* EntranceDetails.swift */; };
+		A8D3BC6EBE359C3A83D69BC8 /* AtriumDetails.swift in Sources */ = {isa = PBXBuildFile; fileRef = 062643BBEE7F549F09C7DCB3 /* AtriumDetails.swift */; };
+		213AE317542A92C5746F2A01 /* SouthDetails.swift in Sources */ = {isa = PBXBuildFile; fileRef = 213AE317542A92C5746F2A02 /* SouthDetails.swift */; };
+		04EAFBA7C8F0069E8E594073 /* ArcadeGlass.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DBA4593833951ED1A8FEAC7 /* ArcadeGlass.swift */; };
 		1A0D2DCE168CC4CB1433C433 /* Context.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65F68A0A731C308CCD66F3F5 /* Context.swift */; };
 		320B21DF2CD778F1075B0924 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FDFAF95FCEECE74085B7C91 /* AppDelegate.swift */; };
 		3E8C768B13AC6F54E4EBA55B /* Geometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEE29F32E1954A8907C3AD7F /* Geometry.swift */; };
@@ -27,6 +34,13 @@
 		0FA86DA6B4E06DA39E2CBEB6 /* SceneBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneBuilder.swift; sourceTree = "<group>"; };
 		2D026ABB29C86EF8044AD9E0 /* BigSight.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BigSight.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		4040DC885FA04596F8BCA834 /* Layout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Layout.swift; sourceTree = "<group>"; };
+		0C8CEAE353A0BE1C69FD4107 /* ChannelFacade.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelFacade.swift; sourceTree = "<group>"; };
+		93F5B8042CEB898ED0B9C7D9 /* ChannelShore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelShore.swift; sourceTree = "<group>"; };
+		BF6C183C9E15C7C7A86BB709 /* PierPlanting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PierPlanting.swift; sourceTree = "<group>"; };
+		90F01832A6A1D0671A2F4393 /* EntranceDetails.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EntranceDetails.swift; sourceTree = "<group>"; };
+		062643BBEE7F549F09C7DCB3 /* AtriumDetails.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AtriumDetails.swift; sourceTree = "<group>"; };
+		213AE317542A92C5746F2A02 /* SouthDetails.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SouthDetails.swift; sourceTree = "<group>"; };
+		9DBA4593833951ED1A8FEAC7 /* ArcadeGlass.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArcadeGlass.swift; sourceTree = "<group>"; };
 		65F68A0A731C308CCD66F3F5 /* Context.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Context.swift; sourceTree = "<group>"; };
 		6FDFAF95FCEECE74085B7C91 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		883CD54ABDCEC88CC82908AD /* GameView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameView.swift; sourceTree = "<group>"; };
@@ -54,6 +68,13 @@
 		CDBD87385CF75B46FFAF703A /* Shared */ = {
 			isa = PBXGroup;
 			children = (
+				0C8CEAE353A0BE1C69FD4107 /* ChannelFacade.swift */,
+				93F5B8042CEB898ED0B9C7D9 /* ChannelShore.swift */,
+				BF6C183C9E15C7C7A86BB709 /* PierPlanting.swift */,
+				90F01832A6A1D0671A2F4393 /* EntranceDetails.swift */,
+				062643BBEE7F549F09C7DCB3 /* AtriumDetails.swift */,
+				213AE317542A92C5746F2A02 /* SouthDetails.swift */,
+				9DBA4593833951ED1A8FEAC7 /* ArcadeGlass.swift */,
 				65F68A0A731C308CCD66F3F5 /* Context.swift */,
 				EEE29F32E1954A8907C3AD7F /* Geometry.swift */,
 				4040DC885FA04596F8BCA834 /* Layout.swift */,
@@ -164,6 +185,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				320B21DF2CD778F1075B0924 /* AppDelegate.swift in Sources */,
+				4C62E71EFFC3F1B13DB08EDD /* ChannelFacade.swift in Sources */,
+				BBF2740B8458A2F1C0AB48C0 /* ChannelShore.swift in Sources */,
+				44EE0063F6FFE2764EC76EB9 /* PierPlanting.swift in Sources */,
+				7636651B9D34A276341A2BBE /* EntranceDetails.swift in Sources */,
+				A8D3BC6EBE359C3A83D69BC8 /* AtriumDetails.swift in Sources */,
+				213AE317542A92C5746F2A01 /* SouthDetails.swift in Sources */,
+				04EAFBA7C8F0069E8E594073 /* ArcadeGlass.swift in Sources */,
 				1A0D2DCE168CC4CB1433C433 /* Context.swift in Sources */,
 				57089E3D8F70ADF7E65ED3BD /* GameView.swift in Sources */,
 				3E8C768B13AC6F54E4EBA55B /* Geometry.swift in Sources */,
