@@ -22264,10 +22264,12 @@ extension World {
         teleports.append(Teleport(name:"Market Diner",pos:V3(eastX(412.7),d,15.82),yaw:1.48,pitch:-0.12))
         teleports.append(Teleport(name:"Curry & Curry",pos:V3(eastX(456.65),d,-23.42),yaw:-1.66,pitch:-0.1))
         teleports.append(Teleport(name:"Pocket Mart Galleria",pos:V3(eastX(282.84),d,-17.4),yaw:0.27))
-        for (name,t,w,yaw): (String,Float,Float,Float) in [
-            ("Restaurant Street",24,12.5,-.pi/4),("Seaside Cafeteria",42.55,11.9,.pi/4),
-            ("Coffee Bucks",21.6,16.5,-3 * .pi/4),("Udon & Rice",34,16.5,-3 * .pi/4),
-            ("Garden Bistro",61,16.5,-3 * .pi/4)] {
+        let streetYaw = -3 * Float.pi / 4
+        let streetStops: [(String,Float,Float,Float)] = [
+            ("Restaurant Street",24,12.5,-Float.pi/4),("Seaside Cafeteria",42.55,11.9,Float.pi/4),
+            ("Coffee Bucks",21.6,16.5,streetYaw),("Udon & Rice",34,16.5,streetYaw),
+            ("Garden Bistro",61,16.5,streetYaw)]
+        for (name,t,w,yaw) in streetStops {
             let pt = streetPoint(t,w)
             teleports.append(Teleport(name:name,pos:V3(pt.x,0,pt.y),yaw:yaw,pitch:-0.04))
         }

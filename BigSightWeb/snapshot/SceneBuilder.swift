@@ -2601,7 +2601,9 @@ enum SceneBuilder {
                 rect.fill()
                 for i in 0..<16 {
                     for j in 0..<16 {
-                        let value:CGFloat = (j<4 ? 0.39 : 0.665)+CGFloat((i*17+j*7+i*j*11)%23)*0.003
+                        let base: CGFloat = j < 4 ? 0.39 : 0.665
+                        let variation = (i*17 + j*7 + i*j*11) % 23
+                        let value = base + CGFloat(variation)*0.003
                         rgb(value,value-0.009,value-0.032).setFill()
                         CGRect(x:i*32,y:j*32,width:30,height:30).fill()
                     }
