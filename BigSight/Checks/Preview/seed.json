@@ -1,4 +1,22 @@
 {
+  "south-step-approach": {
+    "x": -99,
+    "y": 16.58,
+    "z": 385,
+    "yaw": 3.1415925,
+    "pitch": 0.65,
+    "fov": 60,
+    "closed": false
+  },
+  "south-step-return": {
+    "x": -99,
+    "y": 16.58,
+    "z": 399,
+    "yaw": 0,
+    "pitch": 0.65,
+    "fov": 60,
+    "closed": false
+  },
   "tower-station-fit": {
     "x": 0.8,
     "y": 7.18,

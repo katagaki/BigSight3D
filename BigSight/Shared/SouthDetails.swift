@@ -279,17 +279,40 @@ extension World {
         let fence:Float = -123.7, start:Float = 407, end:Float = 447
         overlay(Poly.rect(-139.2,fence,405,451),.parkPavers,y:0.086,t:0.012)
         solids.append(Solid(pts:Poly.rect(fence-0.11,fence+0.11,start,end),y0:0,y1:2.05))
-        for i in 0..<40 {
-            let z = start+Float(i)
-            box(fence-0.11,fence+0.11,0,0.36,z,z+0.993,i%2==0 ? .red : .safetyYellow,solid:false)
+        // In photo-south-parking.jpg the first yellow bay follows the
+        // solid red lead-in. Nine yellow plates alternate with pairs
+        // of red ones. The total pitch and clipped end are estimated.
+        // The red web sits back under a dark folded lip. Section depths
+        // and tie heights are estimates within the existing fence width.
+        let bays = 33
+        func post(_ i:Int) -> Float { start+(end-start)*Float(i)/Float(bays) }
+        func marker(_ i:Int) -> Bool { i >= 7 && (i-7)%3 == 0 }
+        for i in 0..<bays {
+            let z = post(i)
+            let yellow = marker(i)
+            let halfWidth:Float = yellow ? 0.109 : 0.080
+            box(fence-halfWidth,fence+halfWidth,0,0.36,z,post(i+1)-0.008,
+                yellow ? .safetyYellow : .red,solid:false)
         }
-        for h:Float in [0.41,1.99] {
-            box(fence-0.021,fence+0.021,h,h+0.04,start,end,.steel,solid:false)
+        box(fence-0.098,fence+0.098,0.36,0.405,start,end,.pierFrame,solid:false)
+        for h:Float in [0.405,1.99] {
+            box(fence-0.056,fence+0.019,h,h+0.045,start,end,.steel,solid:false)
         }
-        for i in 0...20 {
-            let z = start+Float(i)*2
-            box(fence-0.032,fence+0.032,0.36,2.06,z-0.032,z+0.032,.steel,solid:false)
-            box(fence-0.068,fence+0.068,0.36,0.435,z-0.068,z+0.068,.pierFrame,solid:false)
+        // A second rail just below the head and two thinner tension
+        // wires run across the mesh behind the exposed post straps.
+        for h:Float in [0.94,1.36,1.88] {
+            let r:Float = h>1.8 ? 0.014 : 0.008
+            box(fence-r,fence+r,h-r,h+r,start,end,.steel,solid:false)
+        }
+        for i in 0...bays {
+            let z = post(i)
+            box(fence-0.065,fence+0.032,0.405,2.05,z-0.036,z+0.036,.steel,solid:false)
+            // Only the recessed red sections can take a face strap.
+            let offset:Float = i==bays || marker(i) ? -0.052 : 0.052
+            let s = z+offset
+            box(fence-0.106,fence-0.078,0.135,0.36,s-0.029,s+0.029,.pierFrame,solid:false)
+            box(fence-0.11,fence-0.052,0.285,0.51,s-0.031,s+0.031,.steel,solid:false)
+            box(fence-0.11,fence+0.039,1.91,2.045,z-0.046,z+0.046,.pierFrame,solid:false)
         }
         // Clip the diagonal strands only at the outer frame. The centre
         // of each panel is open, so the masonry and rail remain visible.
@@ -343,6 +366,23 @@ extension World {
     }
 }
 
+// In the 1280 x 800 centre crop of photo-south-parking.jpg the end
+// edges rise to the right (x 496 to 510 to 526). The former outward
+// lean projected x 499 to 491 to 480. Reverse the rake within the
+// same envelope, keeping the glazed return and end cap in place.
+// Seams near x 173–197 and 365–398 fit z 321.5 and 390.5 on the
+// 34.5 m service grid. The intermediate joints are estimates.
+enum SouthParkShade {
+    static let starts: [Float] = [229,252.5,287,321.5,356,390.5]
+    static let feet: [Float] = [-105.31,-104.32]
+    // Estimated from the two end caps and the last expansion joint.
+    // Allow two 40 mm caps and 10 mm clear in the 990 mm stagger.
+    static let lean: Float = 0.90
+    static func stop(_ index:Int, end:Float = 407) -> Float {
+        index+1 < starts.count ? starts[index+1]-0.43 : end
+    }
+}
+
 extension World {
     // photo-south-parking.jpg, centre crop. A dark curtain-wall return
     // closes the end behind two silver solar shades. Exterior-only glazing
@@ -364,13 +404,16 @@ extension World {
         pane(left,right,9.42,20.42,.thermalGlass)
         pane(left,right,20.42,22.86,.thermalGlass)
         let bay = (right-left)/7.5
+        // Dark backing behind the narrow silver pressure caps. The
+        // recessed bars read nearly black against the reflected shelves
+        // in photo-south-parking.jpg, especially just above the sill.
         for i in 0...7 {
             let x = left+Float(i)*bay
-            part(x-0.062,x+0.062,5.93,21.18,end,end+0.065,.pierFrame)
+            part(x-0.062,x+0.062,5.93,21.18,end,end+0.065,.dark)
             part(x-0.034,x+0.034,5.93,20.4,end+0.065,end+0.126,.steel)
         }
         for y:Float in [8.22,13.97,17.99] {
-            part(left,right,y-0.056,y+0.056,end,end+0.068,.pierFrame)
+            part(left,right,y-0.056,y+0.056,end,end+0.068,.dark)
             part(left,right,y-0.027,y+0.027,end+0.068,end+0.104,.steel)
         }
         // The silver return closes against the parking wall. Above the
@@ -378,9 +421,24 @@ extension World {
         part(right-0.075,right+0.18,5.93,22.86,407.08,end+0.16,.shellMetal)
         part(left-0.055,right,21.17,22.86,end+0.012,end+0.15,.shellMetal)
         part(left-0.11,right,21.10,21.23,end,end+0.23,.canopy)
-        for h:Float in [5.62,9.12,20.4,22.86] {
+        for h:Float in [9.12,22.86] {
             part(left-0.24,right,h,h+0.22,406.97,end+0.24,.canopy)
             part(left-0.24,right,h-0.083,h,407.07,end+0.21,.pierFrame)
+        }
+        // The silver shelf below the narrow clerestory turns the corner
+        // in photo-south-parking.jpg (x510…639, y409…453). The inset
+        // dark lights follow the curtain-wall bays. Keep the return
+        // inside the existing roof edge at z407.6. Depths estimated.
+        let nose:Float = -104.62
+        part(nose,left,20.40,20.62,229,end,.canopy)
+        part(nose,right,20.40,20.62,end,407.60,.canopy)
+        // The soffit matches the pale roof underside above it. Only
+        // the recessed glazing carries the dark frame finish here.
+        part(nose+0.055,left,20.32,20.40,229,end,.canopy)
+        part(nose+0.055,right,20.32,20.40,end,407.55,.canopy)
+        for i in 0...7 {
+            let x = left+Float(i)*bay
+            part(x-0.029,x+0.029,20.62,21.10,end+0.065,end+0.18,.steel)
         }
         // Park photo 18 and photo-south-parking.jpg show two distinct
         // ribbons of blue glass under deep, shaded heads. Leave the actual
@@ -396,8 +454,11 @@ extension World {
                 let z = 229+Float(i)*(178.0/110)
                 if z<start { continue }
                 // The 2F window line steps inward behind the projected sill.
-                let x:Float = h<10 && z<391 ? -101.93 : left
-                part(x-0.043,x+0.04,h,k,z-0.027,z+0.027,.pierFrame)
+                if h<10 && z<391 {
+                    part(-101.82,-101.795,h,k,z-0.027,z+0.027,.pierFrame)
+                } else {
+                    part(left-0.043,left+0.04,h,k,z-0.027,z+0.027,.pierFrame)
+                }
             }
         }
         strip(17.99,19.84,22.86,229)
@@ -408,43 +469,49 @@ extension World {
         // Folded silver fascias return to the glazing on each side of
         // the narrow service lights. Lip and joint depths are estimates.
         part(-103.82,-101.74,5.43,5.98,243,407.18,.shellMetal)
-        part(-103.86,-103.78,5.86,5.98,243,407.18,.canopy)
+        part(-103.86,-103.78,5.86,5.98,243,407.18,.pierFrame)
         part(-103.82,-103.25,5.34,5.43,243,407.18,.dark)
+        // The sill turns from sunlit aluminium to a greyer return
+        // above the driveway. The dark glazing bead runs around both
+        // faces (photo x450 y615 and x574 y618).
+        part(-103.82,right,5.43,5.98,407.18,end+0.24,.steel)
+        part(-103.86,right,5.86,5.98,end+0.24,end+0.28,.pierFrame)
+        part(-103.86,-103.78,5.86,5.98,407.18,end+0.24,.pierFrame)
+        part(-103.82,right,5.34,5.43,407.18,end+0.24,.dark)
         part(-104.16,-103.60,9.12,9.42,229,407.15,.canopy)
         part(-104.16,-103.29,9.00,9.12,229,407.15,.pierFrame)
         part(-105.66,-105.58,22.78,23.18,228.4,407.6,.shellMetal)
         part(-105.69,-105.59,23.12,23.24,228.4,407.6,.canopy)
-        part(-103.24,-102.84,23.52,23.68,229,407,.canopy)
+        part(-103.24,-102.84,23.52,23.68,229,391,.canopy)
         for i in 0...110 {
             let z = 229+Float(i)*(178.0/110)
-            part(-102.91,-102.82,23.12,23.52,z-0.026,z+0.026,.steel)
+            if z<391 { part(-102.91,-102.82,23.12,23.52,z-0.026,z+0.026,.steel) }
         }
-        // The upper sunshade casts a dark strip on the inclined lower
-        // sheet. Follow each staggered end so the expansion joints stay
-        // open. These single-sided faces sit just outside the folded ribs.
-        var from:Float = 229
-        for j in 0...4 {
-            let edge:Float = j==4 ? 407 : 250+Float(j)*34.5
-            let stop = j==4 ? edge : edge-0.43
-            let low = V3(-104.17,13.04,from), high = V3(-104.36,13.97,from)
-            let span = V3(0,0,stop-from)
+        // Continue the dark head of the lower blade outside its ribs.
+        // The reveal stops on both sides of every expansion joint.
+        let lean = SouthParkShade.lean
+        for (j,start) in SouthParkShade.starts.enumerated() {
+            func shadow(_ h:Float) -> V3 {
+                let x = SouthParkShade.feet[0]+lean*(h-10.16)/3.8
+                // Five millimetres beyond the leading corner of each rib.
+                return V3(x-(0.028+0.086*lean/3.8+0.005),h,start)
+            }
+            let low = shadow(13.04), high = shadow(13.97)
+            let span = V3(0,0,SouthParkShade.stop(j)-start)
             bridgeFaces.append((low,low+span,high+span,high,.steel))
-            from = edge
         }
-        // Glazed wedges behind the exposed ends of the two pitched blades.
-        for i in 0...1 {
+        // The P3 shelves reflect in the recessed glass right up to the
+        // blade caps in photo-south-parking.jpg. Keep the 160 mm setback.
+        for (i,x) in SouthParkShade.feet.enumerated() {
             let y = 10.16+Float(i)*3.99
-            let x:Float = i==0 ? -103.54 : -104.53
+            let top = x+lean
             bridgeFaces.append((V3(x,y,407.06),V3(left,y,407.06),
-                                V3(left,y+3.8,407.06),V3(x-0.78,y+3.8,407.06),.darkGlass))
-            beams.append(Beam(p0:V3(x,y,407.12),p1:V3(x-0.78,y+3.8,407.12),
+                                V3(left,y+3.8,407.06),V3(top,y+3.8,407.06),.thermalGlass))
+            beams.append(Beam(p0:V3(x,y,407.12),p1:V3(top,y+3.8,407.12),
                               width:0.13,height:0.17,mat:.canopy))
-            var start:Float = 229
-            for j in 0...4 {
-                let edge:Float = j==4 ? 407.15 : 250+Float(i)*3+Float(j)*34.5
-                let stop:Float = j==4 ? edge : edge-0.43
-                part(x-0.79,x-0.71,y+3.76,y+3.93,start,stop,.canopy)
-                start = edge
+            for (j,start) in SouthParkShade.starts.enumerated() {
+                let stop = SouthParkShade.stop(j,end:407.15)
+                part(top-0.04,top+0.04,y+3.76,y+3.93,start,stop,.canopy)
             }
         }
     }

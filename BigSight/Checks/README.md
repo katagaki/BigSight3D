@@ -10,7 +10,7 @@ Generated glass guards with a matching metal cap keep their collision footprint 
 
 ## Iterating on geometry
 
-Run these commands from BigSight. The preview uses Swift incremental compilation in a per-checkout cache under ~/Library/Caches/BigSightPreview. The first build compiles all shared files. Subsequent runs report which object files changed and append elapsed times to timings.jsonl. Each run constructs a fresh world. With no cameras, it skips scene creation.
+Run these commands from BigSight. The preview uses Swift incremental compilation in a per-checkout cache under ~/Library/Caches/BigSightPreview. The first build compiles all shared files. Subsequent runs report which object files changed and append elapsed times to timings.jsonl. One-shot runs construct a fresh world. With no cameras, it skips scene creation.
 
 ```sh
 python3 Checks/preview.py
@@ -18,11 +18,38 @@ python3 Checks/preview.py tower-elevation tower-grille
 python3 Checks/preview.py --affected --watch
 ```
 
-Watch mode checks modification times once a second and reruns after edits. The affected view list covers Tower and entrance, West, South and East detail files. The first run, shared edits, unknown dependencies and unchanged sources select every smoke group. Use explicit camera names to inspect a specific bay. A full successful render records camera positions, orientations, fields of view and West shutter states in ../Verification/cameras.json. Checks/Preview/seed.json supplies additional walking views. The last successful milestone takes precedence for matching camera names. Use --catalog to supply an independent set. Each selected image is sampled for blank output and magenta shader errors. Animation history, lifted cars, temporary cutaways and other scene changes in the full sequence may differ.
+Watch mode checks file content once a second and reruns after edits. The affected view list covers Tower and entrance, West, South and East detail files. The first run, shared edits, unknown dependencies and unchanged sources select every smoke group. Use explicit camera names to inspect a specific bay. A full successful render records camera positions, orientations, fields of view and West shutter states in ../Verification/cameras.json. Checks/Preview/seed.json supplies additional walking views. The last successful milestone takes precedence for matching camera names. Use --catalog to supply an independent set. Each selected image is sampled for blank output and magenta shader errors. Animation history, lifted cars, temporary cutaways and other scene changes in the full sequence may differ.
 
-Run both ./Checks/run.sh and ./Checks/keyboard.sh at milestones. Review changed views in context, verify the Release app with codesign --verify --deep --strict and launch it. Collision tests compare ordered candidates with a complete scan at 200 positions using three margins, including grid boundaries, lifts and conveyors. Compare the walk endpoints with the previous log after changing movement code.
+Watch and batch sessions keep the scene in memory between camera requests. Each request reloads the camera catalog, reruns targeted checks and renders fresh frames. A change to Swift sources, context data or the executable starts a new worker. Use a separate cache for a concurrent session. Read PREVIEW_BATCH after each request and use the published files only when status is zero. The worker stages images before replacing each PNG. A failed request does not end the session. Close stdin to stop a batch. The process exits unsuccessfully if any request failed. Use --cold to force independent processes.
+
+```sh
+printf '%s\n' '["tower-elevation"]' '["galleria-rail"]' | python3 Checks/preview.py --batch
+python3 Checks/benchmark_preview.py --paired ../Verification/cameras.json /tmp/sight-profile tower-elevation galleria-rail
+```
+
+With --paired the benchmark freezes the camera catalog, hashes model inputs and renders a fresh baseline before starting the resident worker. It checks scene reuse through the state changes and reports whether the matched open and closed cameras visibly differ. The benchmark uses Pillow and records RGB differences against the first render after identical requests and after switching roof and shutter states. Supply --baseline with a directory of independent PNGs to compare the initial request too. Review differences before accepting a speedup. Queue time is recorded separately from total_s.
+
+The preview, regression, keyboard and release scripts share a per-user lock during intensive work. Source editing and idle preview workers remain independent. BIGSIGHT_MAX_WAIT bounds the extra delay for system load. BIGSIGHT_LOCK_TIMEOUT bounds the wait for another job to exit. Use ./Checks/release.sh with an optional derived data directory to build and verify the Mac app.
+
+One waiting job can reserve the next turn while the active job finishes. Other contenders compete for that reservation when it becomes free. This prevents a new build phase from overtaking the reservation holder. The queue does not guarantee strict arrival order among later contenders. Both lock waits share the same timeout. Add `wait_s` to `total_s` when reporting elapsed preview time under contention.
+
+Run ./Checks/milestone.sh for keyboard, full scene regression and signed Release verification in sequence. Review changed views in context, verify the Release app with codesign --verify --deep --strict and launch it. Collision tests compare ordered candidates with a complete scan at 200 positions using three margins, including grid boundaries, lifts and conveyors. Compare the walk endpoints with the previous log after changing movement code.
+
+Railing construction uses a temporary grid of the solids that exist before the first guard. It preserves insertion order and still checks exact polygon containment and height for each candidate. After all geometry is built the runtime grid includes the newly generated guards.
+
+For full resolution comparisons, run `python3 Checks/Registration/preview_parity.py BASELINE CURRENT` with optional camera names. It measures decoded RGB changes including individual channel peaks. Use --require-identical when testing repeat requests that must match exactly. Review shadow boundaries and animated surfaces when comparing independent processes.
+
+Run `python3 Checks/benchmark_schedule.py /tmp/sight-queue.json` to compare overlapping and scheduled CPU jobs in a temporary home directory. This measures lock behavior and its overhead on short synthetic jobs. Real build and render waits are reported separately in the phase logs.
 
 ## Photo comparisons
+
+For a shared preview cache, render the four reference cameras together from BigSight with
+`python3 Checks/preview.py tower-elevation hall-atrium-photo40 garage-photo galleria-crossing-trusses`.
+The preview manifest records the scene, pose and PNG hashes. Separate requests can add
+views of the same scene. After a rebuild, old files may still be present but only
+freshly rendered cameras count. Ranking checks both folders before and after scoring
+and rejects incomplete publications, stale frames and mismatched known poses.
+Keep the manifest with the frames. Older snapshots without it lack image hash checks.
 
 From the project parent, supply original photographs and a saved earlier render directory. The ranking tool writes photo-review.png and photo-ranking.json. Compare the [Tower station view](https://www.bigsight.jp/organizer/download/img/img-index-08.jpg), the 1280 × 960 South parking photograph and the West Atrium photo 40 at the registered camera positions.
 
@@ -31,7 +58,30 @@ python3 BigSight/Checks/Registration/rank_views.py --tower "$TOWER" --west "$WES
 python3 BigSight/Checks/Registration/east_compare.py --photo official-east-photos.png
 ```
 
-The rank is mean absolute brightness difference after a two-pixel blur. Check perspective, exposure and movable doors before changing geometry. East uses a separate regional comparison because the camera distances differ. These scores cannot establish an overall percentage of architectural accuracy.
+Use --rank-by aligned to order by residual error or --rank-by regression with --before to find the largest increases. The baseline fixes a translation for both images. Inspect confidence and overlap before acting on a shift. Ambiguous matches keep the unshifted comparison.
+
+For the South gallery, run `ribbon_compare.py photo-south-parking.jpg BEFORE_VIEWS AFTER_VIEWS`
+from the project parent with the script under `BigSight/Checks/Registration/`. It measures
+glass colour at corresponding spans and the contrast of the recessed mullions.
+Use the same arguments with `wedge_compare.py --retrace-after` after changing the shade
+angle. The fixed mask measures the original pixels and the retraced mask follows the new edge.
+
+Use --rank-by aligned --before "$BASELINE" --also-regressions "$REGRESSIONS" to write both rankings in one run. Both use the same baseline and the same alignment. The default rank is mean absolute brightness difference after a two-pixel blur. Check perspective, exposure and movable doors before changing geometry. Add --east with the original [East crossing photograph](https://www.bigsight.jp/organizer/facilities/img/img-east-05.jpg) for 20 additional regions, including four strips along the skylights and fascia. The two hall signs determine one shared offset for this view. If their residuals exceed five pixels, the ranking keeps the unshifted score. Use lane_compare.py for walkway medians and shade_compare.py for the apparent angles of the South end caps. These scores cannot establish an overall percentage of architectural accuracy.
+
+With all four photos the ranking covers 41 regions. South 4F and 2F glazing use separate ledge positions in the original 1280 × 960 parking photo. The crop origins differ from the 1280 × 800 render by (1,109) and (1,99) pixels respectively. Keep the original uncropped photo and the garage-photo camera fixed. The broader P3 regions still use the centre crop. Window brightness and contrast can improve even if the reflected bands are displaced, so inspect the difference image alongside each score.
+
+### South waterfront shade
+
+Run from the project parent. The first render sets the vertical shift for all later South link comparisons.
+
+```sh
+python3 BigSight/Checks/Registration/shade_compare.py photo-south-parking.jpg "$BASELINE" Verification --sheet Verification/shadow.png
+python3 BigSight/Checks/Registration/wedge_compare.py photo-south-parking.jpg "$BASELINE" Verification
+```
+
+The tool follows the lower edge of the upper shade across two clear spans. The chart straightens each column to show the falloff below the edge. For the wider South link crop it reports both raw error and error after a single translation, using the same reference pixels. The shift is local to the shade and cannot establish the building’s elevation. Compare the oblique and close views in garage-photo, hall-park-shades and hall-park-corner. Check the clearance of the steel cover above the ribs and look for spill onto the glass.
+
+The wedge comparison follows the inclined end caps. It samples the glass immediately behind both caps using the previous render's positions for both runs. Compare mean brightness and standard deviation separately. A close average can still hide missing reflections from the parking structure.
 
 ## Fixed stair flights
 
@@ -285,6 +335,23 @@ Compare `hall-rails-west` and `hall-rails-south` at the foot of the escalator an
 
 The outboard tubes, triangular bracing and recessed landing underside follow [venue photo 40](https://www.bigsight.jp/organizer/download/img/img-index-40.jpg). The widths, web spacing and 1.37 m chord separation are visual estimates. Inspect `hall-long-truss` and `hall-long-head-frame`. Crossing tests cover the low frame and the open passage under the span.
 
+The exposed upper tubes are estimated to be 0.61 m apart across the incline. The first upright is 3.10 m beyond the foot of the moving lane. Fifteen bays with repeating diagonal braces join the landing. The lower chord continues down to the floor. The barrier starts at this contact, and both moving lanes retain their plan positions.
+
+From the project parent, compare two full render directories with the original West Atrium photo. The chart measures the vertical distance between the two bright tube crests and the absolute positions of both crests. Check both metrics, as a translated pair can still have the right spacing.
+
+```sh
+python3 BigSight/Checks/Registration/truss_compare.py "$WEST" "$BASELINE" Verification --sheet Verification/truss.png
+python3 BigSight/Checks/Registration/guard_compare.py "$WEST" "$BASELINE" Verification
+python3 BigSight/Checks/Registration/shadow_compare.py "$WEST" "$BASELINE" Verification
+python3 BigSight/Checks/Registration/clerestory_compare.py "$WEST" "$BASELINE" Verification --sheet Verification/clerestory.png
+```
+
+At the rear of the West Atrium, ten lower joints support nine triangular bays beneath the main roof. The model uses a 44 m span and an estimated 20.17 m lower chord elevation. The clerestory check measures bright diagonals independently of the contrast at their expected positions. Glare obscures some diagonals on the right in photo 40. The test at the lower escalator landing checks that the step edges remain visible once the tread tops are hidden.
+
+The guard comparison samples the visible steps through the near glass and three bands across both lanes. Check the dark and bright pixel shares alongside mean brightness. The shadow comparison measures eight paving patches and the first descending crossing of luma 155 on rows 610 and 618. These are image measurements at the fixed photo 40 camera. Check the view at the foot of the flight as well, since the apparent shadow edge depends on reflections and floor colour.
+
+In the same view, compare the West 1 meeting room wall at x=289…300 and 305…316, y=415…423. Both patches should be under the same cove. The escalator obscures the mirrored corner in this view. Inspect `west2-room-return` separately.
+
 Inspect `hall-long-shadow` and `hall-pier-polish` at walking height. Column reflections and escalator shade are approximations. In the 1200 × 800 photo 40 view, compare mean sRGB luma over 50 × 65 pixels at (1000, 545) and (150, 545) from the upper left. The reference converted from Adobe RGB measures about 109 and 140. The check samples encoded PNG values to avoid TIFF midtone shifts.
 
 **Go → West Atrium Arrival** faces the diagonal bank on the opposite side from the South Passage. The first sheet places three escalators beside a stair with a level rest. The stair starts closer to West 1 and the moving flights extend farther into the atrium. The 45° angle, 1.66 m lane spacing, comb positions and 1.7 m stair landing are scaled estimates. The two lanes beside the stairs descend and the outer lane rises in this model. The drawings do not establish a fixed operating schedule. The floor arrows and belt returns are illustrative navigation details. Inspect `hall-arrival-head`, `hall-arrival-foot` and `hall-arrival-rest`. Checks board each lane and release the movement keys for the ride.
@@ -414,6 +481,18 @@ The [lower hall](https://www.bigsight.jp/organizer/download/img/img-index-34.jpg
 **Go → South Solar Roofs** starts in flight above the parking end, facing the tower. Use W and S to approach and retreat, E to climb and Q to descend. Compare `south-solar-flight` with the [venue photograph](https://www.bigsight.jp/visitor/company/img/img-csr-36.png) and `south-solar-plan` with the [GSI northern tile](https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/18/232867/103274.jpg) and [southern tile](https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/18/232868/103275.jpg). The planted strip follows the lower gallery canopy. Look for the screened plant rooms at the half-bay axes in `south-solar-edge`.
 
 **Go → South Roof Plant** looks along the waterfront screen. The [roof photograph](https://www.bigsight.jp/visitor/company/img/img-csr-36.png) shows a line of round outlets below the pale roof edge, a lower screen in front and a planted strip. Compare south-solar-plant and south-solar-fan. The four recesses follow the half-bay grid. Eight units per recess, grille details, depths and finish colours are estimates. Each rim must fit above a housing cap and clear both the outer screen and inner flashing.
+
+The four taller enclosures on the planted roof have an estimated cap height of 35.30 m.
+The terminal enclosure over the lower gallery keeps its own cap at 30.33 m.
+Compare the projecting sides in `south-solar-edge` and the five glazed ends in
+`garage-photo`. The scripts below use the fixed daylight cameras. Check the traced
+edges visually if sky colour or camera pose changes. The photograph and render
+have different vanishing points, so a similar apparent rise does not prove height.
+
+```sh
+python3 BigSight/Checks/Registration/roof_units.py photo-south-parking.jpg BEFORE_VIEWS AFTER_VIEWS --sheet roof-units.png
+python3 BigSight/Checks/Registration/roof_glass.py --photo photo-south-parking.jpg --views AFTER_VIEWS
+```
 
 The four outer corners have a diagonal access lane through a three-by-three grid. Each inner corner has two rows with a five-sided return against the raised diamond. The two rows meet their counterparts across the hall divider. Each pitched face has three triangular fields and one rectangular strip. These are groups of panels. The checks measure the widths of the crown and corner paths and the orientation of the inner banks.
 
@@ -1113,7 +1192,7 @@ Tests inspect the triangular windows and projecting ribs, walk from the Go desti
 
 The [crossing photo](https://cdn-ak.f.st-hatena.com/images/fotolife/a/arashi_golf/20220528/20220528233357.jpg) shows ribbed metal aprons, pale slabs with dark rectangular inlays, a muted orange line and perforated brackets along the shop-side rail. The [view across the well](https://paradisearmy.com/doujin/img/galleria_02.jpg) shows a segmented white skirt with an inclined lower face. The apron depth, rib pitch, bracket spacing and cladding sections are estimated from these views. The perforations use a material mask. The existing glass continues behind the brackets.
 
-Use **Go → Galleria Stone Aisle** to compare `galleria-inlays.png` with the [venue aisle photograph](https://www.bigsight.jp/organizer/facilities/img/img-east-05.jpg). Two rows of small squares flank each side of the centre aisle on the first two runs from the bridge. Their 120 mm width, approximately 600 mm pitch, pale joints every six repeats and the transition at the crossing before East 2 are estimates. The checks measure the inlay areas and count the repeats separately for each row of all five runs.
+Use **Go → Galleria Stone Aisle** to compare `galleria-inlays.png` with the [venue aisle photograph](https://www.bigsight.jp/organizer/facilities/img/img-east-05.jpg). Two rows of small squares flank each side of the centre aisle on the first two runs from the bridge. Three rows in the registered photograph suggest 92 mm squares at 945 and 1,313 mm from the aisle axis. Run `python3 Checks/Registration/inlay_compare.py --photo "$GALLERIA" --views ../Verification` from BigSight to check the projection. The approximately 600 mm pitch, pale joints every six repeats and transition at the crossing before East 2 are estimates. The checks measure the inlay areas and count the repeats separately for each row of all five runs.
 
 Choose **Go → East 2 Moving Walks** to look back toward the bridge as in the crossing photo. Compare `gallery-east2.png`, `gallery-apron.png` and `gallery-newel.png`. A [second aisle view](https://i.pinimg.com/736x/b4/8e/f1/b48ef156f82a1dea653ce390d3900998.jpg) shows the rectangular inlays continuing to a dark diamond surrounded by pale diagonal strips. This pattern is repeated across the five crossings. Only the East 2 lane has the orange guide. The ribbed plates extend past the curved rubber handrail ends and the sloping metal covers meet the glass. The small cart pictograms are illustrative. The plate length of 2.52 m, the stone pattern dimensions and the guide extent are visual estimates.
 
@@ -1337,12 +1416,12 @@ Compare tower-elevation and tower-escalator-span from the same build. The [stati
 The [venue Galleria view](https://www.bigsight.jp/organizer/facilities/img/img-east-05.jpg) shows a series of narrow skylight openings. The modeled fabric draws inward between rails and sags up to 265 mm. The roof measurement includes lamps and other highlights. Compare shop fronts from galleria-shop-arcade, then check the exposure from harbor-aisle and curry-window-aisle. Run from the project parent with a previous render folder and unscaled photographs.
 
 ```sh
-python3 BigSight/Checks/Registration/truss_compare.py Verification --old "$BASELINE" --photo "$TOWER" --out truss.png
+python3 BigSight/Checks/Registration/tower_compare.py --photo "$TOWER" --current Verification/tower-elevation.png --sheet apex-review.png
 python3 BigSight/Checks/Registration/galleria_compare.py --before "$BASELINE" --current Verification --photo "$GALLERIA"
 python3 BigSight/Checks/preview.py quay-path quay-landing quay-fence garage-quay-fit garage-photo
 ```
 
-At P3, the two boundaries follow the approximate direction seen in [GSI aerial imagery](https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/18/232867/103275.jpg). The fence, painted curb, sloped masonry and rail are estimated from photo-south-parking.jpg. The two rows are 3.15 m apart on centre. Walk from Z 406 to 448 at X −122 and cross at either open end. The garage-photo camera remains fixed for comparisons. The lower garage-quay-fit preview tests sensitivity to camera position without changing the site grade.
+At P3, the two boundaries follow the approximate direction seen in [GSI aerial imagery](https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/18/232867/103275.jpg). The fence, painted curb, sloped masonry and rail are estimated from photo-south-parking.jpg. After a red lead-in the fence has nine yellow plates with two red panels between them. The 33-bay division over 40 m is an estimate because the photo clips the last section. The two boundaries are 3.15 m apart on centre. Walk from Z 406 to 448 at X −122 and cross at either open end. The garage-photo camera remains fixed for comparisons. The lower garage-quay-fit preview tests sensitivity to camera position without changing the site grade.
 
 ## Parallel edits and matched views
 
@@ -1367,6 +1446,18 @@ python3 BigSight/Checks/Registration/atrium_edges.py "$WEST" "$BASELINE/hall-atr
 python3 BigSight/Checks/Registration/crossing_compare.py --photo "$GALLERIA" --before "$BASELINE/galleria-crossing-trusses.png" --current Verification
 ```
 
+Add `--json` to the crossing comparison for directional measurements. In `aisle_profile`, row variation records transverse shadows on the paving and column variation picks up longitudinal bands. The `skylight` samples follow three lines on each side of the roof in the photo, using the same sign alignment as the floor. Compare bright sample counts along the exposed glazing with the adjacent fascia and fabric. Reflective steel and white sky can both produce bright samples, so inspect the image before changing any dimensions.
+
+For a side-by-side roof comparison use the original venue photograph and the same `galleria-crossing-trusses` pose. The two sign tops determine the image translation. The sheet straightens the lines that converge toward the end of the aisle so interruptions in the glazing are visible across both sides.
+
+```sh
+python3 BigSight/Checks/Registration/roof_compare.py Verification --photo "$GALLERIA" --before "$BASELINE" --output Verification/roof.png
+```
+
+The inner beam top is estimated at 17.46 m above ground from the apparent slope of the fascia and the shadow cast on the open aisle. The exterior eave remains at 20 m. Inspect `galleria-window`, `galleria-frame` and `galleria-rail` for the short upper posts, rafter bearings and transverse girder seats. The clear strip should remain visible between the inner beam and the fabric. The camera angle, post sections and light reflected by the frame are estimates.
+
+The [GSI aerial view](https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/18/232868/103271.jpg) shows the angled junction of the connecting bridge and Galleria. Two glazed returns at eave height follow the existing lobby walls. Their construction and mullion pitch are inferred. Check the right edge of `galleria-frame` and the view from `galleria-gate`.
+
 ## South shade alignment and tower roofline
 
 Use the original garage-photo pose for the six South shade sections. These traces measure vertical distances to a nearby trim, so changes in brightness can be evaluated separately from projection errors. Re-trace the section coordinates after moving the blades or changing the camera. The differences do not establish surveyed floor heights.
@@ -1379,3 +1470,19 @@ python3 BigSight/Checks/preview.py tower-station-fit tower-elevation tower-eaves
 The tower-station-fit preview uses a 125 m viewing distance and 46.29° vertical field of view. It checks the projection of the two rooftop housings above the eave. The Yagura canopy obscures the middle of the tower from this pose. Use tower-elevation for the main approach and the fixed recess comparisons.
 
 For the East crossing, compare the north meeting-room front, beam and south shop using the same galleria-crossing-trusses camera. The room walls and the recessed beam are separate materials. Check east-suite and east-suite-gallery to confirm interior light and doorway readability.
+
+## Comparing the station piers, East 1 and South quay
+
+The second Open Mart panel faces the passage between the piers in [station photograph 10](https://www.bigsight.jp/organizer/download/img/img-index-10.jpg). Compare tower-glass-piers, tower-pier-board and tower-pier-fittings. The shop is fictional. Both inward and front panels share the same artwork.
+
+Inspect east-one-louvre from the first crossing. The louvre continues over the opening, with no new floor in the well. Panel pitch, light positions and skirt seams on the moving walks are estimates. The header check measures fixed rows and can count a dark background as part of the louvre.
+
+The garage-quay-eye view changes height and lateral position only. Its aim and lens match garage-photo. Compare foreground perspective separately from the fixed building fit. The twenty painted panels, alternating in groups of four, approximate the curb treatment visible in the reference.
+
+Run from the project parent using full render folders, the original three venue photographs and Pillow. The HTML file embeds the photographs and renders for offline comparison. The slider uses JPEG previews. Use the full PNGs for measurements.
+
+```sh
+python3 BigSight/Checks/Registration/compare_walkthrough.py --tower "$TOWER" --west "$WEST" --east "$EAST" --garage photo-south-parking.jpg --views Verification --out Verification/compare.html
+python3 BigSight/Checks/Registration/header_compare.py --photo "$EAST" --before "$BASELINE" --current Verification
+python3 BigSight/Checks/Registration/quay_compare.py photo-south-parking.jpg "$BASELINE" Verification --quay-eye Verification
+```

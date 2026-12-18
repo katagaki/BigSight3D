@@ -6,6 +6,8 @@ extension World {
     // The dry banks and their tripod supports stop at the diagonal paths.
     // Coordinates follow the park beds in pierPark(), in world metres.
     func addPierPlanting() {
+        southQuayHedges()
+        southQuaySaplings()
         let edge: Float = -132.6
         func width(_ z: Float) -> Float {
             if z < 201 { return 9.5 * (201 - z) / 77 }
@@ -66,6 +68,95 @@ extension World {
                 let u = collar+V3(cos(a),0,sin(a))*ring
                 let v = collar+V3(cos(b),0,sin(b))*ring
                 beams.append(Beam(p0:u,p1:v,width:0.026,height:0.072,mat:.dark))
+            }
+        }
+    }
+
+    // The low P3 shrubs in photo-south-parking.jpg have rounded shoulders
+    // and uneven tips. Dress the existing 0.89 m hedges in buildSite() and
+    // southPierFrontage(), staying inside their 1.66 m concrete beds.
+    private func southQuayHedges() {
+        let beds: [(Float,Float)] = [(409,417),(420,430),(430.09,434.7)]
+        let profile: [(x:Float,y:Float,slope:Float)] = [
+            (0,0.89,1),(0.29,0.89,0.96),(0.58,0.89,0.74),(0.765,0.78,0.24),(0.70,0.39,0)
+        ]
+        for (start,end) in beds {
+            let steps = Int(ceil((end-start)/0.19))
+            func section(_ i: Int) -> [V3] {
+                let z = start+(end-start)*Float(i)/Float(steps)
+                let taper = i == 0 || i == steps ? Float(0) : min(1,min(z-start,end-z)*3.4)
+                let rise: Float = 0.19+0.064*sin(z*2.4)+0.043*cos(z*7.3)
+                var row: [V3] = []
+                for j in -4...4 {
+                    let t = Float(j)
+                    let ripple: Float = sin(t*4.6+z*16.2)
+                    let point = profile[abs(j)]
+                    let y = point.y+taper*(rise*point.slope+0.032*ripple)
+                    let side: Float = j<0 ? -1 : 1
+                    // Return the skirts into the solid block at the ends
+                    // and along the lower edge, leaving no open underside.
+                    let spread = min(0.70+0.08*taper,point.x)
+                    row.append(V3(-108.6+side*spread+0.018*ripple,y,z))
+                }
+                return row
+            }
+            var a = section(0)
+            for i in 1...steps {
+                let b = section(i)
+                for j in 0..<8 {
+                    bridgeFaces.append((a[j],b[j],b[j+1],a[j+1],.clippedHedge))
+                    // Short sprays follow the crown rather than the flat
+                    // block below it. Keep the crossing clear at both ends.
+                    if i == 1 || i == steps || j == 0 || j == 7 { continue }
+                    let root = (a[j]+b[j+1])*0.5
+                    let angle = Float(i*8+j)*2.4
+                    let blade = V3(cos(angle),0,sin(angle))
+                    let side = V3(-blade.z,0,blade.x)*0.049
+                    let mid = root+blade*0.054+V3(0,0.079,0)
+                    let tip = root+blade*0.107+V3(0,0.091+0.055*cos(angle*4),0)
+                    let leaf: Mat = (i+j)%3 == 0 ? .palmShade : .plazaLeaf
+                    bridgeFaces.append((root,mid+side,tip,mid-side,leaf))
+                }
+                a = b
+            }
+        }
+    }
+
+    // photo-south-parking.jpg: the two slender crowns at x ≈ 686, 800
+    // stand about 80 pixels above the hedge. At the existing P3 verge
+    // depth the garage-photo camera gives ~28 px/m. Keep the trunks and
+    // supports inside the beds at z=420…430 and 430.09…434.70.
+    private func southQuaySaplings() {
+        for z: Float in [429,434.2] {
+            let root = V3(-108.6,0.19,z)
+            let height: Float = z < 430 ? 3.64 : 3.48
+            func stem(_ start: V3, _ end: V3, _ width: Float, _ mat: Mat = .palmBark) {
+                beams.append(Beam(p0:start,p1:end,width:width,height:width,mat:mat))
+            }
+            let fork = root+V3(0,1.52,0)
+            let leader = root+V3(0.038,height,0.055)
+            stem(root,fork,0.068)
+            stem(fork,leader,0.042)
+            for side: Float in [-1,1] {
+                let stake = root+V3(side*0.34,0,side*0.22)
+                stem(stake,fork+V3(side*0.035,0.11,0),0.041,.pierTimber)
+            }
+            // Thin lateral shoots with small clusters at their tips.
+            for i in 0..<13 {
+                let t = Float(i)/13
+                let angle = Float(i)*2.4+z
+                let out = V3(cos(angle),0,sin(angle))
+                let start = fork+(leader-fork)*(0.76*t)
+                let tip = start+out*(0.36-0.16*t)+V3(0,0.42+0.22*sin(angle),0)
+                stem(start,tip,0.022)
+                for j in 0..<9 {
+                    let a = angle+Float(j)*2.4
+                    let base = tip+(start-tip)*(0.065*Float(j))
+                    let side = V3(-sin(a),0,cos(a))*0.038
+                    let end = base+V3(cos(a),0.5+0.35*sin(3*a),sin(a))*0.135
+                    let mid = (base+end)*0.5+V3(0,0.027,0)
+                    bridgeFaces.append((base,mid+side,end,mid-side,j%3 == 0 ? .palmShade : .plazaLeaf))
+                }
             }
         }
     }

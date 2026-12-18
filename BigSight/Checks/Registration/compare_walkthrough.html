@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tokyo Big Sight · Photo comparison</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0c1620;color:#f8fafc;font:16px/1.45 -apple-system,BlinkMacSystemFont,sans-serif}
+main{max-width:1140px;margin:auto;padding:clamp(12px,3vw,34px)}
+header,nav,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,footer{justify-content:space-between}
+h1{font-size:clamp(22px,3vw,32px);letter-spacing:-.035em;margin:0}
+p,small{color:#becfdf}p{margin:12px 0}
+nav{margin:18px 0}
+button{font:inherit;border:1px solid #486073;border-radius:6px;background:#18293a;color:inherit;padding:7px 13px;cursor:pointer}
+button[aria-pressed=true]{background:#abecdf;border-color:#abecdf;color:#092b2b}
+button:focus-visible,input:focus-visible{outline:3px solid #ffcd65;outline-offset:3px}
+section{position:relative;overflow:hidden;background:#162633;--split:50%;touch-action:pan-y;cursor:ew-resize;user-select:none;margin:auto}
+img{display:block;width:100%;pointer-events:none}
+#photo{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+i{position:absolute;top:0;bottom:0;left:var(--split);width:2px;background:#fff;box-shadow:0 0 4px #223}
+i:after{content:"↔";position:absolute;top:50%;transform:translate(-50%,-50%);background:white;border-radius:50%;color:#123;font:22px/36px sans-serif;text-align:center;width:36px}
+input{flex:1;min-width:60px;accent-color:#abecdf}
+footer{margin-top:14px;font-size:14px}
+@media(max-width:600px){nav button{font-size:14px;flex:1 0 42%;padding:8px 3px}}
+</style>
+<main>
+<header><h1>Tokyo Big Sight</h1><small>Photographs and Mac walkthrough</small></header>
+<nav aria-label="Choose a location"></nav>
+<section aria-label="Image comparison"><img id="render" alt=""><img id="photo" alt=""><i></i></section>
+<footer><span>Photo</span><input aria-label="Photo coverage" type="range" min="0" max="100" value="50"><span>3D model</span></footer>
+<p aria-live="polite"></p>
+<small>Drag the divider or use the slider’s arrow keys. Camera matches are approximate.</small>
+</main>
+<script>
+const views=/*PAIRS*/[], nav=document.querySelector("nav"), frame=document.querySelector("section"), range=document.querySelector("input")
+function show(index){
+ const [name,note,a,b]=views[index]
+ for(const [key,url] of [["photo",a],["render",b]]){
+  const image=document.getElementById(key)
+  image.alt=name+" "+key
+  image.src=url
+ }
+ document.querySelector("p").textContent=note
+ Array.from(nav.children).forEach((el,i)=>el.setAttribute("aria-pressed",String(i===index)))
+}
+views.forEach(([label],i)=>{
+ const button=document.createElement("button")
+ button.textContent=label
+ button.onclick=()=>show(i)
+ nav.append(button)
+})
+range.oninput=()=>frame.style.setProperty("--split",range.value+"%")
+function drag(event){
+ const bounds=frame.getBoundingClientRect()
+ range.value=100*(event.clientX-bounds.left)/bounds.width
+ range.oninput()
+}
+frame.onpointerdown=e=>{frame.setPointerCapture(e.pointerId);drag(e)}
+frame.onpointermove=e=>{if(frame.hasPointerCapture(e.pointerId))drag(e)}
+show(0)
+</script>
+</html>

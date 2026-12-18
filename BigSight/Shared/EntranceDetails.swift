@@ -235,6 +235,9 @@ extension World {
         for sx: Float in [-1,1] {
             for sz: Float in [-1,1] {
                 let centre = P2(0.8+sx*23.5,sz*23.5)
+                if sz < 0 {
+                    stationPierFittings(centre)
+                }
                 for u: Float in [-1,1] {
                     for v: Float in [-1,1] {
                         // The two perpendicular caps both end at 7.70 m.
@@ -296,6 +299,57 @@ extension World {
                     }
                 }
             }
+        }
+    }
+
+    // Photos 08 and 10 show the same three tilted fittings above row
+    // eight on both station piers, including the one with the tenant board.
+    private func stationPierFittings(_ centre: P2) {
+        // Four pale slots on dark mounts behind the glass. In photo 10
+        // the interval is about 110 px against 180 px between the primary
+        // uprights (5.10 m). Seat them on the existing lower guardrail.
+        let fifth = World.deck + 5*TowerPierGrid.pitch
+        for offset: Float in [-4.65,-1.55,1.55,4.65] {
+            let x = centre.x+offset
+            box(x-0.16,x+0.16,fifth+0.41,fifth+0.60,
+                centre.y-7.32,centre.y-7.18,.dark,solid:false)
+            box(x-0.104,x+0.104,fifth+0.465,fifth+0.535,
+                centre.y-7.33,centre.y-7.32,.shellMetal,solid:false)
+        }
+        if centre.x > 0 {
+            // The two dark clips over the front board in 08 and 10
+            // are a third of a panel width apart, below the pale slots.
+            for offset: Float in [-0.81,0.81] {
+                let x = centre.x+offset
+                box(x-0.06,x+0.06,fifth,fifth+0.10,
+                    centre.y-8.05,centre.y-7.88,.steel,solid:false)
+                box(x-0.16,x+0.16,fifth+0.10,fifth+0.23,
+                    centre.y-8.19,centre.y-7.91,.pierFrame,solid:false)
+            }
+        }
+
+        let y = World.deck + 8*TowerPierGrid.pitch
+        for offset: Float in [-1.63,0,1.63] {
+            let x = centre.x+offset
+            func plate(_ start: Float, _ end: Float, _ low: Float,
+                       _ width: Float, _ thickness: Float, _ mat: Mat) {
+                func point(_ t: Float) -> V3 {
+                    V3(x,y+low+0.13*t,centre.y-7.99-0.35*t)
+                }
+                beams.append(Beam(p0:point(start),p1:point(end),
+                                  width:width,height:thickness,mat:mat))
+            }
+            box(x-0.34,x+0.34,y+0.02,y+0.09,centre.y-8.26,centre.y-7.78,.pierFrame,solid:false)
+            for side: Float in [-1,1] {
+                let u = x+side*0.365
+                box(u-0.026,u+0.026,y+0.03,y+0.29,centre.y-8.25,centre.y-8.13,.steel,solid:false)
+            }
+            plate(0,1,0.10,0.69,0.14,.dark)
+            plate(0,1,0.092,0.59,0.009,.bayTrim)
+            // Two pale panes separated by a narrow crosspiece in photo 10.
+            // Follow the tilted underside without adding a light source.
+            plate(0.09,0.45,0.084,0.535,0.008,.shellMetal)
+            plate(0.55,0.91,0.084,0.535,0.008,.shellMetal)
         }
     }
 }

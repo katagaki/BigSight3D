@@ -77,6 +77,32 @@ def anchors(image):
             "East 2": sign_top(image, "East 2", 344, 364, 203, 215, 5)}
 
 
+def aisle_profile(region):
+    """Separate repeating cross-aisle shadows from longitudinal reflection bands."""
+    def spread(image):
+        rows = [ImageStat.Stat(image.crop((0, y, image.width, y+1))).mean[0]
+                for y in range(image.height)]
+        return round(pstdev(rows), 3)
+    return {"row_sd": spread(region), "column_sd": spread(region.transpose(Image.Transpose.TRANSPOSE))}
+
+
+def skylight_profile(image, dx=0, dy=0):
+    """Sample parallel roof features along rays from the photo vanishing point.
+
+    Use the same sign alignment for every ray. Bright samples are a proxy
+    for exposed glazing, including glare on any intervening steel.
+    """
+    result = {}
+    for label, slope in (("fascia", 0.80), ("glazing", 1.06), ("fabric", 1.22)):
+        result[label] = {}
+        for side, sign in (("north", -1), ("south", 1)):
+            values = [image.getpixel((312 + sign*i - dx, round(227 - slope*i) - dy))
+                      for i in range(120, 186) if round(227 - slope*i) >= 10]
+            result[label][side] = {"median": median(values), "bright": sum(x >= 210 for x in values),
+                                   "samples": len(values)}
+    return result
+
+
 def contrast(region):
     # Horizontal chords change the row average across the span. Roof ribs
     # alone largely cancel. Compare spread as well as the darkest row.
@@ -95,6 +121,7 @@ def measure(photo, reference, render):
     residuals = {k: round(math.hypot(x-dx, y-dy), 2)
                  for k, (x, y) in zip(marks, offsets)}
     result = {"signs": marks, "translation": (dx, dy), "residual_px": residuals, "regions": {}}
+    result["skylight"] = skylight_profile(render, dx, dy)
     for name, box in REGIONS.items():
         l, t, r, b = box
         if l-dx < 0 or r-dx > render.width or t-dy < 0 or b-dy > render.height:
@@ -111,6 +138,8 @@ def measure(photo, reference, render):
         }
         if name == "crossing":
             result.update(contrast(aligned))
+        if name == "stone aisle":
+            result["aisle_profile"] = aisle_profile(aligned)
     return result
 
 
@@ -125,6 +154,8 @@ def main():
         photo = load(args.photo, photo=True)
         reference = anchors(photo)
         report = {"photo": {"signs": reference, **contrast(photo.crop(REGIONS["crossing"])),
+                            "aisle_profile": aisle_profile(photo.crop(REGIONS["stone aisle"])),
+                            "skylight": skylight_profile(photo),
                             "medians": {k: ImageStat.Stat(photo.crop(v)).median[0] for k, v in REGIONS.items()}},
                   "render_crop": CROP, "regions": REGIONS}
         for label in ("before", "current"):
@@ -142,6 +173,7 @@ def main():
         if label not in report:
             continue
         values = report[label]
+        print(label, "stone aisle brightness variation", values["aisle_profile"])
         print(f"\n{label}  {values['signs']}  row SD {values['row_sd']}  darkest row {values['darkest_y']}")
         if label != "photo":
             print(f"Render shift {values['translation']} px  residual distances {values['residual_px']} px")

@@ -123,29 +123,41 @@ extension World {
     }
 }
 
+enum WestLongTruss {
+    static let axis:Float = -10.5
+    // Estimated from the paired white tubes in the West 40 photograph.
+    static let inner:Float = 1.68
+    static let outer:Float = inner+0.61
+    static let foot:Float = 97.95
+    static let firstPost:Float = 3.10
+    static let underside:Float = -1.43
+    static let contact = foot-underside*(27.5/15)
+}
+
 extension World {
     // The long incline has a wider truss on the open atrium side.
     // Keep the two belts and their curved moving rails on their plan axes.
     func westLongFrame(axis:Float,foot:Float,head:Float,gallery:Float,height:Float) {
-        let left = axis-1.84, right = axis+2.94
+        let left = axis-1.84, right = axis+WestLongTruss.outer
         let slope = height/(head-foot)
-        let bottom:Float = -1.43, top:Float = -0.06
+        let bottom = WestLongTruss.underside, top:Float = -0.06
         func point(_ x:Float,_ z:Float,_ offset:Float) -> V3 {
             V3(x,min(z-foot,head-foot)*slope+offset,z)
         }
         func tube(_ a:V3,_ b:V3,_ size:Float,_ mat:Mat = .portalRod) {
             beams.append(Beam(p0:a,p1:b,width:size,height:size,mat:mat))
         }
-        let start = foot+2.36
+        let start = foot+WestLongTruss.firstPost
         let pitch = (head-start)/15
         for side:Float in [-1,1] {
-            let inner = axis+side*1.68
+            let inner = axis+side*WestLongTruss.inner
             let outer = side>0 ? right : left
             let width = abs(outer-inner)+0.29
             let mid = (inner+outer)/2
             // The low portion of the outriggers blocks a crossing. The
             // passage below the upper flight remains open at full height.
-            rampSolid(P2(mid,start),P2(mid,head),width:width,y0:(start-foot)*slope+0.18,
+            let toe = WestLongTruss.contact
+            rampSolid(P2(mid,toe),P2(mid,head),width:width,y0:(toe-foot)*slope+0.18,
                       y1:height+0.18,hollow:true,conveyor:0,soffit:1.77)
             tube(point(inner,foot,top),point(inner,head,top),0.268)
             tube(point(inner,foot,0.74),point(inner,head,0.74),0.052,.meetingChrome)
@@ -158,17 +170,18 @@ extension World {
             let last = point(outer,head,top)+V3(0,slope*1.47,1.47)
             tube(first,last,0.314)
             westTubeEnds += [first,last]
-            tube(point(outer,start,bottom),point(outer,head,bottom),0.284)
+            // Bury the full open rim, including its high edge. Collision
+            // and the contact shadow still start at the centreline crossing.
+            let embed = 0.142 / (slope * sqrt(1+slope*slope)) + 0.02
+            tube(point(outer,toe-embed,bottom),point(outer,head,bottom),0.284)
             for i in 0...15 {
                 let z = start+Float(i)*pitch
                 let lo = point(outer,z,bottom), hi = point(outer,z,top)
                 tube(hi,point(inner,z,top),0.112)
-                if i.isMultiple(of:2) || i==15 {
-                    tube(lo,hi,0.144)
-                }
+                tube(lo,hi,0.144)
                 if i<15 {
-                    let even = i.isMultiple(of:2)
-                    tube(even ? lo : hi,point(outer,z+pitch,even ? top : bottom),0.137)
+                    // Repeated short diagonals rise toward the lower comb.
+                    tube(hi,point(outer,z+pitch,bottom),0.137)
                 }
             }
             // Short folded lattice under the level approach to the gallery.

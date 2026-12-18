@@ -689,6 +689,7 @@ final class World {
     var westStairPanels: [(V3,V3,V3,V3)] = []
     var atriumJoints:[V3] = []
     var westTubeEnds:[V3] = []
+    var westGalleryNodes:[V3] = []
     var airOutlets: [(center: V3, facing: P2, radius: Float)] = []
     var southFanCenters: [V3] = []
     var southBays: [SouthBay] = []
@@ -713,15 +714,16 @@ final class World {
     func collisionCell(_ q:P2) -> SIMD2<Int> {
         SIMD2(Int((q.x/8).rounded(.down)),Int((q.y/8).rounded(.down)))
     }
-    private func indexCollisions() {
+    private func makeCollisionGrid() -> [SIMD2<Int>:[Int]] {
+        var grid: [SIMD2<Int>:[Int]] = [:]
         let pad = P2(repeating:Player.radius+0.01)
         for (i,s) in solids.enumerated() {
             let a = collisionCell(s.lo-pad), b = collisionCell(s.hi+pad)
             for x in a.x...b.x {
-                for z in a.y...b.y { collisionGrid[SIMD2(x,z),default:[]].append(i) }
+                for z in a.y...b.y { grid[SIMD2(x,z),default:[]].append(i) }
             }
         }
-        indexedCount = solids.count
+        return grid
     }
     func candidates(at q:P2) -> [Int] {
         if indexedCount != solids.count { return Array(solids.indices) }
@@ -774,7 +776,8 @@ final class World {
         addGalleriaPlanters()
         addGalleriaFasciaCaps()
         addEastRefinements()
-        indexCollisions()
+        collisionGrid = makeCollisionGrid()
+        indexedCount = solids.count
     }
 
 
@@ -1208,7 +1211,11 @@ final class World {
     }
 
     func buildRailings() {
+        // Freeze both inputs before generating any rails. A newly emitted
+        // guard must never suppress another deck's rail. The runtime grid
+        // is built separately once the remaining refinements are in place.
         let base = solids
+        let grid = makeCollisionGrid()
         for deck in railedDecks {
             let p = deck.pts
             for i in p.indices {
@@ -1253,7 +1260,9 @@ final class World {
                     let s0 = length * Float(k) / Float(count), s1 = length * Float(k + 1) / Float(count)
                     let q = a + d * ((s0 + s1) / 2) + out * 0.15
                     var open = false
-                    for s in base where s.inBounds(q, margin: 0) && Poly.contains(s.pts, q) {
+                    for index in grid[collisionCell(q)] ?? [] {
+                        let s = base[index]
+                        guard s.inBounds(q, margin: 0) && Poly.contains(s.pts, q) else { continue }
                         let top = s.top(at: q)
                         if abs(top - deck.y) < 0.55 && !(s.y1 == deck.y && s.pts == p) { open = true; break }
                         if top > deck.y + 0.9 && s.y0 < deck.y + 0.9 { open = true; break }

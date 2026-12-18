@@ -62,7 +62,8 @@ extension SceneBuilder {
         float frameX = (glassHit.x-originX)/(bay*0.25);
         float frame = abs(frameX-round(frameX))*bay*0.25;
         float transom = min(abs(glassHit.y-12.16),abs(glassHit.y-18.03));
-        float brace = abs(farOffset-clamp((farHit.y-10.63)/9.19,0.0,1.0)*bay*0.5);
+        float rise = farHit.y-\(EastGalleriaGrid.braceBase);
+        float brace = abs(farOffset-clamp(rise/\(EastGalleriaGrid.braceTop-EastGalleriaGrid.braceBase),0.0,1.0)*bay*0.5);
         float span = smoothstep(242.2,244.0,glassHit.x)*(1.0-smoothstep(538.0,540.4,glassHit.x));
         float panes = smoothstep(10.51,10.73,glassHit.y)*span;
         float light = smoothstep(0.01,0.10+fwidth(frame),frame)*smoothstep(0.02,0.13,transom);
@@ -75,11 +76,16 @@ extension SceneBuilder {
         float fabric = 0.57+0.25*smoothstep(12.2,12.7,roofDepth-run);
         light = mix(light,fabric*smoothstep(0.04,0.18+fwidth(rib),rib),roof);
         float3 image = mix(float3(0.055,0.067,0.078),float3(0.74,0.83,0.88)*light,panes);
+        float head = \(EastGalleriaGrid.windowHead);
         float diagonal = (1.0-smoothstep(0.11,0.24+fwidth(brace),brace))
-                       *smoothstep(10.55,10.7,farHit.y)*(1.0-smoothstep(19.7,20.0,farHit.y));
+                       *smoothstep(-0.08,0.07,rise)*(1.0-smoothstep(head-0.55,head-0.40,farHit.y));
         float duct = 1.0-smoothstep(0.48,0.62,abs(farHit.y-10.14));
-        float post = 1.0-smoothstep(0.36,0.52+fwidth(farOffset),farOffset);
-        image = mix(image,float3(0.10,0.115,0.125),max(post,max(duct,diagonal)));
+        // Above the beam only the slim rafter seats interrupt the reflected skylight.
+        float radius = mix(0.45,0.1025,smoothstep(head-0.05,head+0.05,farHit.y));
+        float post = (1.0-smoothstep(radius-0.08,radius+0.07+fwidth(farOffset),farOffset))
+                    *(1.0-smoothstep(21.1,21.4,farHit.y));
+        float beam = 1.0-smoothstep(0.32,0.41+fwidth(farHit.y),abs(farHit.y-head+0.245));
+        image = mix(image,float3(0.10,0.115,0.125),max(max(post,beam),max(duct,diagonal)));
         // Near piers, low ceiling and floor hide the far windows. At an
         // oblique angle the projected pier width increases along the row.
         float distanceToPost = nearOffset*abs(incident.z)/max(0.025,length(incident.xz));
@@ -273,6 +279,7 @@ extension World {
             let a = min(aisle.pts[0].x,aisle.pts[2].x)
             let b = max(aisle.pts[0].x,aisle.pts[2].x)
             for lane:Float in [-6.25,-1.4] {
+                addAisleSkirt(a,b,lane)
                 for hand:Float in [-1,1] {
                     let center = lane+hand*0.665
                     // The glazing is 36 mm wide inside the 68 mm shoe.
@@ -297,6 +304,39 @@ extension World {
             }
             prism(ring.map { center+$0*0.1 },d+0.076,d+0.078,.pierFrame,solid:false)
             prism(ring.map { center+$0*0.077 },d+0.078,d+0.079,.bridgeMetal,solid:false)
+        }
+    }
+
+    // In img-east-05 the aisle edge has a satin face, bright folded
+    // edges and a dark reveal on the slope below the glass. Follow the
+    // 63 mm rise of the existing backing sheet in galleriaRun. The
+    // reveal width and panel pitch are estimates from the foreground.
+    private func addAisleSkirt(_ a:Float,_ b:Float,_ lane:Float) {
+        let d = World.deck
+        let side:Float = lane < -3.825 ? 1 : -1
+        let shoe = lane+side*0.665
+        let left = a+0.025, right = b-0.025
+        let mid = (left+right)/2
+        func fold(_ from:Float,_ to:Float,_ mat:Mat) {
+            func point(_ offset:Float) -> V3 {
+                let height = 0.217+(0.14-offset)*(0.063/0.107)
+                return V3(mid,d+height-0.001,shoe+side*offset)
+            }
+            beams.append(Beam(p0:point(from),p1:point(to),
+                              width:right-left,height:0.005,mat:mat))
+        }
+        // Leave the polished backing exposed at each edge.
+        fold(0.047,0.068,.bridgeMetal)
+        fold(0.068,0.081,.dark)
+        fold(0.081,0.131,.bridgeMetal)
+        // Fit the vertical skins between the existing end caps. The
+        // backing frame shows through a narrow joint between sheets.
+        let panels = max(1,Int(((right-left)/1.5).rounded()))
+        let pitch = (right-left)/Float(panels)
+        let z = shoe+side*0.144
+        for i in 0..<panels {
+            let x = left+Float(i)*pitch
+            box(x+0.003,x+pitch-0.003,d+0.076,d+0.205,z-0.005,z+0.005,.steel,solid:false)
         }
     }
 
