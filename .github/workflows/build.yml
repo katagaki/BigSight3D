@@ -1,0 +1,155 @@
+name: Big Sight
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build Release
+        run: BigSight/Checks/release.sh "$RUNNER_TEMP/build"
+      - name: Check geometry and walk routes
+        working-directory: BigSight
+        run: |
+          swiftc -j 3 Shared/*.swift Checks/main.swift -o "$RUNNER_TEMP/check"
+          "$RUNNER_TEMP/check" "$RUNNER_TEMP" Shared/Resources/context.json
+      - name: Check keyboard controls
+        run: BigSight/Checks/keyboard.sh
+      - name: Package app
+        env:
+          APPLE_P12_BASE64: ${{ github.event_name == 'push' && github.ref_type == 'tag' && secrets.APPLE_P12_BASE64 || '' }}
+          APPLE_P12_PASSWORD: ${{ github.event_name == 'push' && github.ref_type == 'tag' && secrets.APPLE_P12_PASSWORD || '' }}
+          APPLE_KEY_BASE64: ${{ github.event_name == 'push' && github.ref_type == 'tag' && secrets.APPLE_KEY_BASE64 || '' }}
+          APPLE_KEY_ID: ${{ github.event_name == 'push' && github.ref_type == 'tag' && secrets.APPLE_KEY_ID || '' }}
+          APPLE_ISSUER_ID: ${{ github.event_name == 'push' && github.ref_type == 'tag' && secrets.APPLE_ISSUER_ID || '' }}
+        run: .github/scripts/package-mac.sh "$RUNNER_TEMP/build/Build/Products/Release/Big Sight.app" "$PWD/BigSight.app.zip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mac
+          path: BigSight.app.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  model:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Generate current Swift world and tiles
+        run: .github/scripts/model.sh "$RUNNER_TEMP/model.tar"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: model
+          path: ${{ runner.temp }}/model.tar
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 2
+
+  web:
+    needs: model
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: BigSightWeb/package-lock.json
+      - uses: actions/download-artifact@v8
+        with:
+          name: model
+      - name: Build, check Workers limits and test desktop and mobile
+        run: .github/scripts/web.sh "$PWD/model.tar" "$PWD/BigSightWeb.zip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web
+          path: BigSightWeb.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [mac, web]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: '{mac,web}'
+          merge-multiple: true
+      - name: Publish both tested archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" BigSight.app.zip BigSightWeb.zip \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+            --title "Tokyo Big Sight ${GITHUB_REF_NAME#v}"
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [mac, web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency: cloudflare-production
+    steps:
+      - name: Check deployment configuration and current main
+        id: config
+        env:
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ -z "$ACCOUNT$TOKEN" ]]; then
+            echo "::notice::Cloudflare secrets absent. Skipping deployment."
+          elif [[ -z "$ACCOUNT" || -z "$TOKEN" ]]; then
+            echo "::error::Both Cloudflare secrets are required."
+            exit 1
+          elif [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" == "$GITHUB_SHA" ]]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v7
+        if: steps.config.outputs.deploy
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        if: steps.config.outputs.deploy
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        if: steps.config.outputs.deploy
+        with:
+          name: web
+      - name: Unpack tested SPA
+        if: steps.config.outputs.deploy
+        working-directory: BigSightWeb
+        run: |
+          npm ci
+          rm -rf public
+          unzip -q ../BigSightWeb.zip -d public
+      - name: Deploy Worker
+        if: steps.config.outputs.deploy
+        working-directory: BigSightWeb
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx --no-install wrangler deploy
