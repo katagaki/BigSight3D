@@ -161,7 +161,7 @@ enum SceneBuilder {
                 let mean = Float(total)/Float((hi-lo)*(b-a))
                 let i = y*rep.bytesPerRow+x*4
                 let direct = Float(data[i+1])
-                let level = 222+0.16*(mean-208)+0.032*(direct-mean)
+                let level = 218+0.15*(mean-208)+0.028*(direct-mean)
                 data[i] = UInt8(level)
                 data[i+1] = UInt8(level+1)
                 data[i+2] = UInt8(level+4)
@@ -187,7 +187,7 @@ enum SceneBuilder {
             \(distances)
             float lane = smoothstep(-0.15,0.65,endDistance);
             float curb = abs(abs(p.z+3.825)-1.61);
-            float occlusion = lane*(0.24*exp(-curb*6.0)+0.10*exp(-curb*1.85));
+            float occlusion = lane*(0.21*exp(-curb*6.0)+0.075*exp(-curb*1.85));
             _surface.diffuse.rgb *= 1.0-occlusion;
             float reach = (r.x>0.0 ? 540.33-p.x : p.x-242.2)/max(abs(r.x),0.02);
             float2 endHit = p.zy+reach*r.zy;
@@ -198,13 +198,14 @@ enum SceneBuilder {
             float glass = smoothstep(9.9,13.0,p.y+t*r.y)*(1.0-smoothstep(18.6,22.0,p.y+t*r.y));
             glass *= 1.0-smoothstep(reach-4.0,reach+4.0,t);
             float across = p.x+t*r.x;
-            float posts = 0.76-0.24*cos((across-391.0)*2.722);
+            // Fine mullion reflections merge on rough stone at grazing angles.
+            float posts = 0.76-0.14*cos((across-391.0)*2.722)*exp(-0.025*t);
             float sheen = pow(1.0-clamp(r.y,0.0,1.0),4.0);
             // A rough polished surface also reflects the broad light of
             // the roof between the high windows. Suppress the grazing
             // highlight where the handrail screens the stone.
             float sky = smoothstep(0.55,0.91,1.0-r.y)*(1.0-occlusion);
-            _surface.emission.rgb += float3(1.0,0.99,0.96)*(sheen*(0.49*endLight+0.19*glass*posts)+0.091*sky*_surface.diffuse.r);
+            _surface.emission.rgb += float3(1.0,0.99,0.96)*(sheen*(0.55*endLight+0.18*glass*posts)+0.138*sky*_surface.diffuse.r);
         }
         """]
     }
@@ -346,7 +347,8 @@ enum SceneBuilder {
                 float3 n = (scn_frame.inverseViewTransform*float4(_surface.normal,0.0)).xyz;
                 float sky = smoothstep(-0.32,0.68,n.y);
                 float window = smoothstep(-0.2,0.6,-n.z);
-                _output.color.rgb *= mix(0.12+0.48*window,0.67,sky);
+                float bounce = smoothstep(-0.28,0.28,n.y*n.z);
+                _output.color.rgb *= mix(0.12+0.48*window,0.67,sky)*mix(0.58,1.48,bounce);
             }
             // Diffuse sky through the exposed strip washes the upper
             // supports. The maintenance gallery screens their feet.
@@ -1907,9 +1909,12 @@ enum SceneBuilder {
             float skyView = smoothstep(-0.18,0.20,gap);
             float pane = floor((pierPoint.z-229.0)*110.0/178.0);
             float tint = fract(sin(pane*17.38)*132.7);
-            float3 transmission = mix(float3(0.39,0.94,1.30),float3(0.18,0.66,1.10),highPane);
+            float3 transmission = mix(float3(0.24,0.88,1.27),float3(0.074,0.74,1.58),highPane);
             float grazingSky = smoothstep(0.85,0.99,abs(normalize(pierPoint-eyeP).z));
-            transmission += grazingSky*float3(0.27,0.16,0.10);
+            // The receding end picks up pale sky, strongest above the canopy.
+            transmission += grazingSky*mix(float3(0.39,0.10,0.035),float3(0.29,0.13,0.13),highPane);
+            float haze = smoothstep(0.956,0.991,abs(normalize(pierPoint-eyeP).z));
+            transmission += haze*float3(0.34,0.21,0.12)*highPane;
             _output.color.rgb *= transmission*(0.86+0.28*tint)*mix(0.32,1.0,skyView);
         }
         if (innerFace>15.5 && innerFace<16.1 && max(pierOffset.x,pierOffset.y)<31.3 &&
@@ -3722,7 +3727,7 @@ enum SceneBuilder {
             if (_surface.diffuse.a < 0.45) { discard_fragment(); }
             """]
         case .galleryAisle:
-            panel(rgb(0.861,0.854,0.834),rgb(0.761,0.754,0.726),size:1.2,lineWidth:1,noise:0.034,roughness:0.29)
+            panel(rgb(0.861,0.854,0.834),rgb(0.785,0.779,0.749),size:1.2,lineWidth:1,noise:0.043,roughness:0.34)
         case .galleryStripe:
             m.diffuse.contents = rgb(0.348,0.344,0.335)
             m.roughness.contents = 0.42
@@ -3843,6 +3848,14 @@ enum SceneBuilder {
             if (insideGallery && eye.y<25.6) {
                 float daylight = smoothstep(15.2,20.7,p.y);
                 tint = mix(float3(0.46,0.445,0.44),float3(0.80,0.82,0.94),daylight);
+                if (west && p.y>20.43 && r.x>0.01) {
+                    // Reflect the opposite truss line across the raked panes.
+                    float3 hit = p+r*((30.0-p.x)/r.x);
+                    float chord = abs(hit.y-20.17);
+                    float web = abs(hit.y-20.17-5.66*abs(fract((hit.z-84.0)*9.0/44.0)-0.5));
+                    float blur = clamp(0.16+fwidth(hit.y),0.16,1.6);
+                    tint *= 1.0-0.19*(1.0-smoothstep(0.0,blur,min(web,chord)));
+                }
             }
             _surface.diffuse.rgb = tint*(0.86+0.2*pane+0.25*grazing)*(0.48+0.52*edge);
             """]

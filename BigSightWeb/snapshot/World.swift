@@ -2,17 +2,44 @@ import Foundation
 import simd
 
 enum Mat: Int, CaseIterable {
-    case parkPavers, parkSand, pierTimber, rescueOrange, rescueWhite
-    case entranceShade, platformTile, stationBlue, stationGlazing, terminalRoad, cafeOak, cafePlaster, auditoriumWall, auditoriumBlue, velour, stageMaple, acoustic, acousticGlow, fabricLight
-    case whiteAuto, lotAsphalt, lotStripe, annexFloor, annexMetal, annexGrate, safetyYellow, columnShade
-    case southLining, southFascia, southCover, southTimber, southStone, southCove, southGlow, southSlot, solar, southBeam, meetingCarpet, clearPane
-    case galleryDining, galleryScreen, galleryStone, streetLanding, galleryLanding, galleryAisle, galleryStripe
+    case entryGlass, portalLamp, portalDrum, portalThreshold, portalStripe, portalInlay, mastBlue, guideway, stayCable, staySocket, parkPane, parkCladding, stationPavers, forecourtStone, walkBrick, warningStuds, yaguraLamp, yaguraStep, yaguraGrip, yaguraTile, parkPavers, parkSand, pierBlocks, pierPile, pierTimber, rescueOrange, rescueWhite
+    case galleryDuct, galleryPendant, gallerySteel, galleryWeb, gallerySoffit, galleryWindow, hallFascia, seatPlate, entranceShade, platformTile, stationBlue, stationGlazing, terminalRoad, cafeOak, cafePlaster, guideBase, guideShell, auditoriumWall, auditoriumBlue, velour, stageMaple, acoustic, acousticGlow, fabricLight
+    case whiteAuto, lotAsphalt, lotStripe, annexFloor, annexChannel, annexOutlet, annexMetal, annexGrate, safetyYellow, columnShade
+    case deskOak, southBlocks
+    case walkwayCeiling, walkwayPanel, walkwayStone, walkwayLanding
+    case yardPanel, yardRibs, yardAsphalt
+    case southConcrete, southPit, southLamp, southHalo
+    case southCabinet, southOfficeTile, southLining, southFascia, southCover, southTimber, southStone, southReveal, southShutter, southCove, southGlow, southSlot, solar, southBeam, southDuct, meetingCarpet, clearPane, westMeetingFloor, westMeetingWall
+    case galleryMarble, galleryDecal, galleryGuide, galleryDining, galleryScreen, galleryStone, streetLanding, galleryLanding, galleryAisle, galleryStripe
     case linkBand, linkFloor, linkLiner, linkFrame, bridgePier, bridgeTile, bridgePanel, galleriaShade, diningTile, bridgeMetal, portalTile, water, ground, asphalt, paving, deck, grass, path
     case eastAlcove, eastLining, eastDisplay, eastEndPanel, eastReveal, eastExitLight, eastSoffit, eastReturn, eastLampHalo, eastDaylight, officeFloor, officeWall, eastConcrete, eastPit, eastSteel, eastBand, eastGlow, eastLamp
-    case hallFloor, lobbyFloor, atriumGlass, westCover, westDeck, westLining, westRoofSheet, roofResin, roofTimber, westLamp, westDuct
-    case crownGreen, concrete, wallPanel, glass, roof, slab, cityGlass, cityConcrete
-    case crossingBrick, palmBark, palmShade, palmSun, clippedHedge, gardenLawn, portalPost, portalRod, soffitSheet, escalatorPane, shellMetal, steel, pierFrame, pierPane, towerBay, towerBrace, towerCurtain, bayTrim, cedar, plazaLeaf, plazaField, plazaTile, plazaScreen, towerSkin, titanium, darkGlass, red, dark, light, rail, stair, step, truss, shutter, wood, carpet, seat, ceiling, partition, pit, hallWall, hallBase, checker, atriumFloor, darkCeiling, brick, canopy, pink, triPaving, chevron, louvre, slatWood, teal, khaki, deckCeiling, hallStone, northStone, northGlass, concourseStone, concourseRoof, shopStock, shopVent, cafeWrap, serviceWrap, ivory, terrazzo, pastelCarpet, roomCarpet, taupeCarpet, relief, triCeiling
-    case westPassageGlass, westSash, westEave, westSkylight, westSoffit, westNozzle
+    case hallFloor, lobbyFloor, atriumGlass, westCover, westDeck, westLining, westCheek, atriumScreen, westClerestory, atriumHalo, atriumGrate, westRoofSheet, westChord, westHeader, westCapMetal, roofResin, roofTimber, westLamp, westDuct
+    case thermalGlass, crownGreen, concrete, wallPanel, glass, roof, slab, cityGlass, cityConcrete
+    case harborOak, harborBrick, harborMaple, harborTile
+    case curryAsh, curryTile, currySauce, curryCrumb, sampleGlass, arcadeGlass, sampleChina
+    case crossingBrick, palmBark, palmShade, palmSun, clippedHedge, gardenLawn, portalPost, portalRod, approachGlass, soffitSheet, towerIncline, escalatorPane, shellMetal, steel, pierFrame, pierWeb, pierPane, towerBay, bayReflector, towerBrace, towerCurtain, bayTrim, cedar, plazaLeaf, plazaField, plazaTile, plazaInlay, plazaChrome, plazaScreen, plazaMitre, towerSkin, titanium, darkGlass, red, dark, light, rail, stair, step, truss, shutter, wood, carpet, seat, ceiling, partition, pit, hallWall, hallBase, checker, atriumFloor, darkCeiling, brick, canopy, pink, triPaving, chevron, louvre, slatWood, teal, khaki, deckCeiling, hallStone, northStone, northGlass, concourseStone, concourseRoof, shopStock, shopVent, cafeWrap, serviceWrap, ivory, terrazzo, pastelCarpet, roomCarpet, taupeCarpet, relief, triCeiling
+    case westLookoutPane, westPassageGlass, westTerracePane, westTerraceSlope, westSash, westEave, westSkylight, westSoffit, westNozzle
+    case foyerCarpet, foyerWine, loungeFrost, diningFloor, diningChair, diningCeiling, diningLinen
+    case southFluting
+    case suiteBlue, suiteSoffit, suiteVault, suitePlaster, galleryLobbyGlass
+    case bridgeScreen, nationalFlag, whiteFlag, eastLiner, eastClerestory, eastRoofHalo, dividerSteel, dividerHousing, dividerBand
+    case yaguraFabric, stationFascia, planterSlat, planterSoil, southPlanting, southRoofSkin, garageRoof
+    case southSeat, southWainscot
+    case sixthWall, sixthRaft, sixthWeave, sixthBlue, sixthDrape, sixthBrace, sixthDesk, sixthPane
+    case receptionPrint, receptionGlass
+    case blackLeather, creamLeather, boardVeneer, executiveRail
+    case pierRiser, meetingChrome, meetingLining, meetingArt
+    case channelTower, channelOffice, frontierFacade, tftFacade, skylineBalcony, eastFold, eastOuterGlass, eventPanel, eventStone
+    case westSphere
+}
+
+enum SidePortal {
+    static let line:Float = 34.15, center:Float = 15.9, half:Float = 1.29
+    static func opening(eye:V3,center z:Float) -> Float {
+        guard eye.y>World.deck-0.1 && eye.y<World.deck+3.8 else { return 0 }
+        let t = max(0,min(1,(4-abs(eye.x-line))/2.45,(2.65-abs(eye.z-z))/1.3))
+        return t*t*(3-2*t)
+    }
 }
 
 // Four paired openings, with the central pier separating the two banks.
@@ -54,6 +81,7 @@ struct Solid {
     var rampYA: Float = 0
     var rampYB: Float = 0
     var isRamp = false
+    var circular = false
     var hollow = false
     var soffitDepth: Float = 1.1
     var conveyor: Float = 0
@@ -86,10 +114,21 @@ struct PrismItem {
     var mat: Mat
 }
 
+struct AuditoriumBooth {
+    var origin: V3
+    let tangent: P2
+}
+
 struct AuditoriumSeat {
     var origin: V3
     let rear: P2
     let movable: Bool
+    let startsBank: Bool
+    let row: Int
+    let number: Int
+    static func address(row:Int,number:Int) -> String {
+        String(UnicodeScalar(65+row)!)+String(number)
+    }
 }
 
 struct Beam {
@@ -100,9 +139,31 @@ struct Beam {
     var mat: Mat
 }
 
+// South 1F inland row, registered to the divider at 322 m. The
+// column strips take half a stall each. Six runs have a wider return.
+enum SouthYard {
+    static let posts:[Float] = (0...19).map { 322+(Float($0)-10.5)*8.825 }
+    static let returns:Set<Int> = [2,4,6,10,12,14]
+    static let transition = posts[11]
+    static let pitch:Float = 2.52
+    static let lane:Float = -3.18
+
+    static func stalls(_ i:Int) -> [Float] {
+        let first = posts[i]+0.635+pitch/2
+        return returns.contains(i) ? [first] : [first,first+pitch,first+2*pitch]
+    }
+}
+
 enum SouthGarage {
     static let bounds = Poly.rect(-92,-5,397,429)
     static let lifts:[Float] = [-90.25,-87.05]
+    static let connections = [1,4]
+    static let portalX:Float = -91.79, portalZ:Float = 404, leaf:Float = 1.25
+    static func opening(eye:V3,level:Float) -> Float {
+        guard eye.y>level-0.1 && eye.y<level+2.6 else { return 0 }
+        let t = max(0,min(1,(3.6-abs(eye.x-portalX))/2.25,(2.55-abs(eye.z-portalZ))/1.2))
+        return t*t*(3-2*t)
+    }
     static let labels = ["1F","2F","3F","4F","5F","6F","7F","RF"]
     static let heights:[Float] = [0, World.deck] + (1...6).map { World.deck + Float($0)*((World.upper-World.deck)/3) }
     static func label(_ y:Float) -> String {
@@ -129,7 +190,11 @@ final class Elevator {
     var through = false
     var dir = 1
     var shipTerminal = false
-    var compactDoors: Bool { parkingCar || shipTerminal }
+    var southHall:Int?
+    var southArrival = false
+    var westArrival = false
+    var yagura = false
+    var compactDoors: Bool { parkingCar || shipTerminal || southArrival || westArrival || yagura || southHall != nil }
     var parkingCar = false
     var bankNumber: Int?
     var half: Float = 4.5
@@ -204,11 +269,13 @@ struct WestBay {
     static let eave = World.upper + 14.8
     static let lip = eave + 1.15
     static let peak = World.upper + 18.3
+    static let outerHalf:Float = 21.45
     // Exterior profile estimated from the apparent rise above the atrium
     // and the 44 m pitch. The sheet lining below stays at 18 m clear.
     func skin(_ a:Float,_ b:Float)->V3 {
-        let r = Self.half/2
-        return point((a-b)*r,(a+b)*r,World.upper+21.35-0.5*(a*a+b*b))
+        let r = Self.outerHalf/2
+        let rise = 1.55*(1-max(abs(a),abs(b)))
+        return point((a-b)*r,(a+b)*r,World.upper+21.35+rise-0.5*(a*a+b*b))
     }
     static let centres = [WestBay(x: 74.3, z: 85.3), WestBay(x: 74.3, z: 129.3),
                           WestBay(x: 74.3, z: 173.3), WestBay(x: 30.3, z: 173.3), WestBay(x: -13.7, z: 173.3)]
@@ -219,8 +286,12 @@ struct WestBay {
 // triangular corner fields. Mesh and truss generators share this section.
 struct SouthBay {
     let cz: Float
+    var dividerDirection: Float = 1
     let cx: Float = -49.5
-    let half: Float = 34.5
+    // Twelve intervals between successive roof centres on the A1 plans.
+    static let pitch: Float = 6
+    static let radius = 6 * pitch
+    let half = SouthBay.radius
     let eave = World.upper + 14.8
     let lip = World.upper + 15.8
     let peak = World.upper + 18.35
@@ -277,6 +348,21 @@ enum EastLot {
     }
     static func shore(_ v:Float) -> Float { 149.4 - max(0,v-34)*0.59 }
     static let name = "East Outdoor Parking"
+}
+
+struct ParkedVehicle {
+    let center: P2
+    let forward: P2
+    let floor: Float
+    let seed: Int
+
+    func point(_ x:Float, _ z:Float) -> P2 {
+        center + forward*x + P2(-forward.y,forward.x)*z
+    }
+
+    func footprint(_ x:Float,_ z:Float,_ length:Float,_ width:Float) -> [P2] {
+        [point(x,z),point(x+length,z),point(x+length,z+width),point(x,z+width)]
+    }
 }
 
 struct ParkingBay {
@@ -384,6 +470,28 @@ struct EastBank {
 }
 
 struct EastRoof {
+    // The two raised diamonds have vertical fascias. In section the lower
+    // diamond follows the 1:10 fall of the underlying roof to the edge.
+    static let eave:Float = 22.45
+    static let rise:Float = 2.3
+    static let lift:Float = 3.35
+    static let shoulder:Float = 31.16
+    // PLATEAU Koto 2023, tile 53393653. Subtract each building's
+    // GroundSurface elevation from the upper diamond and apex vertices.
+    // Keep the hall axes from the venue plans, independent of city offsets.
+    let hall: Int
+    private static let crowns: [(cap:Float, peak:Float, radius:Float)] = [
+        (32.74,36.18,23.05), (32.85,36.29,23.04), (32.94,36.38,23.09),
+        (32.70,35.23,22.95), (32.90,35.43,23.06), (33.59,36.13,23.11)
+    ]
+    var cap: Float { Self.crowns[hall-1].cap }
+    var peak: Float { Self.crowns[hall-1].peak }
+    var capRadius: Float { Self.crowns[hall-1].radius }
+
+    static func lowerSheet(_ radius:Float) -> Float {
+        eave + rise * (45-radius)/22.5
+    }
+
     var x0: Float, x1: Float, z0: Float, z1: Float
 }
 
@@ -460,6 +568,7 @@ struct Teleport {
     var yaw: Float
     var pitch: Float = 0
     var fly = false
+    var fieldOfView: CGFloat = 60
 }
 
 struct EastPartition {
@@ -480,6 +589,15 @@ struct EastPartition {
 }
 
 enum WestPassage {
+    static let entries:[Float] = [31,-14.7]
+    static let entryHalf:Float = 4.08
+    static let entryZ:Float = 143.78
+    // Rear lateral openings through the 1F service strips, z 125.3 to 132.6.
+    // Estimate a 0.65 m setback from each hall face from photo 40.
+    static let returns:[Float] = [48.25,-31.65]
+    static let returnZ:Float = 128.95
+    static let returnHalf:Float = 3.65
+    static let returnHead:Float = 4.35
     static let wide:[Float] = [153,162,175.7,184.5]
     static let walls:[Float] = [5,11.6]
     static let halfWidth:Float = 2.7
@@ -487,13 +605,45 @@ enum WestPassage {
     static let halfDepth:Float = 0.09
 
     static func occupied(_ q:P2, y:Float) -> Bool {
-        guard y < head && y+Player.height>0 else { return false }
+        guard y+Player.height>0 else { return false }
+        if y < returnHead && abs(q.y-returnZ)<returnHalf+Player.radius &&
+            returns.contains(where:{ abs(q.x-$0)<halfDepth+Player.radius }) { return true }
+        guard y < head else { return false }
+        if abs(q.y-entryZ)<halfDepth+Player.radius &&
+            entries.contains(where:{ abs(q.x-$0)<entryHalf+Player.radius }) { return true }
         return walls.contains { abs(q.x-$0)<halfDepth+Player.radius } &&
                wide.contains { abs(q.y-$0)<halfWidth+Player.radius }
     }
 }
 
+// South A+B. The five-metre return on A's rear edge adds four
+// square metres. Keep the room areas fixed when changing its dimensions.
+enum SouthSuite {
+    static let left:Float = -45.67, front:Float = 245.93, rear:Float = 230.93
+    static let split:Float = left+220/15
+    static let right:Float = split+(170-5*0.8)/15
+    static let corner = right-5, recess = rear-0.8
+    static let ceiling = World.deck+4.05
+    static let halfThickness:Float = 0.056
+    static let nodeName = "South A+B partition"
+
+    static func occupied(_ q:P2, y:Float) -> Bool {
+        y < ceiling && y+Player.height > World.deck &&
+        abs(q.x-split) < halfThickness+Player.radius &&
+        q.y > rear-Player.radius && q.y < front+Player.radius
+    }
+}
+
 final class World {
+    private(set) var southSuiteDivided = false
+
+    @discardableResult
+    func divideSouthSuite(_ divided:Bool, player:V3) -> Bool {
+        if divided && SouthSuite.occupied(P2(player.x,player.z),y:player.y) { return false }
+        southSuiteDivided = divided
+        return true
+    }
+
     var eastPartitions:[EastPartition] = []
     private(set) var closedEast:Set<Int> = []
 
@@ -521,11 +671,14 @@ final class World {
     var terminalBuses: [P2] = []
     static let deck: Float = 5.6
     static let upper: Float = 15
+    static let southLanding = (deck+upper)/2
     static let southFifth: Float = upper+5.2
     static let westFifth: Float = 21.6
 
     var prisms: [PrismItem] = []
+    var cityExteriors: [CityExterior] = []
     var receptionChairs: [P2] = []
+    var auditoriumBooths: [AuditoriumBooth] = []
     var auditoriumSeats: [AuditoriumSeat] = []
     var beams: [Beam] = []
     var elevators: [Elevator] = []
@@ -533,10 +686,16 @@ final class World {
     var plazaGlass: [(V3,V3,V3)] = []
     var plazaScreens: [(V3,V3,V3,V3)] = []
     var gables: [Gable] = []
+    var westStairPanels: [(V3,V3,V3,V3)] = []
     var atriumJoints:[V3] = []
+    var westTubeEnds:[V3] = []
+    var westGalleryNodes:[V3] = []
     var airOutlets: [(center: V3, facing: P2, radius: Float)] = []
+    var southFanCenters: [V3] = []
     var southBays: [SouthBay] = []
+    var southDrainCaps: [V3] = []
     var westBays: [WestBay] = []
+    var garageCars: [ParkedVehicle] = []
     var parkingBays: [ParkingBay] = []
     var eastDoorPairs:[EastDoorPair] = []
     var freightGates: [FreightGate] = []
@@ -544,10 +703,32 @@ final class World {
     var eastBanks:[EastBank] = []
     var eastRoofs: [EastRoof] = []
     // Already registered in world metres like the bridge planter instances.
-    var shelfInserts: [(center:V3, variant:Int)] = []
+    var shelfInserts: [(center:V3, variant:Int, yaw:Float)] = []
     var yardEnds: [(x:Float, z:Float, side:Float, normal:Float)] = []
     var ribbons: [Ribbon] = []
     var solids: [Solid] = []
+    // Index only the fixed plan bounds. Heights (including elevators)
+    // are read from the live solids, and indices retain construction order.
+    private var collisionGrid: [SIMD2<Int>:[Int]] = [:]
+    private var indexedCount = -1
+    func collisionCell(_ q:P2) -> SIMD2<Int> {
+        SIMD2(Int((q.x/8).rounded(.down)),Int((q.y/8).rounded(.down)))
+    }
+    private func makeCollisionGrid() -> [SIMD2<Int>:[Int]] {
+        var grid: [SIMD2<Int>:[Int]] = [:]
+        let pad = P2(repeating:Player.radius+0.01)
+        for (i,s) in solids.enumerated() {
+            let a = collisionCell(s.lo-pad), b = collisionCell(s.hi+pad)
+            for x in a.x...b.x {
+                for z in a.y...b.y { grid[SIMD2(x,z),default:[]].append(i) }
+            }
+        }
+        return grid
+    }
+    func candidates(at q:P2) -> [Int] {
+        if indexedCount != solids.count { return Array(solids.indices) }
+        return collisionGrid[collisionCell(q)] ?? []
+    }
     var railedDecks: [(pts: [P2], y: Float)] = []
     var areas: [Area] = []
     var namedRamps: [(surface: Solid, area: Area)] = []
@@ -556,13 +737,16 @@ final class World {
     var galleryScreens: [(P2,P2,P2)] = []
     var bridgeFaces: [(V3,V3,V3,V3,Mat)] = []
     var eventSkylights: [(V3,V3,V3)] = []
+    var westApproachPanels: [(V3,V3,V3,Mat)] = []
     var northPanels: [(V3,V3,V3,Mat)] = []
     var terraceRoof: [(V3,V3,V3,V3)] = []
     var bridgePiers: [BridgePier] = []
     var bridgePlanters: [V3] = []
     var rooftopPlants: [V3] = []
+    var towerFaces: [(V3,V3,V3,V3,Mat)] = []
     var crownSheets: [(V3,V3,V3)] = []
     var stationVault: [(V3,V3,V3,V3)] = []
+    var southRooflight: [(V3,V3,V3)] = []
     var roofLantern: [(V3,V3,V3)] = []
     var roofFolds: [(V3,V3,V3)] = []
     var westGalleryGlass: [(V3,V3,V3,V3)] = []
@@ -575,14 +759,25 @@ final class World {
     var terracePlants: [V3] = []
     var gardenTrees: [P2] = []
     var palms: [V3] = []
+    var terminalCrowns: [V3] = []
     var hedges: [(P2,P2,Float)] = []
+    // Prism ranges grouped by contiguous surfaces for reflected silhouettes.
+    var reflectedFrontage: [Range<Int>] = []
+    var plazaFurniture: [Range<Int>] = []
     var plazaTrees: [V3] = []
     var trees: [P2] = []
+    // Reserve removed planting slots so later trees retain their scale and rotation.
+    var treeSeedOffset: (from: Int, count: Int)?
 
     init(contextData: Data?) {
         buildLayout()
         if let contextData { loadContext(contextData) }
         buildRailings()
+        addGalleriaPlanters()
+        addGalleriaFasciaCaps()
+        addEastRefinements()
+        collisionGrid = makeCollisionGrid()
+        indexedCount = solids.count
     }
 
 
@@ -642,22 +837,34 @@ final class World {
         beams.append(Beam(p0: V3(a.x, y0 - 0.15, a.y), p1: V3(b.x, y1 - 0.15, b.y), width: width, height: 0.3, mat: mat))
     }
 
-    func stairs(from a: P2, to b: P2, width: Float, y0: Float, y1: Float, hollow: Bool = false, soffit: Float = 1.1, nosingDepth: Float = 0.16) {
+    func stairs(from a: P2, to b: P2, width: Float, y0: Float, y1: Float, hollow: Bool = false, soffit: Float = 1.1, nosingDepth: Float = 0.028, finish: Mat = .stair, standardRails: Bool = true) {
         rampSolid(a, b, width: width, y0: y0, y1: y1, hollow: hollow, conveyor: 0, soffit: soffit)
         let run = simd_distance(a, b)
         let d = (b - a) / run
         let n = P2(-d.y, d.x)
         let count = max(1, Int((abs(y1 - y0) / 0.16).rounded()))
+        // Build uphill even when the plan traces the flight downhill.
+        // Centre each full riser on the corresponding half-rise of the
+        // walking ramp. Both ends then meet the landing at its true level.
+        let low = y0 < y1 ? a : b
+        let uphill = y0 < y1 ? d : -d
         let tread = run / Float(count)
-        let base = min(y0, y1)
-        for i in 0..<count {
-            let top = y0 + (y1 - y0) * (Float(i) + 0.5) / Float(count)
-            guard top > base + 0.01 else { continue }
-            prism(strip(a, d, tread * Float(i), tread * Float(i + 1), -width / 2, width / 2), hollow ? top - 0.3 : base, top, .stair,
-                  solid: false)
-            let edge = y1 > y0 ? tread * Float(i) : tread * Float(i + 1) - 0.07
-            prism(strip(a, d, edge - 0.005, edge + 0.075, -width / 2, width / 2), top - min(nosingDepth,abs(y1-y0)/Float(count)), top + 0.004, .dark, solid: false)
+        let base = min(y0, y1), rise = abs(y1-y0)/Float(count)
+        let returnDepth = min(nosingDepth, rise*0.25)
+        let grip = min(Float(0.048),tread*0.4)
+        func band(_ start:Float,_ end:Float) -> [P2] {
+            strip(low,uphill,start,end,-width/2,width/2)
         }
+        // Bridge the half tread at the foot, including over open wells.
+        prism(band(0,tread/2),base-(hollow ? 0.3 : 0.04),base,finish,solid:false)
+        for i in 0..<count {
+            let front = tread*(Float(i)+0.5)
+            let back = min(run,front+tread)
+            let top = base+rise*Float(i+1)
+            prism(band(front,back),hollow ? top-0.3 : base,top,finish,solid:false)
+            prism(band(front-0.004,front+grip),top-returnDepth,top+0.004,finish == .yaguraStep ? .yaguraGrip : .dark,solid:false)
+        }
+        guard standardRails else { return }
         let lanes = max(1, Int((width / 7.5).rounded(.up)))
         for k in 0...lanes {
             let off = -width / 2 + 0.12 + (width - 0.24) * Float(k) / Float(lanes)
@@ -674,10 +881,12 @@ final class World {
         }
     }
 
-    func escalator(from a: P2, to b: P2, y0: Float, y1: Float, lanes: Int = 2, openFrame: Bool = false) {
+    static let beltSpeed:Float = 0.75
+
+    func escalator(from a: P2, to b: P2, y0: Float, y1: Float, lanes: Int = 2, openFrame: Bool = false, soffit: Float = 1.1) {
         let laneWidth: Float = 1.05, gap: Float = 0.28
         let width = laneWidth * Float(lanes) + gap * Float(lanes + 1)
-        rampSolid(a, b, width: width, y0: y0, y1: y1, hollow: true, conveyor: 0.75)
+        rampSolid(a, b, width: width, y0: y0, y1: y1, hollow: true, conveyor: World.beltSpeed, soffit: soffit)
         solids[solids.count - 1].oneWay = lanes == 1
         let run = simd_distance(a, b)
         let d = (b - a) / run
@@ -687,15 +896,8 @@ final class World {
         let depth:Float = openFrame ? 0.43 : 1.05
         beams.append(Beam(p0: v(a, y0 - depth), p1: v(b, y1 - depth), width: width, height: depth-0.1, mat: .truss))
 
-        let count = max(1, Int(run / 0.4))
-        let tread = run / Float(count)
         for lane in 0..<lanes {
             let off = -width / 2 + gap + Float(lane) * (laneWidth + gap)
-            for i in 0..<count {
-                let top = y0 + (y1 - y0) * (Float(i) + 0.5) / Float(count) + 0.04
-                prism(strip(a, d, tread * Float(i), tread * Float(i + 1) - 0.02, off, off + laneWidth),
-                      top - 0.3, top, .step, solid: false)
-            }
             for (origin, y, dir) in [(a, y0, Float(-1)), (b, y1, Float(1))] {
                 prism(strip(origin, d, min(0, dir * 1.3), max(0, dir * 1.3), off, off + laneWidth), y, y + 0.03,
                       .steel, solid: false)
@@ -707,14 +909,14 @@ final class World {
             let ends: [(P2, Float, P2, Float)] = [(p - d * 1.3, y0, p, y0), (p, y0, q, y1), (q, y1, q + d * 1.3, y1)]
             for (s, sy, e, ey) in ends {
                 beams.append(Beam(p0: v(s, sy), p1: v(e, ey), width: gap - 0.04, height: 0.16, mat: .steel))
-                beams.append(Beam(p0: v(s, sy + 0.16), p1: v(e, ey + 0.16), width: 0.04, height: 0.8, mat: .glass))
-                beams.append(Beam(p0: v(s, sy + 0.96), p1: v(e, ey + 0.96), width: 0.1, height: 0.07, mat: .dark))
             }
         }
     }
 
     func conveyorVelocity(at q: P2, y: Float) -> P2? {
-        for s in solids where s.conveyor > 0 && s.inBounds(q, margin: 0) && Poly.contains(s.pts, q) {
+        for i in candidates(at:q) {
+            let s = solids[i]
+            guard s.conveyor > 0 && s.inBounds(q, margin: 0) && Poly.contains(s.pts, q) else { continue }
             guard abs(s.top(at: q) - y) < 0.2 else { continue }
             let d = simd_normalize(s.rampB - s.rampA)
             let lateral = simd_dot(q - s.rampA, P2(-d.y, d.x))
@@ -725,11 +927,16 @@ final class World {
 
     func snapshot() -> [Int] {
         [prisms.count, beams.count, frusta.count, gables.count, solids.count, railedDecks.count, areas.count, signs.count,
-         elevators.count, eastRoofs.count, ribbons.count, trees.count, auditoriumSeats.count, crownSheets.count]
+         elevators.count, eastRoofs.count, ribbons.count, trees.count, auditoriumSeats.count, crownSheets.count, auditoriumBooths.count,towerFaces.count]
     }
 
     func translate(since m: [Int], by t: P2) {
         let v = V3(t.x, 0, t.y)
+        for i in m[15]..<towerFaces.count {
+            let (a,b,c,d,mat) = towerFaces[i]
+            towerFaces[i] = (a+v,b+v,c+v,d+v,mat)
+        }
+        for i in m[14]..<auditoriumBooths.count { auditoriumBooths[i].origin += v }
         for i in m[13]..<crownSheets.count {
             let (a,b,c) = crownSheets[i]
             crownSheets[i] = (a+v,b+v,c+v)
@@ -840,7 +1047,7 @@ final class World {
         for (i, index) in e.barriers.enumerated() {
             let open = e.barrierOpen(i)
             solids[index].y0 = open ? -60 : e.stops[i]
-            solids[index].y1 = open ? -59 : e.stops[i] + (e.shipTerminal ? 2.13 : 3)
+            solids[index].y1 = open ? -59 : e.stops[i] + (e.compactDoors ? 2.13 : 3)
         }
     }
 
@@ -972,8 +1179,8 @@ final class World {
            }) {
             return floor
         }
-        if p.y >= 10.35 && p.y < 19,
-           let upper = areas.first(where: { $0.level == Area.mezzanine && Poly.contains($0.pts,q) }) {
+        if p.y >= World.southLanding-0.05 && p.y < 19,
+           let upper = areas.first(where: { $0.level == Area.mezzanine && ($0.zone == .south ? p.y < World.upper-1 : p.y >= 10.35) && Poly.contains($0.pts,q) }) {
             return upper
         }
         return areas.first { $0.level == level && $0.underground == (p.y < -3) && Poly.contains($0.pts, q) }
@@ -1004,7 +1211,11 @@ final class World {
     }
 
     func buildRailings() {
+        // Freeze both inputs before generating any rails. A newly emitted
+        // guard must never suppress another deck's rail. The runtime grid
+        // is built separately once the remaining refinements are in place.
         let base = solids
+        let grid = makeCollisionGrid()
         for deck in railedDecks {
             let p = deck.pts
             for i in p.indices {
@@ -1049,7 +1260,9 @@ final class World {
                     let s0 = length * Float(k) / Float(count), s1 = length * Float(k + 1) / Float(count)
                     let q = a + d * ((s0 + s1) / 2) + out * 0.15
                     var open = false
-                    for s in base where s.inBounds(q, margin: 0) && Poly.contains(s.pts, q) {
+                    for index in grid[collisionCell(q)] ?? [] {
+                        let s = base[index]
+                        guard s.inBounds(q, margin: 0) && Poly.contains(s.pts, q) else { continue }
                         let top = s.top(at: q)
                         if abs(top - deck.y) < 0.55 && !(s.y1 == deck.y && s.pts == p) { open = true; break }
                         if top > deck.y + 0.9 && s.y0 < deck.y + 0.9 { open = true; break }

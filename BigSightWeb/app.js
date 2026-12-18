@@ -38,7 +38,68 @@ function material(m){
   opts.map=textures.get(m.image)
   opts.alphaTest=.25
  }
- return m.lit?new T.MeshLambertMaterial(opts):new T.MeshBasicMaterial(opts)
+ // Native halo textures store added light on black, without an alpha mask.
+ if(m.name.endsWith('Halo')){
+  opts.blending=T.AdditiveBlending
+  opts.transparent=true
+  opts.depthWrite=false
+  opts.fog=false
+ }
+ if(m.name==='pierPane'){
+  // The texture itself carries alpha. Keep sightlines through the interior.
+  opts.transparent=true
+  opts.depthWrite=false
+ }
+ const surface=m.lit?new T.MeshLambertMaterial(opts):new T.MeshBasicMaterial(opts)
+ const finish=finishes[m.name]
+ if(finish){
+  surface.customProgramCacheKey=()=>m.name
+  surface.onBeforeCompile=shader=>{
+   // Tile vertices are already in site coordinates. Keep these effects
+   // independent of the native renderer's shadow maps and environment.
+   const vary='varying vec3 site,axis;\n'
+   shader.vertexShader=vary+shader.vertexShader.replace('#include <begin_vertex>',
+    '#include <begin_vertex>\nsite=position; axis=normal;')
+   shader.fragmentShader=vary+shader.fragmentShader.replace('#include <opaque_fragment>',
+    '{'+finish+'}\n#include <opaque_fragment>')
+  }
+ }
+ return surface
+}
+const finishes={
+ galleryAisle:`
+  if(site.x>264. && site.x<490. && abs(site.z+3.825)<1.61){
+   vec3 ray=normalize(site-cameraPosition);
+   float curb=1.61-abs(site.z+3.825);
+   float sheen=pow(1.-abs(ray.y),4.);
+   outgoingLight*=.76-.21*exp(-6.*curb)-.075*exp(-1.85*curb);
+   outgoingLight+=vec3(.14,.14,.13)*sheen*pow(abs(ray.x),12.);
+  }`,
+ pierPane:`
+  if(site.z>=229. && site.z<407.23 && site.x> -103.4 && site.x< -101.5 && cameraPosition.x<site.x){
+   vec3 ray=normalize(site-cameraPosition);
+   float high=step(14.9,site.y);
+   float gap=mix(9.,20.32,high)-site.y-mix(1.4,1.6,high)*max(0.,ray.y/max(.001,ray.x));
+   float sky=smoothstep(-.18,.2,gap);
+   float haze=smoothstep(.85,.99,abs(ray.z));
+   outgoingLight=mix(outgoingLight,vec3(.025,.15,.41)+haze*vec3(.19,.12,.08),.2+.8*sky);
+   diffuseColor.a=.66+.22*sky;
+  }`,
+ portalRod:`
+  if(site.x< -13.55 && site.x> -14.62 && site.z>85. && site.z<129.2 && site.y>19.95 && site.y<23.24){
+   vec3 n=normalize(axis);
+   outgoingLight*=mix(.34,.84,smoothstep(-.28,.28,n.y*n.z));
+  }`,
+ westTerraceSlope:`
+  if(cameraPosition.y<25.6 && cameraPosition.x> -14.8 && abs(axis.x)>abs(axis.z)){
+   vec3 r=reflect(normalize(site-cameraPosition),normalize(axis));
+   outgoingLight=vec3(.8,.82,.94);
+   if(r.x>.01){
+    vec3 hit=site+r*((30.-site.x)/r.x);
+    float web=abs(hit.y-20.17-5.66*abs(fract((hit.z-84.)*9./44.)-.5));
+    outgoingLight*=.81+.19*smoothstep(0.,.42,min(web,abs(hit.y-20.17)));
+   }
+  }`
 }
 const tiles=new Map(),materials=[]
 let busy=0

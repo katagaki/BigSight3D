@@ -190,6 +190,11 @@ for side:Float in [-1,1] {
         p.pts.allSatisfy { abs($0.y+175.15-side*3.2)<0.27 }
     }
     verify(pads.count == 12,"U11 two boarding positions per car on side \(side)")
+    let strips = world.prisms.filter { p in
+        p.mat == .light && abs(p.y1-12.18)<0.002 &&
+        p.pts.allSatisfy { $0.x > -201 && $0.x < -164 && (1.64...3.61).contains(($0.y+175.15)*side) }
+    }
+    verify(strips.count == 6,"U11 ceiling lights stay under platform slab \(side)")
 }
 walk("platform->gates->plaza->entrance hall", from: V3(-204, 13, -177.7),
      [(-177, -177.7), (-176, -175.9), (-161, -175.9), (-158, -175.1), (-153, -175.1), (-123.5, -175), (-123.5, -154),
@@ -7862,6 +7867,7 @@ shot("yagura-grade",V3(9,Player.eye,-202.4),yaw:1.47,pitch:0.115,worldSpace:true
 shot("bridge-shadow",V3(0.6,d+23,-180),yaw:.pi,pitch:-1.49,worldSpace:true)
 shot("plaza-shelter",V3(-44,d+Player.eye,-108),yaw:.pi,pitch:0.09,worldSpace:true)
 shot("plaza-platform",V3(-154,13+Player.eye,-175.15),yaw:.pi/2,pitch:0.14,worldSpace:true)
+shot("plaza-stair-down",V3(-196,14.1,-175.15),yaw: -.pi/2,pitch: -0.41,worldSpace:true)
 shot("plaza-platform-gates",V3(-178.8,13+Player.eye,-175.16),yaw:-0.52,pitch:0.02,worldSpace:true)
 shot("plaza-platform-end",V3(-136,16.3,-175.15),yaw:.pi/2,pitch:-0.07,worldSpace:true)
 shot("plaza-2a",V3(-124.35,d+Player.eye,-152.64),yaw:.pi/2,pitch:-0.19,worldSpace:true)

@@ -27,7 +27,7 @@ For Workers Builds, set this folder as the project root, use npm run build and d
 
 On touchscreens, drag the left joystick to move. Swipe the scene with another finger to look around. The double chevron toggles faster movement. Tap Walk to enter flight mode and hold the up or down arrow to change altitude. Tap the question mark to reopen these tips.
 
-WASD moves, Shift speeds up, drag or use arrow keys to look around. F switches between walking and flying. Q and E change flight altitude. R returns to the selected destination. The selector jumps directly to 142 viewpoints. The small map is north-up and shows approximate floor outlines.
+WASD moves, Shift speeds up, drag or use arrow keys to look around. F switches between walking and flying. Q and E change flight altitude. R returns to the selected destination. The selector jumps directly to 296 viewpoints. The small map is north-up and shows approximate floor outlines.
 
 ## Refresh the model
 

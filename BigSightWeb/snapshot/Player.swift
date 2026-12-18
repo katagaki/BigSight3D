@@ -100,7 +100,9 @@ struct Player {
 extension World {
     func ground(_ q: P2, y: Float) -> Float {
         var best: Float = -1000
-        for s in solids where s.inBounds(q, margin: 0.12) {
+        for i in candidates(at:q) {
+            let s = solids[i]
+            guard s.inBounds(q, margin:0.12) else { continue }
             let top = s.top(at: q)
             guard top <= y + Player.stepHeight + 0.01, top > best else { continue }
             if Poly.contains(s.pts, q) || Poly.edgeDistance(s.pts, q) < 0.12 { best = top }
@@ -115,13 +117,47 @@ extension World {
 
     func resolve(_ target: P2, y: Float) -> P2? {
         for i in closedEast where eastPartitions[i].occupied(target,y:y) { return nil }
+        if southSuiteDivided && SouthSuite.occupied(target,y:y) { return nil }
         if westShuttersClosed && WestPassage.occupied(target,y:y) { return nil }
         let r = Player.radius
         var q = target
         for _ in 0..<3 {
             var pushed = false
-            for s in solids where s.inBounds(q, margin: r) {
+            var ids = candidates(at:q)
+            var cell = collisionCell(q)
+            var cursor = 0
+            while cursor < ids.count {
+                let index = ids[cursor]
+                cursor += 1
+                let s = solids[index]
+                guard s.inBounds(q,margin:r) else { continue }
+                // A push can enter a new cell. Resume at the next solid in
+                // the original traversal order, even on a column response.
+                defer {
+                    if collisionCell(q) != cell {
+                        cell = collisionCell(q)
+                        ids = candidates(at:q)
+                        cursor = ids.firstIndex(where:{ $0 > index }) ?? ids.count
+                    }
+                }
                 guard blocks(s, q, y) else { continue }
+                if s.circular {
+                    // Resolve once along the column radius. Sequential pushes
+                    // from neighbouring facets bias a head-on hit sideways.
+                    let centre = (s.lo+s.hi)*0.5
+                    let radius = (s.hi.x-s.lo.x)*0.5
+                    var delta = q-centre
+                    // Ignore sub-millimetre rounding from the site transform.
+                    if abs(delta.x)<0.0002 { delta.x = 0 }
+                    if abs(delta.y)<0.0002 { delta.y = 0 }
+                    let distance = simd_length(delta)
+                    if distance <= radius { return nil }
+                    if distance < radius+r {
+                        q = centre+delta*((radius+r+0.001)/distance)
+                        pushed = true
+                    }
+                    continue
+                }
                 if Poly.contains(s.pts, q) { return nil }
                 for i in s.pts.indices {
                     let c = Poly.closest(onSegment: s.pts[i], s.pts[(i + 1) % s.pts.count], to: q)
@@ -134,7 +170,9 @@ extension World {
             }
             if !pushed { return q }
         }
-        for s in solids where s.inBounds(q, margin: r) {
+        for i in candidates(at:q) {
+            let s = solids[i]
+            guard s.inBounds(q,margin:r) else { continue }
             guard blocks(s, q, y) else { continue }
             if Poly.contains(s.pts, q) || Poly.edgeDistance(s.pts, q) < r - 0.02 { return nil }
         }

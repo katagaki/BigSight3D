@@ -2244,7 +2244,11 @@ extension World {
         sign("東京ビッグサイト駅  Tokyo Big Sight Station", -178, d + 0.2, z1 + 0.5, yaw: south, width: 16)
         sign("東京ビッグサイト駅  Tokyo Big Sight Station", -178, d + 0.2, z0 - 0.5, yaw: north, width: 16)
         for x in stride(from: Float(-200), through: -165, by: 7) {
-            box(x - 0.4, x + 0.4, p - 0.88, p - 0.82, z0 + 1, z1 - 1, .light, solid: false)
+            // The concourse fixtures hang from the two platform soffits.
+            // Keep both tracks and the open stair and escalator wells clear.
+            for (a,b) in [(pz0+0.15,cz-1.65),(cz+1.65,pz1-0.15)] {
+                box(x - 0.4, x + 0.4, p - 0.88, p - 0.82, a, b, .light, solid: false)
+            }
         }
 
         escalator(from: P2(-163, cz), to: P2(-175.12, cz), y0: d, y1: p)
