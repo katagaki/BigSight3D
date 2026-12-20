@@ -191,7 +191,7 @@ function jump(){
  const stop=world.stops[place.selectedIndex]
  ;[,x,y,z,yaw,pitch]=stop
  if(place.value==="Entrance Plaza")pitch=.38
- dirty=true;toggle(stop[6]);keys.clear();place.blur();stream()
+ dirty=true;toggle(stop[6]);keys.clear();place.blur();stream();map()
 }
 function move(dt){
  const k=name=>+keys.has(name)
