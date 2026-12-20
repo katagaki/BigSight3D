@@ -34,13 +34,14 @@ struct Bounds {
     var floats: [Float] { [lo.x, lo.y, lo.z, hi.x, hi.y, hi.z] }
 }
 
-// One file of chunks and instance groups with an LZFSE payload.
+// One file of chunks and instance groups with a compressed quantized SoA payload (v2).
 final class TileWriter {
     static let magic: UInt32 = 0x4C54_5342
     private var chunkTable = Data()
     private var groupTable = Data()
-    private var vertexData = Data()
-    private var indexData = Data()
+    private var chunkPayloads: [([PackedVertex], [UInt16], Bounds)] = []
+    private var vertexBytes = 0
+    private var indexBytes = 0
     private var matrixData = Data()
     private var pendingGroups: [(Int, Int, Int, Bounds)] = []
     private(set) var chunkCount = 0
@@ -55,12 +56,12 @@ final class TileWriter {
     private func emit(_ material: Int, _ vertices: [PackedVertex], _ indices: [UInt16]) {
         var b = Bounds()
         for v in vertices { b.add(V3(v.x, v.y, v.z)) }
-        for value in [UInt32(material), UInt32(vertexData.count), UInt32(vertices.count),
-                      UInt32(indexData.count), UInt32(indices.count)] { put(value, to: &chunkTable) }
+        for value in [UInt32(material), UInt32(vertexBytes), UInt32(vertices.count),
+                      UInt32(indexBytes), UInt32(indices.count)] { put(value, to: &chunkTable) }
         for value in b.floats { put(value, to: &chunkTable) }
-        vertices.withUnsafeBytes { vertexData.append(contentsOf: $0) }
-        indices.withUnsafeBytes { indexData.append(contentsOf: $0) }
-        while indexData.count % 4 != 0 { indexData.append(0) }
+        vertexBytes += vertices.count * MemoryLayout<PackedVertex>.stride
+        indexBytes += (indices.count * 2 + 3) & ~3
+        chunkPayloads.append((vertices, indices, b))
         chunkCount += 1
         triangles += indices.count / 3
         materials.insert(material)
@@ -112,29 +113,104 @@ final class TileWriter {
         triangles += count
     }
 
-    var residentBytes: Int { vertexData.count + indexData.count + matrixData.count }
+    var residentBytes: Int { vertexBytes + indexBytes + matrixData.count }
 
     func write(to url: URL) -> Int {
         var header = Data()
-        let payload = vertexData + indexData + matrixData
-        for value in [TileWriter.magic, 1, UInt32(chunkCount), UInt32(pendingGroups.count), UInt32(payload.count),
-                      UInt32(vertexData.count)] { put(value, to: &header) }
-        // Index and matrix offsets are stored relative to the whole payload.
+        for value in [TileWriter.magic, 2, UInt32(chunkCount), UInt32(pendingGroups.count), UInt32(residentBytes),
+                      UInt32(vertexBytes)] { put(value, to: &header) }
+        // Index and matrix offsets are stored relative to the whole GPU payload.
         var table = chunkTable
         table.withUnsafeMutableBytes { raw in
             for i in 0..<chunkCount {
                 let offset = i * 44 + 12
-                let value = raw.loadUnaligned(fromByteOffset: offset, as: UInt32.self) + UInt32(vertexData.count)
+                let value = raw.loadUnaligned(fromByteOffset: offset, as: UInt32.self) + UInt32(vertexBytes)
                 raw.storeBytes(of: value, toByteOffset: offset, as: UInt32.self)
             }
         }
         for (mesh, offset, count, b) in pendingGroups {
-            for value in [UInt32(mesh), UInt32(vertexData.count + indexData.count + offset), UInt32(count)] {
+            for value in [UInt32(mesh), UInt32(vertexBytes + indexBytes + offset), UInt32(count)] {
                 put(value, to: &groupTable)
             }
             for value in b.floats { put(value, to: &groupTable) }
         }
-        let file = header + table + groupTable + PackCodec.compress(payload)
+        var packed = Data()
+        for (vertices, indices, b) in chunkPayloads {
+            let span = b.hi - b.lo
+            let quantPos = max(span.x, max(span.y, span.z)) <= 64.0
+            var u0 = Float.infinity, u1 = -Float.infinity, v0 = Float.infinity, v1 = -Float.infinity
+            for v in vertices {
+                u0 = min(u0, v.u); u1 = max(u1, v.u)
+                v0 = min(v0, v.v); v1 = max(v1, v.v)
+            }
+            let uSpan = u1 - u0, vSpan = v1 - v0
+            let quantUV = u0.isFinite && u1.isFinite && v0.isFinite && v1.isFinite && uSpan <= 4096 && vSpan <= 4096
+            let flags: UInt8 = (quantPos ? 1 : 0) | (quantUV ? 2 : 0)
+            packed.append(flags)
+            if quantPos {
+                let sx = span.x > 0 ? 65535.0 / span.x : 0
+                let sy = span.y > 0 ? 65535.0 / span.y : 0
+                let sz = span.z > 0 ? 65535.0 / span.z : 0
+                var px: UInt16 = 0, py: UInt16 = 0, pz: UInt16 = 0
+                var dx = [UInt16](), dy = [UInt16](), dz = [UInt16]()
+                dx.reserveCapacity(vertices.count); dy.reserveCapacity(vertices.count); dz.reserveCapacity(vertices.count)
+                for v in vertices {
+                    let qx = UInt16(max(0, min(65535, Int(((v.x - b.lo.x) * sx).rounded()))))
+                    let qy = UInt16(max(0, min(65535, Int(((v.y - b.lo.y) * sy).rounded()))))
+                    let qz = UInt16(max(0, min(65535, Int(((v.z - b.lo.z) * sz).rounded()))))
+                    dx.append(qx &- px); px = qx
+                    dy.append(qy &- py); py = qy
+                    dz.append(qz &- pz); pz = qz
+                }
+                dx.withUnsafeBytes { packed.append(contentsOf: $0) }
+                dy.withUnsafeBytes { packed.append(contentsOf: $0) }
+                dz.withUnsafeBytes { packed.append(contentsOf: $0) }
+            } else {
+                var xs = [Float](), ys = [Float](), zs = [Float]()
+                xs.reserveCapacity(vertices.count); ys.reserveCapacity(vertices.count); zs.reserveCapacity(vertices.count)
+                for v in vertices { xs.append(v.x); ys.append(v.y); zs.append(v.z) }
+                xs.withUnsafeBytes { packed.append(contentsOf: $0) }
+                ys.withUnsafeBytes { packed.append(contentsOf: $0) }
+                zs.withUnsafeBytes { packed.append(contentsOf: $0) }
+            }
+            var nxs = [Int8](), nys = [Int8](), nzs = [Int8]()
+            nxs.reserveCapacity(vertices.count); nys.reserveCapacity(vertices.count); nzs.reserveCapacity(vertices.count)
+            for v in vertices { nxs.append(v.nx); nys.append(v.ny); nzs.append(v.nz) }
+            nxs.withUnsafeBytes { packed.append(contentsOf: $0) }
+            nys.withUnsafeBytes { packed.append(contentsOf: $0) }
+            nzs.withUnsafeBytes { packed.append(contentsOf: $0) }
+            if quantUV {
+                for value in [u0, v0, uSpan, vSpan] { put(value, to: &packed) }
+                let su = uSpan > 0 ? 65535.0 / uSpan : 0
+                let sv = vSpan > 0 ? 65535.0 / vSpan : 0
+                var pu: UInt16 = 0, pv: UInt16 = 0
+                var du = [UInt16](), dv = [UInt16]()
+                du.reserveCapacity(vertices.count); dv.reserveCapacity(vertices.count)
+                for v in vertices {
+                    let qu = UInt16(max(0, min(65535, Int(((v.u - u0) * su).rounded()))))
+                    let qv = UInt16(max(0, min(65535, Int(((v.v - v0) * sv).rounded()))))
+                    du.append(qu &- pu); pu = qu
+                    dv.append(qv &- pv); pv = qv
+                }
+                du.withUnsafeBytes { packed.append(contentsOf: $0) }
+                dv.withUnsafeBytes { packed.append(contentsOf: $0) }
+            } else {
+                var us = [Float](), vs = [Float]()
+                us.reserveCapacity(vertices.count); vs.reserveCapacity(vertices.count)
+                for v in vertices { us.append(v.u); vs.append(v.v) }
+                us.withUnsafeBytes { packed.append(contentsOf: $0) }
+                vs.withUnsafeBytes { packed.append(contentsOf: $0) }
+            }
+            var pi: UInt16 = 0
+            var di = [UInt16]()
+            di.reserveCapacity(indices.count)
+            for idx in indices { di.append(idx &- pi); pi = idx }
+            di.withUnsafeBytes { packed.append(contentsOf: $0) }
+        }
+        packed.append(matrixData)
+        var packedLen = Data()
+        put(UInt32(packed.count), to: &packedLen)
+        let file = header + table + groupTable + packedLen + PackCodec.compress(packed)
         try! file.write(to: url)
         return file.count
     }
@@ -354,6 +430,7 @@ final class Tiler {
     }
 
     func add(material: Int, mesh: RawMesh, layer: Int = -1, whole: Bool = false) {
+        welded.removeAll(keepingCapacity: true)
         let levels = featureTiers(mesh, whole: whole)
         var remaps: [TileKey: [UInt32: UInt32]] = [:]
         for t in 0..<levels.count {

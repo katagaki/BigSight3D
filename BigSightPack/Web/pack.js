@@ -44,23 +44,109 @@ export class PackBuffer {
     const view = new DataView(data)
     const u = o => view.getUint32(o, true)
     const v = o => [view.getFloat32(o, true), view.getFloat32(o + 4, true), view.getFloat32(o + 8, true)]
-    if (u(0) !== 0x4c545342 || u(4) !== 1) throw new Error('Unsupported tile ' + file)
+    const version = u(4)
+    if (u(0) !== 0x4c545342 || (version !== 1 && version !== 2)) throw new Error('Unsupported tile ' + file)
     const chunkCount = u(8), groupCount = u(12), size = u(16)
     const out = new PackBuffer()
     out.chunks = []
     out.groups = []
+    const vertexCounts = []
     for (let i = 0; i < chunkCount; i++) {
       const o = 24 + i * 44
+      vertexCounts.push(u(o + 8))
       out.chunks.push({ material: u(o), vertexOffset: u(o + 4), indexOffset: u(o + 12), indexCount: u(o + 16), lo: v(o + 20), hi: v(o + 32) })
     }
     for (let i = 0; i < groupCount; i++) {
       const o = 24 + chunkCount * 44 + i * 36
       out.groups.push({ mesh: u(o), matrixOffset: u(o + 4), count: u(o + 8), lo: v(o + 12), hi: v(o + 24) })
     }
-    const payload = await inflate(new Uint8Array(data, 24 + chunkCount * 44 + groupCount * 36), size)
+    const start = 24 + chunkCount * 44 + groupCount * 36
     const length = Math.max(16, (size + 3) & ~3)
     out.buffer = device.createBuffer({ size: length, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.INDEX, mappedAtCreation: true })
-    new Uint8Array(out.buffer.getMappedRange()).set(payload)
+    const mapped = out.buffer.getMappedRange()
+    if (version === 1) {
+      const payload = await inflate(new Uint8Array(data, start), size)
+      new Uint8Array(mapped).set(payload)
+    } else {
+      const packedSize = u(start)
+      const packed = await inflate(new Uint8Array(data, start + 4), packedSize)
+      const pv = new DataView(packed.buffer, packed.byteOffset, packed.byteLength)
+      const dv = new DataView(mapped)
+      const dstBytes = new Uint8Array(mapped)
+      let off = 0
+      for (let i = 0; i < chunkCount; i++) {
+        const c = out.chunks[i], vc = vertexCounts[i], ic = c.indexCount
+        const flags = packed[off++]
+        const vb = c.vertexOffset
+        if (flags & 1) {
+          const sx = (c.hi[0] - c.lo[0]) / 65535, sy = (c.hi[1] - c.lo[1]) / 65535, sz = (c.hi[2] - c.lo[2]) / 65535
+          const xOff = off, yOff = xOff + vc * 2, zOff = yOff + vc * 2
+          off = zOff + vc * 2
+          let px = 0, py = 0, pz = 0
+          for (let k = 0; k < vc; k++) {
+            px = (px + pv.getUint16(xOff + k * 2, true)) & 0xffff
+            py = (py + pv.getUint16(yOff + k * 2, true)) & 0xffff
+            pz = (pz + pv.getUint16(zOff + k * 2, true)) & 0xffff
+            const vo = vb + k * 24
+            dv.setFloat32(vo, c.lo[0] + px * sx, true)
+            dv.setFloat32(vo + 4, c.lo[1] + py * sy, true)
+            dv.setFloat32(vo + 8, c.lo[2] + pz * sz, true)
+          }
+        } else {
+          const xOff = off, yOff = xOff + vc * 4, zOff = yOff + vc * 4
+          off = zOff + vc * 4
+          for (let k = 0; k < vc; k++) {
+            const vo = vb + k * 24
+            dv.setFloat32(vo, pv.getFloat32(xOff + k * 4, true), true)
+            dv.setFloat32(vo + 4, pv.getFloat32(yOff + k * 4, true), true)
+            dv.setFloat32(vo + 8, pv.getFloat32(zOff + k * 4, true), true)
+          }
+        }
+        const nxOff = off, nyOff = nxOff + vc, nzOff = nyOff + vc
+        off = nzOff + vc
+        for (let k = 0; k < vc; k++) {
+          const vo = vb + k * 24
+          dstBytes[vo + 12] = packed[nxOff + k]
+          dstBytes[vo + 13] = packed[nyOff + k]
+          dstBytes[vo + 14] = packed[nzOff + k]
+          dstBytes[vo + 15] = 0
+        }
+        if (flags & 2) {
+          const u0 = pv.getFloat32(off, true), v0 = pv.getFloat32(off + 4, true)
+          const su = pv.getFloat32(off + 8, true) / 65535, sv = pv.getFloat32(off + 12, true) / 65535
+          off += 16
+          const uOff = off, vOff = uOff + vc * 2
+          off = vOff + vc * 2
+          let pu = 0, pvq = 0
+          for (let k = 0; k < vc; k++) {
+            pu = (pu + pv.getUint16(uOff + k * 2, true)) & 0xffff
+            pvq = (pvq + pv.getUint16(vOff + k * 2, true)) & 0xffff
+            const vo = vb + k * 24
+            dv.setFloat32(vo + 16, u0 + pu * su, true)
+            dv.setFloat32(vo + 20, v0 + pvq * sv, true)
+          }
+        } else {
+          const uOff = off, vOff = uOff + vc * 4
+          off = vOff + vc * 4
+          for (let k = 0; k < vc; k++) {
+            const vo = vb + k * 24
+            dv.setFloat32(vo + 16, pv.getFloat32(uOff + k * 4, true), true)
+            dv.setFloat32(vo + 20, pv.getFloat32(vOff + k * 4, true), true)
+          }
+        }
+        const ib = c.indexOffset
+        let pi = 0
+        for (let k = 0; k < ic; k++) {
+          pi = (pi + pv.getUint16(off + k * 2, true)) & 0xffff
+          dv.setUint16(ib + k * 2, pi, true)
+        }
+        off += ic * 2
+      }
+      const matBytes = packedSize - off
+      if (matBytes > 0 && out.groups.length) {
+        dstBytes.set(packed.subarray(off, packedSize), out.groups[0].matrixOffset)
+      }
+    }
     out.buffer.unmap()
     return out
   }
@@ -127,9 +213,15 @@ export class TextureCache {
 
   async load(info) {
     const file = this.fallback ? info.file.replace(/^textures/, this.pack.manifest.fallbackTextures) : info.file
-    const data = await this.pack.read(file)
-    const view = new DataView(data)
-    const u = o => view.getUint32(o, true)
+    let data = await this.pack.read(file)
+    let view = new DataView(data)
+    let u = o => view.getUint32(o, true)
+    if (u(0) === 0x5a58544b) {
+      const raw = await inflate(new Uint8Array(data, 8), u(4))
+      data = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)
+      view = new DataView(data)
+      u = o => view.getUint32(o, true)
+    }
     const known = FORMATS[u(28)]
     if (u(12) !== 0x04030201 || !known) throw new Error('Unsupported texture ' + info.file)
     const [block, format, blockBytes] = known

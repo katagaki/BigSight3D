@@ -17,6 +17,8 @@ let shadowTexel = Float(option("--shadow-texel", "0.3")) ?? 0.3
 let surfaceLimit = Int(option("--surface-texture", "4096")) ?? 4096
 let signLimit = Int(option("--sign-texture", "512")) ?? 512
 let source = option("--source", "unknown")
+let cacheDir = option("--cache", "")
+let maxJobs = max(1, Int(option("--jobs", "\(max(1, ProcessInfo.processInfo.activeProcessorCount / 2))")) ?? 1)
 let web = arguments.contains("--web")
 arguments.removeAll { $0 == "--web" }
 PackCodec.deflate = web
@@ -42,6 +44,8 @@ log("Built the scene")
 let textures = TextureStore(surfaceLimit: surfaceLimit, signLimit: signLimit)
 textures.sharpLoss = sharpLoss
 textures.aligned = web
+textures.maxJobs = maxJobs
+if !cacheDir.isEmpty { textures.cacheDirectory = URL(fileURLWithPath: cacheDir) }
 let extractor = Extractor(world: world, scene: scene, textures: textures)
 extractor.run()
 log("Extracted \(extractor.statics.values.reduce(0) { $0 + $1.triangles }) static triangles, "
@@ -188,46 +192,65 @@ let movableBytes = movableWriter.write(to: output.appendingPathComponent("movabl
 let movableFile = PackResident(file: "movables.bstile", fileBytes: movableBytes, residentBytes: movableWriter.residentBytes,
                                textures: textureList(movableWriter.materials))
 
-var packTiles: [PackTile] = []
-var locationBounds = [Bounds](repeating: Bounds(), count: rules.count)
 let ordered = tiler.tiles.sorted { a, b in
     (a.key.layer, a.key.location, a.key.floor, a.key.tier, a.key.x, a.key.z)
         < (b.key.layer, b.key.location, b.key.floor, b.key.tier, b.key.x, b.key.z)
 }
-for (key, builder) in ordered {
-    let writer = TileWriter()
-    for (material, chunk) in builder.chunks.sorted(by: { $0.key < $1.key }) {
-        writer.add(material: material, vertices: chunk.0, indices: chunk.1)
-    }
-    var materials = writer.materials
-    for (id, matrices) in builder.instances.sorted(by: { $0.key < $1.key }) {
-        let prototype = extractor.prototypes[id]
-        var b = Bounds()
-        for m in matrices {
-            for i in 0..<8 {
-                let corner = V3(i & 1 == 0 ? prototype.lo.x : prototype.hi.x, i & 2 == 0 ? prototype.lo.y : prototype.hi.y,
-                                i & 4 == 0 ? prototype.lo.z : prototype.hi.z)
-                let p = m * SIMD4(corner.x, corner.y, corner.z, 1)
-                b.add(V3(p.x, p.y, p.z))
-            }
+var packTilesBuf = [PackTile?](repeating: nil, count: ordered.count)
+var locationBounds = [Bounds](repeating: Bounds(), count: rules.count)
+let tileLock = NSLock()
+let tileSem = DispatchSemaphore(value: maxJobs)
+let tileGroup = DispatchGroup()
+let tileQueue = DispatchQueue.global(qos: .userInitiated)
+for (idx, (key, builder)) in ordered.enumerated() {
+    tileSem.wait()
+    tileGroup.enter()
+    tileQueue.async {
+        defer {
+            tileSem.signal()
+            tileGroup.leave()
         }
-        writer.addGroup(mesh: id, matrices: matrices, bounds: b, triangles: sharedMeshes[id].triangles * matrices.count)
-        materials.formUnion(prototype.meshes.keys)
+        autoreleasepool {
+            let writer = TileWriter()
+            for (material, chunk) in builder.chunks.sorted(by: { $0.key < $1.key }) {
+                writer.add(material: material, vertices: chunk.0, indices: chunk.1)
+            }
+            var materials = writer.materials
+            for (id, matrices) in builder.instances.sorted(by: { $0.key < $1.key }) {
+                let prototype = extractor.prototypes[id]
+                var b = Bounds()
+                for m in matrices {
+                    for i in 0..<8 {
+                        let corner = V3(i & 1 == 0 ? prototype.lo.x : prototype.hi.x, i & 2 == 0 ? prototype.lo.y : prototype.hi.y,
+                                        i & 4 == 0 ? prototype.lo.z : prototype.hi.z)
+                        let p = m * SIMD4(corner.x, corner.y, corner.z, 1)
+                        b.add(V3(p.x, p.y, p.z))
+                    }
+                }
+                writer.addGroup(mesh: id, matrices: matrices, bounds: b, triangles: sharedMeshes[id].triangles * matrices.count)
+                materials.formUnion(prototype.meshes.keys)
+            }
+            let rule = rules[key.location]
+            let floor = key.floor >= 0 ? rule.floors[key.floor].0 : "all"
+            let layer = key.layer >= 0 ? extractor.layerOrder[key.layer] : nil
+            let prefix = key.layer >= 0 ? "layer\(key.layer)-" : ""
+            let name = "\(prefix)\(rule.id)-\(floor)-\(tiers[key.tier].name)-\(key.x)_\(key.z)"
+            let file = "tiles/\(name).bstile"
+            let bytes = writer.write(to: output.appendingPathComponent(file))
+            tileLock.lock()
+            locationBounds[key.location].add(writer.bounds)
+            let texList = textureList(materials)
+            packTilesBuf[idx] = PackTile(id: name, file: file, tier: key.tier, location: key.location,
+                                         floor: key.floor >= 0 ? key.floor : nil, layer: layer, bounds: writer.bounds.box,
+                                         triangles: writer.triangles, fileBytes: bytes, residentBytes: writer.residentBytes,
+                                         materials: materials.sorted(), textures: texList,
+                                         meshes: builder.instances.keys.sorted())
+            tileLock.unlock()
+        }
     }
-    let rule = rules[key.location]
-    let floor = key.floor >= 0 ? rule.floors[key.floor].0 : "all"
-    let layer = key.layer >= 0 ? extractor.layerOrder[key.layer] : nil
-    let prefix = key.layer >= 0 ? "layer\(key.layer)-" : ""
-    let name = "\(prefix)\(rule.id)-\(floor)-\(tiers[key.tier].name)-\(key.x)_\(key.z)"
-    let file = "tiles/\(name).bstile"
-    let bytes = writer.write(to: output.appendingPathComponent(file))
-    locationBounds[key.location].add(writer.bounds)
-    packTiles.append(PackTile(id: name, file: file, tier: key.tier, location: key.location,
-                              floor: key.floor >= 0 ? key.floor : nil, layer: layer, bounds: writer.bounds.box,
-                              triangles: writer.triangles, fileBytes: bytes, residentBytes: writer.residentBytes,
-                              materials: materials.sorted(), textures: textureList(materials),
-                              meshes: builder.instances.keys.sorted()))
 }
+tileGroup.wait()
+let packTiles = packTilesBuf.map { $0! }
 tiler.tiles.removeAll()
 log("Wrote \(packTiles.count) tiles")
 

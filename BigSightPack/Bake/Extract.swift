@@ -119,54 +119,75 @@ final class Extractor {
             _ = preparer.prepare(original, shouldAbortBlock: nil)
             if let copy = original.copy() as? SCNGeometry { geometry = copy }
         }
-        func floats(_ semantic: SCNGeometrySource.Semantic, _ width: Int) -> [[Float]]? {
+        func vec3s(_ semantic: SCNGeometrySource.Semantic) -> [V3]? {
             guard let source = geometry.sources(for: semantic).first, source.usesFloatComponents else { return nil }
-            let data = source.data
-            let size = source.bytesPerComponent, parts = min(width, source.componentsPerVector)
-            return data.withUnsafeBytes { raw in
-                (0..<source.vectorCount).map { i in
-                    (0..<width).map { c in
+            let count = source.vectorCount, size = source.bytesPerComponent, parts = min(3, source.componentsPerVector)
+            let dataOffset = source.dataOffset, stride = source.dataStride
+            return source.data.withUnsafeBytes { raw in
+                var out = [V3]()
+                out.reserveCapacity(count)
+                for i in 0..<count {
+                    let base = dataOffset + i * stride
+                    func load(_ c: Int) -> Float {
                         guard c < parts else { return 0 }
-                        let offset = source.dataOffset + i * source.dataStride + c * size
-                        return size == 8 ? Float(raw.loadUnaligned(fromByteOffset: offset, as: Double.self))
-                                         : raw.loadUnaligned(fromByteOffset: offset, as: Float.self)
+                        let off = base + c * size
+                        return size == 8 ? Float(raw.loadUnaligned(fromByteOffset: off, as: Double.self))
+                                         : raw.loadUnaligned(fromByteOffset: off, as: Float.self)
                     }
+                    out.append(V3(load(0), load(1), load(2)))
                 }
+                return out
+            }
+        }
+        func vec2s(_ semantic: SCNGeometrySource.Semantic) -> [P2]? {
+            guard let source = geometry.sources(for: semantic).first, source.usesFloatComponents else { return nil }
+            let count = source.vectorCount, size = source.bytesPerComponent, parts = min(2, source.componentsPerVector)
+            let dataOffset = source.dataOffset, stride = source.dataStride
+            return source.data.withUnsafeBytes { raw in
+                var out = [P2]()
+                out.reserveCapacity(count)
+                for i in 0..<count {
+                    let base = dataOffset + i * stride
+                    func load(_ c: Int) -> Float {
+                        guard c < parts else { return 0 }
+                        let off = base + c * size
+                        return size == 8 ? Float(raw.loadUnaligned(fromByteOffset: off, as: Double.self))
+                                         : raw.loadUnaligned(fromByteOffset: off, as: Float.self)
+                    }
+                    out.append(P2(load(0), load(1)))
+                }
+                return out
             }
         }
         var result: [(SCNMaterial, RawMesh)] = []
-        guard var vertices = floats(.vertex, 3), !vertices.isEmpty, !original.materials.isEmpty else {
+        guard var vertices = vec3s(.vertex), !vertices.isEmpty, !original.materials.isEmpty else {
             skipped["empty " + String(describing: type(of: original)), default: 0] += 1
             geometryCache[ObjectIdentifier(original)] = []
             return []
         }
-        var normals = floats(.normal, 3)
-        let uvs = floats(.texcoord, 2)
+        var normals = vec3s(.normal)
+        let uvs = vec2s(.texcoord)
         if type(of: original) != SCNGeometry.self {
             // Built-in shapes report a unit mesh. Fit it to the real bounding box.
-            var lo = [Float](repeating: .infinity, count: 3), hi = [Float](repeating: -.infinity, count: 3)
+            var lo = V3(repeating: .infinity), hi = V3(repeating: -.infinity)
             for v in vertices {
-                for c in 0..<3 {
-                    lo[c] = min(lo[c], v[c])
-                    hi[c] = max(hi[c], v[c])
-                }
+                lo = simd_min(lo, v)
+                hi = simd_max(hi, v)
             }
             let box = original.boundingBox
-            let wantLo = [Float(box.min.x), Float(box.min.y), Float(box.min.z)]
-            let wantHi = [Float(box.max.x), Float(box.max.y), Float(box.max.z)]
-            var scale: [Float] = [1, 1, 1], offset: [Float] = [0, 0, 0]
-            for c in 0..<3 where hi[c] - lo[c] > 1e-6 && wantHi[c] - wantLo[c] > 1e-6 {
-                scale[c] = (wantHi[c] - wantLo[c]) / (hi[c] - lo[c])
-                offset[c] = wantLo[c] - lo[c] * scale[c]
-            }
-            for i in vertices.indices {
-                for c in 0..<3 { vertices[i][c] = vertices[i][c] * scale[c] + offset[c] }
-            }
+            let wantLo = V3(Float(box.min.x), Float(box.min.y), Float(box.min.z))
+            let wantHi = V3(Float(box.max.x), Float(box.max.y), Float(box.max.z))
+            var scale = V3(1, 1, 1), offset = V3(0, 0, 0)
+            let span = hi - lo, wantSpan = wantHi - wantLo
+            if span.x > 1e-6 && wantSpan.x > 1e-6 { scale.x = wantSpan.x / span.x; offset.x = wantLo.x - lo.x * scale.x }
+            if span.y > 1e-6 && wantSpan.y > 1e-6 { scale.y = wantSpan.y / span.y; offset.y = wantLo.y - lo.y * scale.y }
+            if span.z > 1e-6 && wantSpan.z > 1e-6 { scale.z = wantSpan.z / span.z; offset.z = wantLo.z - lo.z * scale.z }
+            for i in vertices.indices { vertices[i] = vertices[i] * scale + offset }
             if normals != nil {
                 for i in normals!.indices {
-                    let n = V3(normals![i][0] / scale[0], normals![i][1] / scale[1], normals![i][2] / scale[2])
+                    let n = normals![i] / scale
                     let l = simd_length(n)
-                    normals![i] = l > 1e-9 ? [n.x / l, n.y / l, n.z / l] : [0, 1, 0]
+                    normals![i] = l > 1e-9 ? n / l : V3(0, 1, 0)
                 }
             }
         }
@@ -183,11 +204,15 @@ final class Extractor {
                 }
                 switch element.primitiveType {
                 case .triangles:
-                    list = (0..<element.primitiveCount * 3).map(read)
+                    let n = element.primitiveCount * 3
+                    list.reserveCapacity(n)
+                    for i in 0..<n { list.append(read(i)) }
                 case .triangleStrip:
+                    list.reserveCapacity(element.primitiveCount * 3)
                     for i in 0..<element.primitiveCount {
                         let a = read(i), b = read(i + 1), c = read(i + 2)
-                        list += i % 2 == 0 ? [a, b, c] : [b, a, c]
+                        if i % 2 == 0 { list.append(a); list.append(b); list.append(c) }
+                        else { list.append(b); list.append(a); list.append(c) }
                     }
                 default:
                     skipped["non-triangle element", default: 0] += 1
@@ -195,37 +220,36 @@ final class Extractor {
             }
             guard !list.isEmpty else { continue }
             var mesh = RawMesh()
-            var remap: [UInt32: UInt32] = [:]
+            var remap = [UInt32](repeating: UInt32.max, count: vertices.count)
             for i in stride(from: 0, to: list.count - 2, by: 3) {
-                let tri = [list[i], list[i + 1], list[i + 2]]
-                guard tri.allSatisfy({ Int($0) < vertices.count }) else { continue }
-                let p = tri.map { V3(vertices[Int($0)][0], vertices[Int($0)][1], vertices[Int($0)][2]) }
-                let face = simd_cross(p[1] - p[0], p[2] - p[0])
+                let i0 = Int(list[i]), i1 = Int(list[i + 1]), i2 = Int(list[i + 2])
+                guard i0 < vertices.count && i1 < vertices.count && i2 < vertices.count else { continue }
+                let p0 = vertices[i0], p1 = vertices[i1], p2 = vertices[i2]
+                let face = simd_cross(p1 - p0, p2 - p0)
                 guard simd_length_squared(face) > 1e-12 else { continue }
                 if normals == nil {
                     let n = simd_normalize(face)
-                    for k in 0..<3 {
-                        mesh.indices.append(UInt32(mesh.positions.count))
-                        mesh.positions.append(p[k])
-                        mesh.normals.append(n)
-                        let uv = uvs?[Int(tri[k])]
-                        mesh.uvs.append(P2(uv?[0] ?? 0, uv?[1] ?? 0))
-                    }
+                    let base = UInt32(mesh.positions.count)
+                    mesh.indices.append(base); mesh.indices.append(base + 1); mesh.indices.append(base + 2)
+                    mesh.positions.append(p0); mesh.positions.append(p1); mesh.positions.append(p2)
+                    mesh.normals.append(n); mesh.normals.append(n); mesh.normals.append(n)
+                    mesh.uvs.append(uvs?[i0] ?? .zero)
+                    mesh.uvs.append(uvs?[i1] ?? .zero)
+                    mesh.uvs.append(uvs?[i2] ?? .zero)
                     continue
                 }
-                for k in 0..<3 {
-                    if let known = remap[tri[k]] {
+                for idx in [i0, i1, i2] {
+                    let known = remap[idx]
+                    if known != UInt32.max {
                         mesh.indices.append(known)
                         continue
                     }
                     let id = UInt32(mesh.positions.count)
-                    remap[tri[k]] = id
+                    remap[idx] = id
                     mesh.indices.append(id)
-                    mesh.positions.append(p[k])
-                    let n = normals![Int(tri[k])]
-                    mesh.normals.append(V3(n[0], n[1], n[2]))
-                    let uv = uvs?[Int(tri[k])]
-                    mesh.uvs.append(P2(uv?[0] ?? 0, uv?[1] ?? 0))
+                    mesh.positions.append(vertices[idx])
+                    mesh.normals.append(normals![idx])
+                    mesh.uvs.append(uvs?[idx] ?? .zero)
                 }
             }
             if !mesh.indices.isEmpty {

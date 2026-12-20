@@ -19,6 +19,9 @@ final class TextureStore {
     var sharpLoss = 2.0
     // WebGPU needs whole blocks at full size.
     var aligned = false
+    var cacheDirectory: URL?
+    var maxJobs = max(1, ProcessInfo.processInfo.activeProcessorCount / 2)
+    static let ktxzMagic: UInt32 = 0x5A58_544B
     private(set) var entries: [Entry] = []
     private var byObject: [ObjectIdentifier: (Int?, Bool, Bool)] = [:]
     private var byHash: [String: Int] = [:]
@@ -207,46 +210,102 @@ final class TextureStore {
         return file
     }
 
-    // KTX 1.1 with sRGB ASTC and a full mip chain.
+    private static func packKTX(_ raw: Data) -> Data {
+        var header = Data(capacity: 8)
+        var magic = ktxzMagic, size = UInt32(raw.count)
+        withUnsafeBytes(of: &magic) { header.append(contentsOf: $0) }
+        withUnsafeBytes(of: &size) { header.append(contentsOf: $0) }
+        return header + PackCodec.compress(raw)
+    }
+
+    // KTX 1.1 with sRGB ASTC and a full mip chain, compressed on disk with KTXZ.
     func write(to directory: URL, used: Set<Int>) -> [PackTexture] {
         var result = [PackTexture?](repeating: nil, count: entries.count)
         let lock = NSLock()
-        DispatchQueue.concurrentPerform(iterations: entries.count) { i in
-            let e = entries[i]
-            var block = e.block
-            var first: Data?
-            if aligned && (e.width % 8 != 0 || e.height % 8 != 0) { block = 4 }
-            if block == 8 {
-                let coarse = TextureStore.astc(e.image, block: 8)
-                if TextureStore.loss(coarse, of: e.image) > sharpLoss { block = 4 } else { first = coarse.dropFirst(16) }
-            }
-            var levels: [Data] = []
-            var fallback: [Data] = []
-            var width = e.width, height = e.height
-            var image = e.image
-            while true {
-                levels.append(levels.isEmpty && first != nil ? first! : TextureStore.astc(image, block: block).dropFirst(16))
-                if aligned && used.contains(i) { fallback.append(TextureStore.bc(image, alpha: e.alpha)) }
-                if width == 1 && height == 1 { break }
-                width = max(1, width / 2)
-                height = max(1, height / 2)
-                image = TextureStore.scaled(image, width, height).makeImage()!
-            }
-            let file = TextureStore.ktx(block == 8 ? 0x93D7 : 0x93D0, e.width, e.height, levels)
-            let name = "textures/\(e.hash).ktx"
-            if used.contains(i) { try! file.write(to: directory.appendingPathComponent(name)) }
-            if !fallback.isEmpty {
-                try! TextureStore.ktx(e.alpha ? 0x8C4F : 0x8C4C, e.width, e.height, fallback)
-                    .write(to: directory.appendingPathComponent("textures-bc/\(e.hash).ktx"))
-            }
-            var item = PackTexture(file: name, width: e.width, height: e.height, mipmaps: levels.count,
-                                   format: block == 8 ? "astc-8x8-srgb" : "astc-4x4-srgb",
-                                   bytes: levels.reduce(0) { $0 + $1.count }, alpha: e.alpha)
-            if !fallback.isEmpty { item.fallbackBytes = fallback.reduce(0) { $0 + $1.count } }
-            lock.lock()
-            result[i] = item
-            lock.unlock()
+        let semaphore = DispatchSemaphore(value: maxJobs)
+        let group = DispatchGroup()
+        let queue = DispatchQueue.global(qos: .userInitiated)
+        let codecTag = PackCodec.deflate ? "d" : "l"
+        if let cacheDirectory {
+            try? FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
         }
+        for i in 0..<entries.count {
+            let e = entries[i]
+            let name = "textures/\(e.hash).ktx"
+            if !used.contains(i) {
+                result[i] = PackTexture(file: name, width: e.width, height: e.height, mipmaps: 1,
+                                        format: e.block == 8 ? "astc-8x8-srgb" : "astc-4x4-srgb",
+                                        bytes: 0, alpha: e.alpha)
+                continue
+            }
+            semaphore.wait()
+            group.enter()
+            queue.async {
+                defer {
+                    semaphore.signal()
+                    group.leave()
+                }
+                autoreleasepool {
+                    let cacheKey = "\(e.hash)-\(e.block)-\(self.aligned ? 1 : 0)-\(codecTag)-\(Int(self.sharpLoss * 10))"
+                    let metaURL = self.cacheDirectory?.appendingPathComponent(cacheKey + ".json")
+                    let astcCacheURL = self.cacheDirectory?.appendingPathComponent(cacheKey + ".ktx")
+                    let bcCacheURL = self.cacheDirectory?.appendingPathComponent(cacheKey + ".bc.ktx")
+
+                    if let metaURL, let astcCacheURL,
+                       let metaData = try? Data(contentsOf: metaURL),
+                       let cached = try? JSONDecoder().decode(PackTexture.self, from: metaData),
+                       let astcPacked = try? Data(contentsOf: astcCacheURL),
+                       (!self.aligned || (bcCacheURL.flatMap { try? Data(contentsOf: $0) } != nil)) {
+                        try! astcPacked.write(to: directory.appendingPathComponent(name))
+                        if self.aligned, let bcCacheURL, let bcPacked = try? Data(contentsOf: bcCacheURL) {
+                            try! bcPacked.write(to: directory.appendingPathComponent("textures-bc/\(e.hash).ktx"))
+                        }
+                        lock.lock()
+                        result[i] = cached
+                        lock.unlock()
+                        return
+                    }
+
+                    var block = e.block
+                    var first: Data?
+                    if self.aligned && (e.width % 8 != 0 || e.height % 8 != 0) { block = 4 }
+                    if block == 8 {
+                        let coarse = TextureStore.astc(e.image, block: 8)
+                        if TextureStore.loss(coarse, of: e.image) > self.sharpLoss { block = 4 } else { first = coarse.dropFirst(16) }
+                    }
+                    var levels: [Data] = []
+                    var fallback: [Data] = []
+                    var width = e.width, height = e.height
+                    var image = e.image
+                    while true {
+                        levels.append(levels.isEmpty && first != nil ? first! : TextureStore.astc(image, block: block).dropFirst(16))
+                        if self.aligned { fallback.append(TextureStore.bc(image, alpha: e.alpha)) }
+                        if width == 1 && height == 1 { break }
+                        width = max(1, width / 2)
+                        height = max(1, height / 2)
+                        image = TextureStore.scaled(image, width, height).makeImage()!
+                    }
+                    let astcPacked = TextureStore.packKTX(TextureStore.ktx(block == 8 ? 0x93D7 : 0x93D0, e.width, e.height, levels))
+                    try! astcPacked.write(to: directory.appendingPathComponent(name))
+                    if let astcCacheURL { try? astcPacked.write(to: astcCacheURL) }
+
+                    var item = PackTexture(file: name, width: e.width, height: e.height, mipmaps: levels.count,
+                                           format: block == 8 ? "astc-8x8-srgb" : "astc-4x4-srgb",
+                                           bytes: levels.reduce(0) { $0 + $1.count }, alpha: e.alpha)
+                    if !fallback.isEmpty {
+                        let bcPacked = TextureStore.packKTX(TextureStore.ktx(e.alpha ? 0x8C4F : 0x8C4C, e.width, e.height, fallback))
+                        try! bcPacked.write(to: directory.appendingPathComponent("textures-bc/\(e.hash).ktx"))
+                        if let bcCacheURL { try? bcPacked.write(to: bcCacheURL) }
+                        item.fallbackBytes = fallback.reduce(0) { $0 + $1.count }
+                    }
+                    if let metaURL, let encoded = try? JSONEncoder().encode(item) { try? encoded.write(to: metaURL) }
+                    lock.lock()
+                    result[i] = item
+                    lock.unlock()
+                }
+            }
+        }
+        group.wait()
         return result.map { $0! }
     }
 }

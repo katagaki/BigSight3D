@@ -38,12 +38,16 @@ final class PackBuffer {
                       raw.loadUnaligned(fromByteOffset: offset + 4, as: Float.self),
                       raw.loadUnaligned(fromByteOffset: offset + 8, as: Float.self))
             }
-            guard u(0) == Int(PackBuffer.magic), u(4) == 1 else { throw PackError.unsupported(url.lastPathComponent) }
+            let version = u(4)
+            guard u(0) == Int(PackBuffer.magic), version == 1 || version == 2 else { throw PackError.unsupported(url.lastPathComponent) }
             let chunkCount = u(8), groupCount = u(12), size = u(16)
             let start = 24 + chunkCount * 44 + groupCount * 36
             guard data.count >= start else { throw PackError.corrupt(url.lastPathComponent) }
+            var vertexCounts: [Int] = []
+            vertexCounts.reserveCapacity(chunkCount)
             for i in 0..<chunkCount {
                 let o = 24 + i * 44
+                vertexCounts.append(u(o + 8))
                 chunks.append(PackChunk(material: u(o), vertexOffset: u(o + 4), indexOffset: u(o + 12), indexCount: u(o + 16),
                                         lo: v(o + 20), hi: v(o + 32)))
             }
@@ -54,8 +58,97 @@ final class PackBuffer {
             guard let buffer = device.makeBuffer(length: max(size, 16), options: .storageModeShared) else {
                 throw PackError.unsupported("buffer allocation")
             }
-            guard PackCodec.decompress(UnsafeRawBufferPointer(rebasing: raw[start...]), into: buffer.contents(), count: size) else {
-                throw PackError.corrupt(url.lastPathComponent)
+            if version == 1 {
+                guard PackCodec.decompress(UnsafeRawBufferPointer(rebasing: raw[start...]), into: buffer.contents(), count: size) else {
+                    throw PackError.corrupt(url.lastPathComponent)
+                }
+            } else {
+                guard data.count >= start + 4 else { throw PackError.corrupt(url.lastPathComponent) }
+                let packedSize = u(start)
+                var packed = Data(count: packedSize)
+                let ok = packed.withUnsafeMutableBytes { dst in
+                    PackCodec.decompress(UnsafeRawBufferPointer(rebasing: raw[(start + 4)...]), into: dst.baseAddress!, count: packedSize)
+                }
+                guard ok else { throw PackError.corrupt(url.lastPathComponent) }
+                let dst = buffer.contents()
+                try packed.withUnsafeBytes { p in
+                    var off = 0
+                    func readU8() -> UInt8 { let val = p[off]; off += 1; return val }
+                    func readF32() -> Float { let val = p.loadUnaligned(fromByteOffset: off, as: Float.self); off += 4; return val }
+                    for i in 0..<chunkCount {
+                        let c = chunks[i], vc = vertexCounts[i], ic = c.indexCount
+                        let flags = readU8()
+                        let vBase = dst.advanced(by: c.vertexOffset)
+                        if (flags & 1) != 0 {
+                            let sx = (c.hi.x - c.lo.x) / 65535.0
+                            let sy = (c.hi.y - c.lo.y) / 65535.0
+                            let sz = (c.hi.z - c.lo.z) / 65535.0
+                            let xOff = off, yOff = xOff + vc * 2, zOff = yOff + vc * 2
+                            off = zOff + vc * 2
+                            var px: UInt16 = 0, py: UInt16 = 0, pz: UInt16 = 0
+                            for k in 0..<vc {
+                                px = px &+ p.loadUnaligned(fromByteOffset: xOff + k * 2, as: UInt16.self)
+                                py = py &+ p.loadUnaligned(fromByteOffset: yOff + k * 2, as: UInt16.self)
+                                pz = pz &+ p.loadUnaligned(fromByteOffset: zOff + k * 2, as: UInt16.self)
+                                let vo = vBase.advanced(by: k * 24)
+                                vo.storeBytes(of: c.lo.x + Float(px) * sx, toByteOffset: 0, as: Float.self)
+                                vo.storeBytes(of: c.lo.y + Float(py) * sy, toByteOffset: 4, as: Float.self)
+                                vo.storeBytes(of: c.lo.z + Float(pz) * sz, toByteOffset: 8, as: Float.self)
+                            }
+                        } else {
+                            let xOff = off, yOff = xOff + vc * 4, zOff = yOff + vc * 4
+                            off = zOff + vc * 4
+                            for k in 0..<vc {
+                                let vo = vBase.advanced(by: k * 24)
+                                vo.storeBytes(of: p.loadUnaligned(fromByteOffset: xOff + k * 4, as: Float.self), toByteOffset: 0, as: Float.self)
+                                vo.storeBytes(of: p.loadUnaligned(fromByteOffset: yOff + k * 4, as: Float.self), toByteOffset: 4, as: Float.self)
+                                vo.storeBytes(of: p.loadUnaligned(fromByteOffset: zOff + k * 4, as: Float.self), toByteOffset: 8, as: Float.self)
+                            }
+                        }
+                        let nxOff = off, nyOff = nxOff + vc, nzOff = nyOff + vc
+                        off = nzOff + vc
+                        for k in 0..<vc {
+                            let vo = vBase.advanced(by: k * 24)
+                            vo.storeBytes(of: p[nxOff + k], toByteOffset: 12, as: UInt8.self)
+                            vo.storeBytes(of: p[nyOff + k], toByteOffset: 13, as: UInt8.self)
+                            vo.storeBytes(of: p[nzOff + k], toByteOffset: 14, as: UInt8.self)
+                            vo.storeBytes(of: UInt8(0), toByteOffset: 15, as: UInt8.self)
+                        }
+                        if (flags & 2) != 0 {
+                            let u0 = readF32(), v0 = readF32(), su = readF32() / 65535.0, sv = readF32() / 65535.0
+                            let uOff = off, vOff = uOff + vc * 2
+                            off = vOff + vc * 2
+                            var pu: UInt16 = 0, pv: UInt16 = 0
+                            for k in 0..<vc {
+                                pu = pu &+ p.loadUnaligned(fromByteOffset: uOff + k * 2, as: UInt16.self)
+                                pv = pv &+ p.loadUnaligned(fromByteOffset: vOff + k * 2, as: UInt16.self)
+                                let vo = vBase.advanced(by: k * 24)
+                                vo.storeBytes(of: u0 + Float(pu) * su, toByteOffset: 16, as: Float.self)
+                                vo.storeBytes(of: v0 + Float(pv) * sv, toByteOffset: 20, as: Float.self)
+                            }
+                        } else {
+                            let uOff = off, vOff = uOff + vc * 4
+                            off = vOff + vc * 4
+                            for k in 0..<vc {
+                                let vo = vBase.advanced(by: k * 24)
+                                vo.storeBytes(of: p.loadUnaligned(fromByteOffset: uOff + k * 4, as: Float.self), toByteOffset: 16, as: Float.self)
+                                vo.storeBytes(of: p.loadUnaligned(fromByteOffset: vOff + k * 4, as: Float.self), toByteOffset: 20, as: Float.self)
+                            }
+                        }
+                        let iBase = dst.advanced(by: c.indexOffset)
+                        var pi: UInt16 = 0
+                        for k in 0..<ic {
+                            pi = pi &+ p.loadUnaligned(fromByteOffset: off + k * 2, as: UInt16.self)
+                            iBase.storeBytes(of: pi, toByteOffset: k * 2, as: UInt16.self)
+                        }
+                        off += ic * 2
+                    }
+                    let matBytes = packedSize - off
+                    if matBytes > 0, let first = groups.first {
+                        guard first.matrixOffset + matBytes <= size else { throw PackError.corrupt(url.lastPathComponent) }
+                        memcpy(dst.advanced(by: first.matrixOffset), p.baseAddress!.advanced(by: off), matBytes)
+                    }
+                }
             }
             made = buffer
         }
@@ -127,7 +220,22 @@ final class PackTextureCache {
 
     private func load(_ info: PackTexture) throws -> (MTLTexture, Int) {
         let url = pack.url.appendingPathComponent(info.file)
-        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe), data.count > 64 else { throw PackError.missing(info.file) }
+        guard let fileData = try? Data(contentsOf: url, options: .mappedIfSafe), fileData.count > 8 else { throw PackError.missing(info.file) }
+        let data: Data
+        if fileData.withUnsafeBytes({ $0.loadUnaligned(fromByteOffset: 0, as: UInt32.self) }) == 0x5A58_544B {
+            let uncompressed = Int(fileData.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 4, as: UInt32.self) })
+            var inflated = Data(count: uncompressed)
+            let ok = fileData.withUnsafeBytes { src in
+                inflated.withUnsafeMutableBytes { dst in
+                    PackCodec.decompress(UnsafeRawBufferPointer(rebasing: src[8...]), into: dst.baseAddress!, count: uncompressed)
+                }
+            }
+            guard ok else { throw PackError.corrupt(info.file) }
+            data = inflated
+        } else {
+            data = fileData
+        }
+        guard data.count > 64 else { throw PackError.corrupt(info.file) }
         return try data.withUnsafeBytes { raw in
             func u(_ offset: Int) -> Int { Int(raw.loadUnaligned(fromByteOffset: offset, as: UInt32.self)) }
             guard u(12) == 0x04030201 else { throw PackError.corrupt(info.file) }
