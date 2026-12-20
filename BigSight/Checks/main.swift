@@ -5009,7 +5009,10 @@ do {
             return V3(read(0),read(1),read(2))
         }
     }
-    let indices = element.data.withUnsafeBytes { Array($0.bindMemory(to:Int32.self)) }
+    let indices: [Int] = element.data.withUnsafeBytes { raw in
+        element.bytesPerIndex == 2 ? raw.bindMemory(to: UInt16.self).map(Int.init)
+                                   : raw.bindMemory(to: Int32.self).map(Int.init)
+    }
     func crossesCladding(_ origin:V3,_ direction:V3) -> Bool {
         for i in stride(from:0,to:indices.count,by:3) {
             let a = vertices[Int(indices[i])]
@@ -6980,7 +6983,8 @@ if CommandLine.arguments.count == 3 { exit(failures == 0 ? 0 : 1) }
 let furniture = world.plazaFurniture.flatMap { world.prisms[$0] }
 let benchMask = SceneBuilder.deckShade([],bounds:CGRect(x:45,y:-72,width:6,height:6),
                                       height:CGFloat(d),scale:16,furniture:furniture)
-if let pixels = benchMask.representations.first as? NSBitmapImageRep {
+if let cg = benchMask.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+    let pixels = NSBitmapImageRep(cgImage: cg)
     func transmission(_ x:CGFloat,_ dz:CGFloat) -> CGFloat {
         pixels.colorAt(x:Int((x-45)*16),y:Int((3+dz)*16))?.greenComponent ?? -1
     }
@@ -7026,7 +7030,11 @@ if let relief = scene.rootNode.childNode(withName:"6F world map relief",recursiv
             func read(_ j:Int) -> Float { bytes.loadUnaligned(fromByteOffset:offset+j*4,as:Float.self) }
             return V3(read(0),read(1),read(2))
         }
-        let indices = relief.elements[0].data.withUnsafeBytes { Array($0.bindMemory(to:Int32.self)) }
+        let el = relief.elements[0]
+        let indices: [Int] = el.data.withUnsafeBytes { raw in
+            el.bytesPerIndex == 2 ? raw.bindMemory(to: UInt16.self).map(Int.init)
+                                  : raw.bindMemory(to: Int32.self).map(Int.init)
+        }
         for i in stride(from:0,to:indices.count,by:3) {
             let a = vertex(Int(indices[i])), b = vertex(Int(indices[i+1])), c = vertex(Int(indices[i+2]))
             if min(a.y,b.y,c.y)>0.04 { faceArea += simd_length(simd_cross(b-a,c-a))/2 }
@@ -7172,7 +7180,9 @@ for gate in world.freightGates {
 // The deck UVs are raw world (x,z). Sample the same transform and top-left
 // texture origin as the renderer, once in full sun and once below the vault.
 if let surface = scene.rootNode.childNodes.compactMap({ $0.geometry?.firstMaterial }).first(where: { $0.multiply.contents is NSImage && abs($0.multiply.contentsTransform.m11-1/SceneBuilder.entranceBounds.width)<0.00001 }),
-   let mask = surface.multiply.contents as? NSImage, let rep = mask.representations.first as? NSBitmapImageRep {
+   let mask = surface.multiply.contents as? NSImage,
+   let cg = mask.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+    let rep = NSBitmapImageRep(cgImage: cg)
     let uv = surface.multiply.contentsTransform
     func deckValue(_ x:CGFloat,_ z:CGFloat) -> CGFloat {
         let col = Int((x*uv.m11+uv.m41)*CGFloat(rep.pixelsWide))
@@ -7204,7 +7214,9 @@ if let surface = scene.rootNode.childNodes.compactMap({ $0.geometry?.firstMateri
 } else { verify(false,"Approach shadow map available") }
 if let street = scene.rootNode.childNodes.compactMap({ $0.geometry?.firstMaterial }).first(where: {
     $0.multiply.contents is NSImage && abs($0.multiply.contentsTransform.m11-1/SceneBuilder.streetBounds.width)<0.00001
-}), let mask = street.multiply.contents as? NSImage, let rep = mask.representations.first as? NSBitmapImageRep {
+}), let mask = street.multiply.contents as? NSImage,
+    let cg = mask.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+    let rep = NSBitmapImageRep(cgImage: cg)
     let uv = street.multiply.contentsTransform
     func roadValue(_ x:CGFloat,_ z:CGFloat) -> CGFloat {
         let col = Int((x*uv.m11+uv.m41)*CGFloat(rep.pixelsWide))
