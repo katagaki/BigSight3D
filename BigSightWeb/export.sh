@@ -5,7 +5,7 @@ stamp=$(cat snapshot/*.swift main.swift | shasum | cut -d' ' -f1)
 if [ ! -x raw/export ] || [ "$(cat raw/stamp 2>/dev/null || true)" != "$stamp" ]; then
     sed 's/private var /var /' snapshot/Mesh.swift > raw/Mesh.swift
     # Fail before exporting if the shared material loop has moved.
-    awk '/^[ ]*let surface = mat == .pierPane/ {
+    awk '/^            geometry.materials = \[surface\]/ {
         print
         print "            mesh(b,surface,String(describing:mat))"
         count++

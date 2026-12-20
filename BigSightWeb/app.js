@@ -56,18 +56,51 @@ function material(m){
   opts.alphaTest=0
   opts.depthWrite=false
  }
- const surface=m.lit?new T.MeshLambertMaterial(opts):new T.MeshBasicMaterial(opts)
+ if(m.lit){
+  opts.metalness=m.metalness
+  opts.roughness=m.roughness
+  if(m.emission)opts.emissive=new T.Color().setRGB(...m.emission,T.SRGBColorSpace)
+  if(m.glow){opts.emissive=0xffffff;opts.emissiveMap=opts.map}
+  opts.emissiveIntensity=m.emissionIntensity??1
+ }
+ const surface=m.lit?new T.MeshStandardMaterial(opts):new T.MeshBasicMaterial(opts)
  const finish=finishes[m.name]
- if(finish){
-  surface.customProgramCacheKey=()=>m.name
+ let shade
+ if(m.multiply){
+  const key=m.multiply+':'+m.multiplyClamp
+  if(!textures.has(key)){
+   const tex=loader.load('data/'+m.multiply,()=>{dirty=true},undefined,()=>fail(Error('Missing shade map')))
+   tex.colorSpace=T.SRGBColorSpace
+   tex.flipY=false
+   if(!m.multiplyClamp)tex.wrapS=tex.wrapT=T.RepeatWrapping
+   tex.anisotropy=4
+   textures.set(key,tex)
+  }
+  shade=textures.get(key)
+ }
+ if(finish||shade){
+  surface.customProgramCacheKey=()=>(finish?m.name:'')+(shade?':shade':'')
   surface.onBeforeCompile=shader=>{
-   // Tile vertices are already in site coordinates. Keep these effects
-   // independent of the native renderer's shadow maps and environment.
-   const vary='varying vec3 site,axis;\n'
-   shader.vertexShader=vary+shader.vertexShader.replace('#include <begin_vertex>',
-    '#include <begin_vertex>\nsite=position; axis=normal;')
-   shader.fragmentShader=vary+shader.fragmentShader.replace('#include <opaque_fragment>',
-    '{'+finish+'}\n#include <opaque_fragment>')
+   let varying='',vertex='',fragment=''
+   if(finish){
+    varying+='varying vec3 site,axis;\n'
+    vertex+='site=position; axis=normal;\n'
+    fragment+='{'+finish+'}\n'
+   }
+   if(shade){
+    const [a,b,c,d,x,y]=m.multiplyUV
+    shader.uniforms.shadeTransform={value:new T.Matrix3().set(a,c,x,b,d,y,0,0,1)}
+    shader.uniforms.shadeMap={value:shade}
+    shader.vertexShader='uniform mat3 shadeTransform;\n'+shader.vertexShader
+    shader.fragmentShader='uniform sampler2D shadeMap;\n'+shader.fragmentShader
+    varying+='varying vec2 shadeUV;\n'
+    vertex+='shadeUV=(shadeTransform*vec3(uv,1.)).xy;\n'
+    fragment+='outgoingLight*=texture2D(shadeMap,shadeUV).rgb;\n'
+   }
+   shader.vertexShader=varying+shader.vertexShader.replace('#include <begin_vertex>',
+    '#include <begin_vertex>\n'+vertex)
+   shader.fragmentShader=varying+shader.fragmentShader.replace('#include <opaque_fragment>',
+    fragment+'#include <opaque_fragment>')
   }
  }
  return surface
@@ -80,6 +113,86 @@ const platformFloor=`
   outgoingLight+=vec3(1.,.98,.91)*glow*smoothstep(.42,1.,abs(ray.x));`
 const platformHeight='float h=site.y+8.-(site.x-86.8)*.005;'
 const finishes={
+ towerSkin:`
+  vec2 p=abs(site.xz-vec2(.8,0.));
+  float along=min(p.x,p.y);
+  float inset=max(0.,31.2+.6245*(site.y-27.3)-max(p.x,p.y));
+  float high=smoothstep(.4,8.1,(site.y-27.3)*8.5/25.3);
+  float outer=smoothstep(10.,47.,along);
+  float bounce=(.14+.84*high+.34*outer)*exp(-.7*inset);
+  outgoingLight=outgoingLight*.78+diffuseColor.rgb*vec3(.77,.74,.68)*bounce;`,
+ hallStone:`
+  vec2 hallUV = site.xz - vec2(58.3,-4.15);
+  float crossBand = abs(fract(hallUV.x/4.4+0.5)-0.5)*4.4;
+  float bay = abs(fract(hallUV.x/8.8+0.5)-0.5)*8.8;
+  float stripe = abs(abs(hallUV.y)-6.05);
+  float diamond = stripe+bay;
+  vec3 pinkStone = vec3(0.74,0.50,0.365);
+  vec3 blackStone = vec3(0.115,0.13,0.14);
+  vec3 whiteStone = vec3(0.95,0.91,0.84);
+  float aa = clamp(fwidth(hallUV.x)+fwidth(hallUV.y),0.006,0.22);
+  vec3 stone = mix(blackStone,pinkStone,smoothstep(0.23-aa,0.23+aa,crossBand));
+  stone = mix(whiteStone,stone,smoothstep(0.28-aa,0.28+aa,stripe));
+  float border = abs(bay-0.99)-0.18;
+  stone = mix(stone,whiteStone,1.0-smoothstep(0.9-aa,0.9+aa,bay));
+  stone = mix(stone,blackStone,1.0-smoothstep(-aa,aa,min(border,diamond-1.92)));
+  stone = mix(stone,whiteStone,1.0-smoothstep(1.15-aa,1.15+aa,diamond));
+  stone = mix(stone,blackStone,1.0-smoothstep(0.31-aa,0.31+aa,diamond));
+  if (site.x>=56.1 && site.x<=62.7 && site.z < -12.4) {
+      float lane = abs(fract((site.x-56.1)/1.1+0.25)-0.5);
+      float edge = smoothstep(0.25-aa,0.25+aa,lane);
+      stone = mix(vec3(0.87,0.68,0.425),vec3(0.056,0.107,0.083),edge);
+  }
+  float pillar = length(vec2(bay,abs(hallUV.y)-11.65));
+  vec2 deskDelta = site.xz-vec2(60.0,-14.65);
+  float counter = max(0.0,length(deskDelta)-1.78);
+  float rackGap = length(max(abs(site.xz-vec2(57.13,-13.65))-vec2(0.355,0.26),vec2(0.0)));
+  float kioskGap = length(max(abs(site.xz-vec2(57.82,-13.49))-vec2(0.265,0.275),vec2(0.0)));
+  float gap = min(counter,min(rackGap,kioskGap));
+  float contact = exp(-gap*gap*92.0);
+  stone *= (1.0-0.46*exp(-pillar*pillar))*(1.0-0.34*exp(-gap*gap*4.0)-0.52*contact);
+  vec2 slab = floor(hallUV/0.55);
+  float grain = fract(sin(dot(slab,vec2(21.55,11.73)))*153.45);
+  outgoingLight *= vec3(.65,.79,.94)*stone*(0.94+0.095*grain);
+  vec2 mirror = hallUV+(site.xz-cameraPosition.xz)*(16.53-site.y)/max(0.25,cameraPosition.y-site.y);
+  float pitch = mirror.x<0.0 ? 4.15 : (mirror.x<79.2 ? 4.4 : 2.2);
+  float station = mirror.x<79.2 ? mirror.x : mirror.x-79.2;
+  float dx = (fract(station/pitch)-0.5)*pitch;
+  float dz = abs(mirror.y)-4.08;
+  float footprint = clamp(length(fwidth(mirror)),0.01,1.8);
+  float variance = 0.046+footprint*footprint*0.22;
+  float core = exp(-pow(abs(abs(dx)-0.32),2.0)/variance-dz*dz/variance)*0.046/variance;
+  float halo = exp(-1.85*dx*dx-3.1*dz*dz);
+  float run = smoothstep(-8.3,-7.9,mirror.x)*(1.0-smoothstep(83.2,83.6,mirror.x));
+  float facing = abs(normalize(cameraPosition-site).y);
+  float polish = 0.22+0.78*pow(1.0-facing,3.0);
+  outgoingLight += vec3(0.92,0.96,1.0)*(core*0.84+halo*0.14)*run*polish;
+  vec2 slope = (site.xz-cameraPosition.xz)/max(0.25,cameraPosition.y-site.y);
+  vec2 invSlope = mix(vec2(-1.0),vec2(1.0),step(vec2(0.0),slope))/max(abs(slope),vec2(0.001));
+  vec2 limit = (mix(vec2(50.0,-15.8),vec2(141.9,7.5),step(vec2(0.0),slope))-site.xz)*invSlope;
+  float edgeH = min(limit.x,limit.y);
+  vec2 edgeP = site.xz+slope*edgeH;
+  float edgeBlur = 0.07+0.054*max(0.0,edgeH);
+  vec3 lightReturn = vec3(0.106,0.093,0.082);
+  if (edgeH>0.0 && edgeH<13.9) {
+      if (limit.y<limit.x) {
+          float post = abs(fract((edgeP.x-58.3)/8.8+0.5)-0.5)*8.8;
+          float across = post*abs(slope.y)/max(0.01,length(slope));
+          float shaft = 1.0-smoothstep(0.32,0.47+edgeBlur,across);
+          float lower = 1.0-smoothstep(3.47-edgeBlur,3.58+edgeBlur,edgeH);
+          float lamps = 1.0-smoothstep(0.06,0.28+edgeBlur,abs(edgeH-3.51));
+          float fascia = 1.0-smoothstep(0.31,0.62+edgeBlur,abs(edgeH-4.72));
+          lightReturn = mix(vec3(0.042,0.05,0.06),vec3(0.61,0.52,0.405),lower);
+          lightReturn += vec3(0.34,0.32,0.30)*fascia+vec3(0.39,0.36,0.29)*lamps;
+          lightReturn = mix(lightReturn,vec3(0.085,0.083,0.08),shaft);
+      } else {
+          float mullion = abs(fract((edgeP.y+4.15)/1.165+0.5)-0.5);
+          float opening = smoothstep(0.0,0.21,mullion)*(1.0-smoothstep(6.4,10.0,edgeH));
+          lightReturn = vec3(0.18,0.2,0.22)+vec3(0.38,0.42,0.46)*opening;
+      }
+  }
+  float sheen=smoothstep(0.,.5,cameraPosition.y-site.y)*(.14+.32*pow(1.-facing,2.1));
+  outgoingLight=mix(outgoingLight,lightReturn*(1.-.78*contact),sheen);`,
  rinkaiShell:platformHeight+`
   float wash=smoothstep(1.16,2.04,h);
   float lip=smoothstep(1.94,2.02,h)*(1.-smoothstep(2.16,2.21,h));
@@ -439,10 +552,26 @@ async function start(){
  renderer=new T.WebGLRenderer({canvas:view,antialias:!mobile})
  function resize(){dirty=true;renderer.setPixelRatio(Math.min(mobile?1.25:1.5,devicePixelRatio));renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
  onresize=resize;resize()
- scene.background=new T.Color(0xb9d9f4);scene.fog=new T.FogExp2(0xcbdff0,.0048)
- scene.add(new T.HemisphereLight(0xfffaff,0xcacbd1,2.3))
- const sun=new T.DirectionalLight(0xfff2d9,1.75);sun.position.set(-5,8,3);scene.add(sun)
+ renderer.toneMapping=T.ACESFilmicToneMapping
+ renderer.toneMappingExposure=Math.pow(2,-.35)
+ scene.fog=new T.Fog(0xb8cce6,700,3500)
+ const sun=new T.DirectionalLight(new T.Color().setRGB(1,.95,.88,T.SRGBColorSpace),2.4)
+ sun.position.set(.50,.56,.66)
+ scene.add(sun)
  world=JSON.parse(new TextDecoder().decode(await read('world')))
+ const [sky,probe]=await Promise.all([world.env.sky,world.env.probe].map(file=>loader.loadAsync('data/'+file)))
+ for(const tex of [sky,probe]){
+  tex.colorSpace=T.SRGBColorSpace
+  tex.mapping=T.EquirectangularReflectionMapping
+ }
+ // WebGPU centres -Z at u=.75, Three.js at u=.25.
+ scene.backgroundRotation.y=scene.environmentRotation.y=Math.PI
+ scene.background=sky
+ const pmrem=new T.PMREMGenerator(renderer)
+ scene.environment=pmrem.fromEquirectangular(probe).texture
+ scene.environmentIntensity=.85
+ pmrem.dispose()
+ probe.dispose()
  index()
  const syncFlaps=stationFlaps(world.station.flaps)
  drawStation=stationMap(world,b1Ramps)

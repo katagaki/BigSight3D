@@ -170,8 +170,11 @@ world.tiles = [...tiles.keys()]
 save('world', JSON.stringify(world))
 
 // Convert referenced textures to WebP with a persistent temp cache.
-const usedImages = new Set()
-const collect = obj => { if (obj && typeof obj.image === 'string') usedImages.add(obj.image) }
+const usedImages = new Set(Object.values(world.env))
+const collect = obj => {
+  if (obj.image) usedImages.add(obj.image)
+  if (obj.multiply) usedImages.add(obj.multiply)
+}
 world.mats.forEach(collect)
 world.signs.forEach(collect)
 for (const l of world.lifts || []) {

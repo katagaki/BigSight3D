@@ -5,18 +5,9 @@ var mats = [[String:Any]](), signs = [[String:Any]]()
 var imageCache = [String: String]()
 let texDir = "raw/tex"
 try? FileManager.default.createDirectory(atPath: texDir, withIntermediateDirectories: true)
-func material(_ m:SCNMaterial, _ name:String, limit:CGFloat = 768) -> [String:Any] {
- let t=m.diffuse.contentsTransform
- var info:[String:Any]=["name":name,"uv":[t.m11,t.m22,t.m41,t.m42],"alpha":m.transparency,"lit":m.lightingModel != .constant]
- if let c=(m.diffuse.contents as? NSColor)?.usingColorSpace(.sRGB) {
- info["rgb"]=[c.redComponent,c.greenComponent,c.blueComponent]
- info["alpha"]=m.transparency*c.alphaComponent
- }
- if let im=m.diffuse.contents as? NSImage {
- let key="\(ObjectIdentifier(im).hashValue)|\(Int(limit))"
- if let cached=imageCache[key] {
-  info["image"]=cached
- } else {
+func texture(_ im:NSImage, limit:CGFloat) -> String {
+  let key="\(ObjectIdentifier(im).hashValue)|\(Int(limit))"
+  if let cached=imageCache[key] { return cached }
   let scale=min(1,limit/max(im.size.width,im.size.height))
   let sz=NSSize(width:max(1,round(im.size.width*scale)),height:max(1,round(im.size.height*scale)))
   let rep=NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:Int(sz.width),pixelsHigh:Int(sz.height),bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0)!
@@ -32,8 +23,33 @@ func material(_ m:SCNMaterial, _ name:String, limit:CGFloat = 768) -> [String:An
   }
   let file=hash+".webp"
   imageCache[key]=file
-  info["image"]=file
+  return file
+}
+func material(_ m:SCNMaterial, _ name:String, limit:CGFloat = 768) -> [String:Any] {
+ let t=m.diffuse.contentsTransform
+ var info:[String:Any]=["name":name,"uv":[t.m11,t.m22,t.m41,t.m42],"alpha":m.transparency,"lit":m.lightingModel != .constant]
+ if let c=(m.diffuse.contents as? NSColor)?.usingColorSpace(.sRGB) {
+ info["rgb"]=[c.redComponent,c.greenComponent,c.blueComponent]
+ info["alpha"]=m.transparency*c.alphaComponent
  }
+ if let im=m.diffuse.contents as? NSImage {
+  info["image"]=texture(im,limit:limit)
+ }
+ if let mask=m.multiply.contents as? NSImage {
+  let u=m.multiply.contentsTransform
+  info["multiply"]=texture(mask,limit:2048)
+  info["multiplyUV"]=[u.m11,u.m12,u.m21,u.m22,u.m41,u.m42]
+  info["multiplyClamp"]=m.multiply.wrapS != .repeat && m.multiply.wrapT != .repeat
+ }
+ if m.lightingModel != .constant {
+  info["metalness"]=(m.metalness.contents as? NSNumber)?.doubleValue ?? 0
+  info["roughness"]=(m.roughness.contents as? NSNumber)?.doubleValue ?? 0.6
+  if let c=(m.emission.contents as? NSColor)?.usingColorSpace(.sRGB) {
+   info["emission"]=[c.redComponent,c.greenComponent,c.blueComponent]
+  } else if let im=m.emission.contents as? NSImage, im === (m.diffuse.contents as? NSImage) {
+   info["glow"]=true
+  }
+  if m.emission.intensity != 1 { info["emissionIntensity"]=m.emission.intensity }
  }
  return info
 }
@@ -122,6 +138,9 @@ let station:[String:Any] = [
  "posts":RinkaiPlan.posts,"gateZ":RinkaiPlan.gateZ,"wideGate":RinkaiPlan.wideGate,
  "approach":pts(RinkaiPlan.approach)
 ]
-let result:[String:Any]=["station":station,"lifts":lifts,"mats":mats,"signs":signs,"stops":stops,"solids":solids,"areas":areas]
+var env=[String:String]()
+if let sky=scene.background.contents as? NSImage { env["sky"]=texture(sky,limit:2048) }
+if let probe=scene.lightingEnvironment.contents as? NSImage { env["probe"]=texture(probe,limit:256) }
+let result:[String:Any]=["env":env,"station":station,"lifts":lifts,"mats":mats,"signs":signs,"stops":stops,"solids":solids,"areas":areas]
 try! JSONSerialization.data(withJSONObject:result).write(to:URL(fileURLWithPath:"raw/world.json"))
 print(mats.count,signs.count,solids.count,stops.count)
