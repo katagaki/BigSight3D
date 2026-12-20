@@ -133,15 +133,8 @@ async function load(key){
  busy++
  tiles.set(key,null)
  try{
-  const buf=await read(key),data=new Uint32Array(buf),group=new T.Group()
-  for(let i=0;i<data.length;){
-   const id=data[i++],v=data[i++],n=data[i++]
-   const inter=new T.InterleavedBuffer(new Float32Array(buf,i*4,v*8),8)
-   i+=v*8
-   const g=new T.BufferGeometry()
-   for(const [attr,size,offset] of [['position',3,0],['normal',3,3],['uv',2,6]])
-    g.setAttribute(attr,new T.InterleavedBufferAttribute(inter,size,offset))
-   g.setIndex(new T.BufferAttribute(new Uint32Array(buf,i*4,n),1));i+=n
+  const buf=await read(key),view=new DataView(buf),bytes=new Uint8Array(buf),group=new T.Group()
+  const addMesh=(id,g)=>{
    const mat=materials[id]??=material(world.mats[id])
    if(key==='promenade'){
     const trees=world.station.trees[world.mats[id].variant]
@@ -157,6 +150,65 @@ async function load(key){
      group.add(mesh)
     }
    }else group.add(new T.Mesh(g,mat))
+  }
+  if(view.getUint32(0,true)===0x32545342){
+   const chunks=view.getUint32(4,true)
+   let off=8
+   const unpackSplit=(n,out,base,scale)=>{
+    let p=0
+    for(let k=0;k<n;k++){p=(p+bytes[off+k]+(bytes[off+n+k]<<8))&0xffff;out[k]=base+p*scale}
+    off+=n*2
+   }
+   for(let c=0;c<chunks;c++){
+    const id=view.getUint32(off,true),vc=view.getUint32(off+4,true),ic=view.getUint32(off+8,true),flags=view.getUint32(off+12,true)
+    off+=16
+    const pos=new Float32Array(vc*3)
+    if(flags&1){
+     const x0=view.getFloat32(off,true),y0=view.getFloat32(off+4,true),z0=view.getFloat32(off+8,true)
+     const sx=view.getFloat32(off+12,true)/65535,sy=view.getFloat32(off+16,true)/65535,sz=view.getFloat32(off+20,true)/65535
+     off+=24
+     const xs=new Float32Array(vc),ys=new Float32Array(vc),zs=new Float32Array(vc)
+     unpackSplit(vc,xs,x0,sx);unpackSplit(vc,ys,y0,sy);unpackSplit(vc,zs,z0,sz)
+     for(let k=0;k<vc;k++){pos[k*3]=xs[k];pos[k*3+1]=ys[k];pos[k*3+2]=zs[k]}
+    }else{
+     for(let a=0;a<3;a++){for(let k=0;k<vc;k++)pos[k*3+a]=view.getFloat32(off+k*4,true);off+=vc*4}
+    }
+    const norm=new Int8Array(vc*3)
+    for(let a=0;a<3;a++){for(let k=0;k<vc;k++)norm[k*3+a]=view.getInt8(off+k);off+=vc}
+    const uv=new Float32Array(vc*2)
+    if(flags&2){
+     const u0=view.getFloat32(off,true),v0=view.getFloat32(off+4,true)
+     const su=view.getFloat32(off+8,true)/65535,sv=view.getFloat32(off+12,true)/65535
+     off+=16
+     const us=new Float32Array(vc),vs=new Float32Array(vc)
+     unpackSplit(vc,us,u0,su);unpackSplit(vc,vs,v0,sv)
+     for(let k=0;k<vc;k++){uv[k*2]=us[k];uv[k*2+1]=vs[k]}
+    }else{
+     for(let a=0;a<2;a++){for(let k=0;k<vc;k++)uv[k*2+a]=view.getFloat32(off+k*4,true);off+=vc*4}
+    }
+    const idx=new Uint16Array(ic)
+    let pi=0
+    for(let k=0;k<ic;k++){pi=(pi+bytes[off+k]+(bytes[off+ic+k]<<8))&0xffff;idx[k]=pi}
+    off+=ic*2
+    const g=new T.BufferGeometry()
+    g.setAttribute('position',new T.BufferAttribute(pos,3))
+    g.setAttribute('normal',new T.BufferAttribute(norm,3,true))
+    g.setAttribute('uv',new T.BufferAttribute(uv,2))
+    g.setIndex(new T.BufferAttribute(idx,1))
+    addMesh(id,g)
+   }
+  }else{
+   const data=new Uint32Array(buf)
+   for(let i=0;i<data.length;){
+    const id=data[i++],v=data[i++],n=data[i++]
+    const inter=new T.InterleavedBuffer(new Float32Array(buf,i*4,v*8),8)
+    i+=v*8
+    const g=new T.BufferGeometry()
+    for(const [attr,size,offset] of [['position',3,0],['normal',3,3],['uv',2,6]])
+     g.setAttribute(attr,new T.InterleavedBufferAttribute(inter,size,offset))
+    g.setIndex(new T.BufferAttribute(new Uint32Array(buf,i*4,n),1));i+=n
+    addMesh(id,g)
+   }
   }
   dirty=true;scene.add(group);tiles.set(key,group)
  }catch(e){fail(e)}finally{busy--}

@@ -2,6 +2,9 @@ import SceneKit
 import AppKit
 import CryptoKit
 var mats = [[String:Any]](), signs = [[String:Any]]()
+var imageCache = [String: String]()
+let texDir = "raw/tex"
+try? FileManager.default.createDirectory(atPath: texDir, withIntermediateDirectories: true)
 func material(_ m:SCNMaterial, _ name:String, limit:CGFloat = 768) -> [String:Any] {
  let t=m.diffuse.contentsTransform
  var info:[String:Any]=["name":name,"uv":[t.m11,t.m22,t.m41,t.m42],"alpha":m.transparency,"lit":m.lightingModel != .constant]
@@ -10,17 +13,27 @@ func material(_ m:SCNMaterial, _ name:String, limit:CGFloat = 768) -> [String:An
  info["alpha"]=m.transparency*c.alphaComponent
  }
  if let im=m.diffuse.contents as? NSImage {
- let scale=min(1,limit/max(im.size.width,im.size.height))
- let sz=NSSize(width:max(1,round(im.size.width*scale)),height:max(1,round(im.size.height*scale)))
- let rep=NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:Int(sz.width),pixelsHigh:Int(sz.height),bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0)!
- NSGraphicsContext.saveGraphicsState()
- NSGraphicsContext.current=NSGraphicsContext(bitmapImageRep:rep)
- im.draw(in:NSRect(origin:.zero,size:sz))
- NSGraphicsContext.restoreGraphicsState()
- let data=rep.representation(using:.png,properties:[:])!
- let file=SHA256.hash(data:data).prefix(10).map{String(format:"%02x",$0)}.joined()+".png"
- try! data.write(to:URL(fileURLWithPath:"public/data/"+file))
- info["image"]=file
+ let key="\(ObjectIdentifier(im).hashValue)|\(Int(limit))"
+ if let cached=imageCache[key] {
+  info["image"]=cached
+ } else {
+  let scale=min(1,limit/max(im.size.width,im.size.height))
+  let sz=NSSize(width:max(1,round(im.size.width*scale)),height:max(1,round(im.size.height*scale)))
+  let rep=NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:Int(sz.width),pixelsHigh:Int(sz.height),bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0)!
+  NSGraphicsContext.saveGraphicsState()
+  NSGraphicsContext.current=NSGraphicsContext(bitmapImageRep:rep)
+  im.draw(in:NSRect(origin:.zero,size:sz))
+  NSGraphicsContext.restoreGraphicsState()
+  let data=rep.representation(using:.png,properties:[:])!
+  let hash=SHA256.hash(data:data).prefix(10).map{String(format:"%02x",$0)}.joined()
+  let pngPath=texDir+"/"+hash+".png"
+  if !FileManager.default.fileExists(atPath:pngPath) {
+   try! data.write(to:URL(fileURLWithPath:pngPath))
+  }
+  let file=hash+".webp"
+  imageCache[key]=file
+  info["image"]=file
+ }
  }
  return info
 }

@@ -1977,7 +1977,13 @@ final class MeshBuilder {
     }
 
     func geometry() -> SCNGeometry {
-        let element = SCNGeometryElement(indices: indices, primitiveType: .triangles)
+        let element: SCNGeometryElement
+        if positions.count <= Int(UInt16.max) {
+            let small = indices.map { UInt16($0) }
+            element = SCNGeometryElement(indices: small, primitiveType: .triangles)
+        } else {
+            element = SCNGeometryElement(indices: indices, primitiveType: .triangles)
+        }
         return SCNGeometry(sources: [
             SCNGeometrySource(vertices: positions),
             SCNGeometrySource(normals: normals),
