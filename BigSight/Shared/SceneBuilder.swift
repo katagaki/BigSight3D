@@ -1,7 +1,41 @@
 import Accelerate
 import AppKit
 import CoreText
+import CryptoKit
+import ImageIO
+import Metal
+import ObjectiveC
 import SceneKit
+
+private nonisolated(unsafe) var bsPackedTextureKey: UInt8 = 0
+
+extension NSImage {
+    fileprivate static func bsPacked(_ texture: MTLTexture, size: NSSize) -> NSImage {
+        let img = NSImage(size: size)
+        objc_setAssociatedObject(img, &bsPackedTextureKey, texture, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        return img
+    }
+    fileprivate var bsPackedMTLTexture: MTLTexture? {
+        objc_getAssociatedObject(self, &bsPackedTextureKey) as? MTLTexture
+    }
+}
+
+extension SCNMaterialProperty {
+    fileprivate static let bsInstallPackedUnwrap: Void = {
+        let cls: AnyClass = SCNMaterialProperty.self
+        let orig = class_getInstanceMethod(cls, #selector(setter: SCNMaterialProperty.contents))!
+        let swiz = class_getInstanceMethod(cls, #selector(SCNMaterialProperty.bs_setContents(_:)))!
+        method_exchangeImplementations(orig, swiz)
+    }()
+
+    @objc private func bs_setContents(_ value: Any?) {
+        if let img = value as? NSImage, let tex = img.bsPackedMTLTexture {
+            bs_setContents(tex)
+        } else {
+            bs_setContents(value)
+        }
+    }
+}
 
 // The shade switch is local to each scene. The six aisle materials
 // share the same ground projection in either photographic configuration.
@@ -19,6 +53,8 @@ final class GalleriaShades: SCNNode {
 }
 
 enum SceneBuilder {
+    static var textureDevice: MTLDevice?
+    private static var bitmapCache: [Data: NSImage] = [:]
     private static let exposureOffset:CGFloat = -0.35
     static func loadWorld() -> World {
         let url = Bundle.main.url(forResource: "context", withExtension: "json")
@@ -142,17 +178,21 @@ enum SceneBuilder {
     // directional component from the clear side strips. Use a summed area
     // table so the cost is independent of the blur radius.
     private static func diffuseGalleria(_ projection:NSImage) -> NSImage {
-        guard let rep = projection.representations.first as? NSBitmapImageRep,
-              rep.samplesPerPixel==4, rep.bitsPerSample==8, let data = rep.bitmapData else { return projection }
-        let w = rep.pixelsWide, h = rep.pixelsHigh, stride = w+1
-        // The fabric scatters the truss shadows across several tiles.
-        // Preserve a faint direct component and the separate curb contact.
+        guard let cg = projection.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return projection }
+        let w = cg.width, h = cg.height, stride = w + 1
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let raw = ctx.data else { return projection }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        let data = raw.assumingMemoryBound(to: UInt8.self)
+        let bytesPerRow = w * 4
         let radius = Int(1.65*CGFloat(w)/galleriaBounds.width)
         var sum = [Int](repeating:0,count:stride*(h+1))
         for y in 0..<h {
             var row = 0
             for x in 0..<w {
-                row += Int(data[y*rep.bytesPerRow+4*x+1])
+                row += Int(data[y*bytesPerRow+4*x+1])
                 sum[(y+1)*stride+x+1] = sum[y*stride+x+1]+row
             }
         }
@@ -162,7 +202,7 @@ enum SceneBuilder {
                 let a = max(0,x-radius), b = min(w,x+radius+1)
                 let total = sum[hi*stride+b]-sum[lo*stride+b]-sum[hi*stride+a]+sum[lo*stride+a]
                 let mean = Float(total)/Float((hi-lo)*(b-a))
-                let i = y*rep.bytesPerRow+x*4
+                let i = y*bytesPerRow+x*4
                 let direct = Float(data[i+1])
                 let level = 218+0.15*(mean-208)+0.028*(direct-mean)
                 data[i] = UInt8(level)
@@ -170,7 +210,8 @@ enum SceneBuilder {
                 data[i+2] = UInt8(level+4)
             }
         }
-        return projection
+        guard let out = ctx.makeImage() else { return projection }
+        return packImage(out, width: w, height: h)
     }
 
     // A broad polished-stone highlight follows the reflected sightline
@@ -886,6 +927,8 @@ enum SceneBuilder {
     }
 
     static func makeScene(world: World) -> SCNScene {
+        bitmapCache.removeAll(keepingCapacity: true)
+        defer { bitmapCache.removeAll() }
         let scene = SCNScene()
         let root = scene.rootNode
 
@@ -1271,8 +1314,12 @@ enum SceneBuilder {
         }
         let shades = GalleriaShades()
         shades.name = "Galleria roof shades"
-        shades.covered = diffuseGalleria(deckShade(frameMeshes,bounds:galleriaBounds,height:CGFloat(World.deck)+0.068,
-                                  scale:16,cloth:builders[.galleriaShade]))
+        let savedDevice = textureDevice
+        textureDevice = nil
+        let rawGalleria = deckShade(frameMeshes,bounds:galleriaBounds,height:CGFloat(World.deck)+0.068,
+                                    scale:16,cloth:builders[.galleriaShade])
+        textureDevice = savedDevice
+        shades.covered = diffuseGalleria(rawGalleria)
         shades.exposed = deckShade(frameMeshes,bounds:galleriaBounds,height:CGFloat(World.deck)+0.068,scale:16)
         let rooftopShade = deckShade(casters,bounds:rooftopBounds,height:CGFloat(World.upper),scale:13)
         let lotBounds = CGRect(x:520,y:-325,width:455,height:535)
@@ -1282,7 +1329,8 @@ enum SceneBuilder {
         let promenadeShadow = deckShade(casters,bounds:promenadeBounds,height:0.095,scale:9)
         let skyline = (world.prisms + world.cityExteriors.flatMap { $0.reflectionVolumes }).compactMap(SkylineBlock.init)
         for mat in Mat.allCases {
-            guard let b = builders[mat], !b.isEmpty else { continue }
+            guard let b = builders.removeValue(forKey: mat), !b.isEmpty else { continue }
+            autoreleasepool {
             let geometry = b.geometry()
             let surface = mat == .pierPane ? pierGlazing(skyline,frontage:frontageBounds(world)) : material(for: mat, skyline:skyline, banks:world.eastBanks, roofs:world.eastRoofs)
             if mat == .sixthWeave {
@@ -1390,6 +1438,7 @@ enum SceneBuilder {
             if mat == .rinkaiWindow || mat == .rinkaiDoorWindow || mat == .rinkaiEndWindow || mat == .rinkaiCabWindow { node.renderingOrder = 9 }
             if mat == .rinkaiFanlight || mat == .rinkaiGlazing || mat == .rinkaiShopGlass || mat == .arcadeGlass || mat == .sampleGlass || mat == .receptionGlass || mat == .galleryLobbyGlass || mat == .approachGlass || mat == .westSkylight || mat == .westTerracePane || mat == .westTerraceSlope || mat == .westEave || mat == .westSash || mat == .northGlass || mat == .towerIncline || mat == .escalatorPane || mat == .towerBay || mat == .glass || mat == .entryGlass || mat == .clearPane || mat == .pierPane { node.renderingOrder = 10 }
             root.addChildNode(node)
+            }
         }
 
         let shelfMaterials = (0..<4).map(drinkShelf)
@@ -1441,8 +1490,10 @@ enum SceneBuilder {
         posters.isHidden = true
         root.addChildNode(posters)
         for s in world.signs {
-            let east = s.text.hasPrefix("Hall event ") && s.pos.x>240
-            (east ? posters : root).addChildNode(signNode(s))
+            autoreleasepool {
+                let east = s.text.hasPrefix("Hall event ") && s.pos.x>240
+                (east ? posters : root).addChildNode(signNode(s))
+            }
         }
         addElevatorNodes(world, to: root)
         terminalMarkings(root)
@@ -8387,16 +8438,98 @@ enum SceneBuilder {
         return m
     }
 
-    private static func bitmap(width: Int, height: Int, draw: (CGRect) -> Void) -> NSImage {
-        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height,
-                                   bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                                   colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    private static func packImage(_ cg: CGImage, width: Int, height: Int) -> NSImage {
+        guard let device = textureDevice else {
+            return NSImage(cgImage: cg, size: NSSize(width: width, height: height))
+        }
+        _ = SCNMaterialProperty.bsInstallPackedUnwrap
+        let srgb = CGColorSpace(name: CGColorSpace.sRGB)!
+        if device.supportsFamily(.apple5) && max(width, height) >= 32 {
+            // Flip vertically because ImageIO writes ASTC rows bottom-up while Metal expects top-down.
+            guard let fctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                       space: srgb, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+                return NSImage(cgImage: cg, size: NSSize(width: width, height: height))
+            }
+            fctx.interpolationQuality = .high
+            fctx.translateBy(x: 0, y: CGFloat(height))
+            fctx.scaleBy(x: 1, y: -1)
+            fctx.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+            guard var current = fctx.makeImage() else {
+                return NSImage(cgImage: cg, size: NSSize(width: width, height: height))
+            }
+            let mipmapped = max(width, height) >= 128
+            let options: [CFString: Any] = [
+                kCGImagePropertyEncoder: kCGImagePropertyASTCEncoder,
+                kCGImagePropertyASTCBlockSize: 0x44,
+                kCGImageDestinationLossyCompressionQuality: 0.85
+            ]
+            var levels: [(Int, Int, Data)] = []
+            var cw = width, ch = height
+            while true {
+                let out = NSMutableData()
+                guard let dest = CGImageDestinationCreateWithData(out, "org.khronos.astc" as CFString, 1, nil) else { break }
+                CGImageDestinationAddImage(dest, current, options as CFDictionary)
+                guard CGImageDestinationFinalize(dest), out.length > 16 else { break }
+                levels.append((cw, ch, (out as Data).dropFirst(16)))
+                if !mipmapped || (cw <= 4 && ch <= 4) { break }
+                cw = max(1, cw / 2)
+                ch = max(1, ch / 2)
+                guard let mctx = CGContext(data: nil, width: cw, height: ch, bitsPerComponent: 8, bytesPerRow: cw * 4,
+                                           space: srgb, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { break }
+                mctx.interpolationQuality = .high
+                mctx.draw(current, in: CGRect(x: 0, y: 0, width: cw, height: ch))
+                guard let next = mctx.makeImage() else { break }
+                current = next
+            }
+            if !levels.isEmpty {
+                let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .astc_4x4_srgb, width: width, height: height, mipmapped: levels.count > 1)
+                desc.mipmapLevelCount = levels.count
+                desc.usage = .shaderRead
+                desc.storageMode = .shared
+                if let tex = device.makeTexture(descriptor: desc) {
+                    for (level, (lw, lh, bytes)) in levels.enumerated() {
+                        let across = (lw + 3) / 4
+                        bytes.withUnsafeBytes { raw in
+                            tex.replace(region: MTLRegionMake2D(0, 0, lw, lh), mipmapLevel: level, withBytes: raw.baseAddress!, bytesPerRow: across * 16)
+                        }
+                    }
+                    return NSImage.bsPacked(tex, size: NSSize(width: width, height: height))
+                }
+            }
+        }
+        if let rctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                space: srgb, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+           let data = rctx.data {
+            rctx.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+            let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm_srgb, width: width, height: height, mipmapped: false)
+            desc.usage = .shaderRead
+            desc.storageMode = .shared
+            if let tex = device.makeTexture(descriptor: desc) {
+                tex.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: data, bytesPerRow: width * 4)
+                return NSImage.bsPacked(tex, size: NSSize(width: width, height: height))
+            }
+        }
+        return NSImage(cgImage: cg, size: NSSize(width: width, height: height))
+    }
+
+    private static func bitmap(width: Int, height: Int, keepCPU: Bool = false, draw: (CGRect) -> Void) -> NSImage {
+        let bytesPerRow = width * 4
+        let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                            bytesPerRow: bytesPerRow, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
         draw(CGRect(x: 0, y: 0, width: width, height: height))
         NSGraphicsContext.restoreGraphicsState()
-        let image = NSImage(size: NSSize(width: width, height: height))
-        image.addRepresentation(rep)
+        var hasher = SHA256()
+        withUnsafeBytes(of: (Int32(width), Int32(height), UInt8(keepCPU ? 1 : 0))) { hasher.update(bufferPointer: $0) }
+        hasher.update(bufferPointer: UnsafeRawBufferPointer(start: ctx.data!, count: bytesPerRow * height))
+        let digest = Data(hasher.finalize())
+        if let cached = bitmapCache[digest] { return cached }
+        let cg = ctx.makeImage()!
+        let image = keepCPU ? NSImage(cgImage: cg, size: NSSize(width: width, height: height))
+                            : packImage(cg, width: width, height: height)
+        bitmapCache[digest] = image
         return image
     }
 
@@ -8585,9 +8718,6 @@ enum SceneBuilder {
     // are in metres, so the 3.072 m tile resolves grains down to 4 mm.
     private static func mineralFinish(base: (Int,Int,Int), concrete: Bool = false) -> NSImage {
         let n = 768
-        let rep = NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:n,pixelsHigh:n,
-            bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,
-            colorSpaceName:.deviceRGB,bytesPerRow:n*4,bitsPerPixel:32)!
         var seed:UInt64 = 0x42534754
         func grain() -> Float {
             seed = seed &* 6364136223846793005 &+ 1442695040888963407
@@ -8608,7 +8738,10 @@ enum SceneBuilder {
                 }
             }
         }
-        let pixels = rep.bitmapData!
+        let ctx = CGContext(data: nil, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        let pixels = ctx.data!.assumingMemoryBound(to: UInt8.self)
         for i in field.indices {
             let chip = grain()
             let delta = concrete ? field[i]*0.63+chip*6 : field[i]+chip*17+chip*chip*chip*14
@@ -8618,9 +8751,7 @@ enum SceneBuilder {
             pixels[4*i+2] = UInt8(clamping:base.2+k)
             pixels[4*i+3] = 255
         }
-        let image = NSImage(size:NSSize(width:n,height:n))
-        image.addRepresentation(rep)
-        return image
+        return packImage(ctx.makeImage()!, width: n, height: n)
     }
 
     private static func tileImage(base: NSColor, line: NSColor, lineWidth: CGFloat, noise: CGFloat,
@@ -8705,7 +8836,7 @@ enum SceneBuilder {
     }
 
     private static func skyImage(zenith: NSColor, horizon: NSColor, ground: NSColor, visibleSky: Bool) -> NSImage {
-        bitmap(width: 2048, height: 1024) { rect in
+        bitmap(width: 2048, height: 1024, keepCPU: true) { rect in
             let lower = CGRect(x: 0, y: 0, width: rect.width, height: rect.height / 2)
             let upper = CGRect(x: 0, y: rect.height / 2, width: rect.width, height: rect.height / 2)
             NSGradient(colors: [ground, ground, horizon], atLocations: [0, 0.9, 1], colorSpace: .sRGB)?

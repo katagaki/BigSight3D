@@ -1,4 +1,5 @@
 import AppKit
+import Metal
 import SceneKit
 
 final class GameView: SCNView, SCNSceneRendererDelegate {
@@ -36,7 +37,9 @@ final class GameView: SCNView, SCNSceneRendererDelegate {
 
     override init(frame: NSRect, options: [String: Any]? = nil) {
         super.init(frame: frame, options: options)
-        scene = SceneBuilder.makeScene(world: world)
+        SceneBuilder.textureDevice = device ?? MTLCreateSystemDefaultDevice()
+        scene = autoreleasepool { SceneBuilder.makeScene(world: world) }
+        SceneBuilder.textureDevice = nil
         handrailMaterial = scene?.rootNode.childNode(withName:"Moving handrails",recursively:false)?.geometry?.firstMaterial
         beltMaterial = scene?.rootNode.childNode(withName:"Moving treads",recursively:false)?.geometry?.firstMaterial
         plazaDisplay = scene?.rootNode.childNode(withName:"Plaza LED",recursively:false)
