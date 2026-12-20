@@ -1,0 +1,13 @@
+{
+  "name": "bigsight-pack-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "serve": "node serve.mjs",
+    "check": "node check.mjs"
+  },
+  "devDependencies": {
+    "pngjs": "^7.0.0",
+    "webgpu": "^0.6.2"
+  }
+}

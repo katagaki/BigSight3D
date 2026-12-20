@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Big Sight Explorer</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="bar">
+  <select id="places" aria-label="Go to"></select>
+  <details id="layers"><summary>Partitions, shutters and shades</summary><div id="layerList"></div></details>
+  <button id="fly" type="button" aria-pressed="false">Fly</button>
+</div>
+<div id="lift" hidden>
+  <button id="liftUp" type="button" aria-label="Lift up">▲</button>
+  <button id="liftDown" type="button" aria-label="Lift down">▼</button>
+</div>
+<div id="stick" hidden><div id="knob"></div></div>
+<div id="status"></div>
+<div id="message"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
