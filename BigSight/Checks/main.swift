@@ -1344,9 +1344,9 @@ verify(portalLights.count==8 && canopyCaps.count==4 && canopyCaps.allSatisfy { c
     let pair = portalLights.filter { simd_distance(P2($0.p0.x,$0.p0.z),centre)<0.5 }
     return pair.count==2 && simd_distance(pair[0].p0,pair[1].p0)>0.47
 },"Paired lamps on four entrance columns")
-let liftButtons = world.beams.filter { $0.mat == .portalLamp && abs($0.p0.z+236.37)<0.001 }
-verify(liftButtons.count==2 && liftButtons.allSatisfy { abs($0.p0.x-8.764)<0.001 } &&
-       abs(liftButtons[0].p0.y-liftButtons[1].p0.y)>0.15 &&
+let liftButtons = world.beams.filter { $0.mat == .dark && abs($0.p0.z+236.38)<0.001 }
+verify(liftButtons.count==3 && liftButtons.allSatisfy { abs($0.p0.x-8.99)<0.001 } &&
+       abs((liftButtons.map(\.p0.y).max() ?? 0)-(liftButtons.map(\.p0.y).min() ?? 0))>0.2 &&
        world.beams.filter { $0.mat == .yaguraLamp }.count==2,"Yagura call plate and paired lights")
 let hallDrops = world.gables.filter { $0.mat == .entranceShade }
 verify(hallDrops.reduce(0) { $0+$1.shadePanels } == 44 && hallDrops.allSatisfy { $0.ridge < 20 && $0.eave > 14 },"Entrance Hall shade tracks below glazing")
@@ -2168,7 +2168,9 @@ for (x,z,name,capacity) in galleryStores {
     }
     verify(seats.count == capacity,name+" chairs "+String(seats.count))
     if name == "Curry & Curry" {
-        let tops = world.prisms.filter { $0.mat == .curryAsh }
+        let tops = world.prisms.filter {
+            $0.mat == .curryAsh && abs($0.pts[0].x-tw(x,z))<13.2 && ($0.pts[0].y-z)*s > 0 && ($0.pts[0].y-z)*s < 7.6
+        }
         let window = tops.filter { $0.pts[0].y > z-2 }
         let middle = tops.filter { $0.pts[0].y < z-2 && $0.pts[0].y > z-5 }
         verify(window.count==12 && middle.count==6 && tops.count==24,"Curry window, shared and rear tables")
