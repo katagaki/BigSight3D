@@ -51,4 +51,6 @@ To refresh the exported model (macOS + Xcode), sync `BigSight/Shared` into `BigS
 
 ## Data & Licenses
 
-Shop names are fictional. Map data is derived from OpenStreetMap (ODbL) and MLIT Project PLATEAU Koto-ku 2023 (see `BigSight/Shared/Resources/context.json`). Three.js and Carbon icon licenses live in `BigSightWeb/public/`.
+Shop and transit operator names, logos and trademarks belong to their respective owners. The repository ships procedural approximations. For local builds and exports, place optional transparent PNGs such as `familymart.png` and `twr-rinkai.png` in the gitignored `BigSight/Shared/Resources/Logos/` folder or set `BIGSIGHT_LOGOS_DIR` to their directory. Missing images fall back automatically. Set `BIGSIGHT_PROCEDURAL_LOGOS=1` when rebuilding shared packs and web data to exclude local artwork.
+
+Storefronts approximate real tenants. The TFT model shows a selection of second-floor shops. Menus and layouts are illustrative. Map data is derived from OpenStreetMap (ODbL) and MLIT Project PLATEAU Koto-ku 2023 (see `BigSight/Shared/Resources/context.json`). Three.js and Carbon icon licenses live in `BigSightWeb/public/`.

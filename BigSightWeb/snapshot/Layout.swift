@@ -2064,7 +2064,7 @@ extension World {
                             for j in [2,6] { bar(hoop(j),V3(hoop(j).x,y,z),0.035) }
                         }
                         box(p.x-w/2,p.x+w/2,2.68,2.68+h,z-0.047,z+0.047,.canopy,solid:false)
-                        sign(welcome ? "ようこそ  海辺タウン" : "Bayleaf Promenade",p.x,y,z-0.055,yaw:north,width:w,height:h)
+                        sign(welcome ? "ようこそ  有明ガーデン" : "Ariake Garden Promenade",p.x,y,z-0.055,yaw:north,width:w,height:h)
                     }
                 }
                 if i==0 {
@@ -2288,7 +2288,7 @@ extension World {
             }
         }
         // Food court fronts face the through aisle on both sides.
-        let stores = ["Coffee Bucks","Curry & Curry","Rice Bowl","Garden Cafe","Noodle House","Bento Box","Post Office","Clinic"]
+        let stores = ["CoCo壱番屋","すき家","鮒忠","PRONTO","TFT内郵便局","Can★Do","翠苑","ニルワナム"]
         for (i,name) in stores.enumerated() {
             let x:Float = [-246,-227,-181,-162][i%4]
             let z:Float = i<4 ? -253 : -304
@@ -3308,7 +3308,7 @@ extension World {
             panel(81,1.94,y,0.035,0.018,0.03,.harborMaple)
         }
         panel(76.62,3.56,2,0.35,0.045,0.1,.harborMaple)
-        label("駅そば  Station Soba",76.62,2.18,0.107,3.47,0.32)
+        label("生蕎麦  いろり庵きらく",76.62,2.18,0.107,3.47,0.32)
         panel(74.61,0.39,0.1,2.24,0.025,0.04,.curryAsh)
         panel(77.51,1.69,0.1,0.32,0.012,0.024,.steel)
         for x:Float in [75.4,76.58] { panel(x,0.035,0.94,0.38,0.075,0.07,.steel) }
@@ -3331,8 +3331,8 @@ extension World {
         box(109,120,0,2.34,front-0.055,front-0.025,.rinkaiShopGlass)
         panel(114.5,11,2.34,0.85,0.04,0.12,.dark)
         for y:Float in [2.36,2.46] { panel(114.5,11,y,0.05,0.118,0.035,.safetyYellow) }
-        label("駅前珈琲  Station Coffee",111.18,2.81,0.12,4.14,0.56)
-        label("STATION COFFEE",117.66,2.81,0.12,4.08,0.56)
+        label("DOUTOR COFFEE",112.34,2.81,0.12,4.14,0.56)
+        label("DOUTOR COFFEE",117.66,2.81,0.12,3.84,0.56)
         for x:Float in [109.1,110.2,111.3,112.4,113.64,114.88,116.12,117.36,118.6,119.89] {
             panel(x,0.062,0.08,2.26,0,0.05,.steel)
         }
@@ -3776,7 +3776,7 @@ extension World {
         }
         for side:Float in [-1,1] {
             let x = center+side*2.28
-            sign(side>0 ? "Bayleaf Terrace" : "Bayleaf Shops",x,3.245,hz1-0.28,yaw:north,width:4.22,height:1.05)
+            sign(side>0 ? "Ariake Garden Map" : "Ariake Garden Shops",x,3.245,hz1-0.28,yaw:north,width:4.22,height:1.05)
             for i in -2...2 {
                 detail(x+Float(i)*1.055,0.044,2.71,1.07,hz1-0.31,0.064,.steel)
             }
@@ -4259,8 +4259,8 @@ extension World {
         box(x0 + 0.2, -204, d, d + 3, -171.2, z1, .wallPanel)
         sign("お手洗い  Toilets", -203.9, d + 2.5, -168.5, yaw: east, width: 2.6)
         box(-153, x1, d, d + 3, z0, -179.6, .wallPanel)
-        box(-153, x1, d + 2.4, d + 3, -179.6, -179.5, .pink, solid: false)
-        sign("Pocket Mart", -149.8, d + 2.7, -179.45, yaw: south, width: 4)
+        box(-153, x1, d + 2.4, d + 3, -179.6, -179.5, .ivory, solid: false)
+        sign("FamilyMart", -149.8, d + 2.7, -179.45, yaw: south, width: 6.4, height: 0.6)
         sign("きっぷうりば  Tickets", -156.3, d + 3.4, -168.5, yaw: east, width: 3)
         sign("有明フロンティアビル  Ariake Frontier Building  →", -200, d + 2.6, -220.6, yaw: south, width: 6)
 
@@ -4611,7 +4611,7 @@ extension World {
             // Short return at the inner end of each diagonal partition.
             block(26.47,27.57,s*11.03,s*12.31,0,4.6,.wallPanel,true)
             block(28.35,30.08,s*13.05,s*13.16,2.62,3.04,.dark)
-            let text = s<0 ? "Sky Dining   •   EV 1–3" : "801–803   •   EV 4–5"
+            let text = s<0 ? "Al Porto   •   EV 1–3" : "801–803   •   EV 4–5"
             sign(text,29.22,y+2.83,s*12.97,yaw:s<0 ? south : north,width:2.24,height:0.34)
             sign("804   •   805",-28.72,y+2.61,15.02*s,yaw:s<0 ? north : south,width:1.97,height:0.32)
             block(-29.69,-27.75,14.9*s,14.95*s,2.45,3.31,.bayTrim)
@@ -5247,8 +5247,8 @@ extension World {
         let bay = pts(-18.9,-27.48,-18.9,-31,-14.7,-31,-5.3,-39.7,
                       5.3,-39.7,14.7,-31,13.5,-31,13.5,-27.48)
         let privateRoom = rect(-18.9,-11.62,-31,-27.48)
-        area("Sky Dining Private Room","空の食堂 個室",5,privateRoom,.tower,label:false)
-        area("Sky Dining","空の食堂",5,bay,.tower)
+        area("Al Porto Private Room","アルポルト 個室",5,privateRoom,.tower,label:false)
+        area("Al Porto","アルポルト",5,bay,.tower)
         overlay(bay,.diningFloor,y:y+0.081,t:0.023)
         prism(bay,y+3.84,y+4.03,.diningCeiling,solid:false)
         wallX(z:-27.48,-18.9,13.5,y,y+4.6,.officeWall,t:0.15)
@@ -5263,7 +5263,7 @@ extension World {
         wallZ(x:13.5,-31,-27.48,y,y+4.6,.cedar,doors:[Door(-29.31,1.88,2.63)],t:0.16)
         part(13.48,-29.3,1.9,3.35,3.01,3.81,.cedar)
         part(13.62,-29.27,0.08,2.6,2.67,3,.ivory)
-        sign("空の食堂  Sky Dining",13.68,y+2.82,-29.27,yaw:east,width:2.46,height:0.29)
+        sign("アルポルト  Al Porto",13.68,y+2.82,-29.27,yaw:east,width:2.46,height:0.29)
         for s:Float in [-1,1] {
             let z = -29.31+s*0.94
             part(13.51,z,0.23,0.065,0.11,2.65,.rail)
@@ -6796,7 +6796,7 @@ extension World {
             if sx > 0 && sz < 0 && (normal.y == -1 || normal.x == -1) {
                 let board = p(0,8.08)
                 block(-2.46,2.46,level(3),level(5),7.86,0.2,.shellMetal)
-                sign("Open Mart pier",board.x,level(4),board.y,
+                sign("7-Eleven pier",board.x,level(4),board.y,
                      yaw:normal.y == -1 ? north : west,width:4.87,height:1.82)
             }
             if entry {
@@ -7817,7 +7817,7 @@ extension World {
             box(-88.52,-60.28,d+y,d+y+0.055,16.84,16.9,.stageMaple,solid:false)
         }
         for x in doors {
-            sign("PLAZA COFFEE",x,d+3.62,16.85,yaw:north,width:6.2)
+            sign("TULLY’S COFFEE",x,d+3.57,16.85,yaw:north,width:5.65,height:0.84)
             box(x-1.1,x+1.1,d+2.59,d+2.79,17.09,17.43,.dark,solid:false)
             box(x-0.13,x+0.13,d+2.64,d+2.73,17.05,17.1,.steel,solid:false)
             overlay(rect(x-0.99,x+0.99,16.54,18.03),.dark,y:d+0.035,t:0.012)
@@ -7913,7 +7913,7 @@ extension World {
             columns(xs:[x],zs:[16.36],d,d+0.68,size:0.11,round:true,mat:.dark)
             columns(xs:[x],zs:[16.36],d+0.68,d+0.76,size:0.42,round:true,mat:.velour)
         }
-        area("Plaza Coffee","プラザコーヒー",1,rect(-88.5,-60.3,17.35,25),.tower)
+        area("Tully’s Coffee","タリーズコーヒー",1,rect(-88.5,-60.3,17.35,25),.tower)
     }
 
     // Waterfront end of the service range. The two recessed doors face
@@ -8192,7 +8192,10 @@ extension World {
             box(door.center-1.13,door.center+1.13,d+2.53,d+2.76,-17.52,-17.18,.dark,solid:false)
         }
         box(-74.4,-50.9,d+2.84,d+4.18,-17.57,-16.96,.wallPanel,solid:false)
-        sign("OPEN MART",-62.65,d+3.47,-16.93,yaw:south,width:23.32)
+        sign("7-Eleven stripes",-62.65,d+3.47,-16.93,yaw:south,width:23.32,height:1.14)
+        for door in doors {
+            sign("7-Eleven",door.center,d+3.47,-16.91,yaw:south,width:1.28,height:1.14)
+        }
         for z: Float in [-23.7,-21.3,-18.9] {
             box(-73.9,-51.4,d+3.89,d+4.23,z-0.16,z+0.16,.light,solid:false)
         }
@@ -8208,7 +8211,7 @@ extension World {
                 }
             }
         }
-        area("Open Mart Event Plaza","オープンマート イベントプラザ店",1,rect(-74.3,-51,-25,-17.35),.tower)
+        area("7-Eleven Event Plaza","セブン‐イレブン イベントプラザ店",1,rect(-74.3,-51,-25,-17.35),.tower)
     }
 
     // 1F facility guide. Registration uses the two pairs of tower shafts.
@@ -10084,14 +10087,15 @@ extension World {
             sign("COPY  "+String(i+1),68.11,d+1.78,z,yaw:east,width:0.8,height:0.34)
         }
 
-        // Day Shop. Open sliding doors with sidelights, checkouts and shelving.
-        area("Day Shop Entrance","デイショップ エントランス店",1,rect(101,118,13,21),.tower)
+        // LAWSON. Open sliding doors with sidelights, checkouts and shelving.
+        area("LAWSON Entrance","ローソン エントランス店",1,rect(101,118,13,21),.tower)
         overlay(rect(101,118,13,21),.southStone,y:d+0.07,t:0.005)
         glass(101,108,13)
         glass(111,118,13)
         detail(101,118,2.55,3.56,12.94,13.18,.stageMaple)
         detail(101,118,2.56,3.24,12.74,12.94,.southGlow)
-        sign("Day Shop",109.5,d+2.9,12.72,yaw:north,width:17,height:0.68)
+        sign("LAWSON bands",109.5,d+2.9,12.72,yaw:north,width:17,height:0.68)
+        sign("LAWSON",109.5,d+2.96,12.71,yaw:north,width:3.4,height:0.54)
         for z: Float in [15.3,17.68,20.43] {
             display(102,107.4,z,5,.ivory)
             display(111.6,116.95,z,5,.ivory)
@@ -10109,9 +10113,9 @@ extension World {
         }
         display(105.4,107.18,12.52,3,.steel)
 
-        // BREW. Suspended dark header over the timber counter and an
+        // PRONTO. Suspended dark header over the timber counter and an
         // open seating bay at the North Concourse end.
-        area("BREW","ブリュー",1,rect(118,137.5,10.4,21),.tower)
+        area("PRONTO","プロント",1,rect(118,137.5,10.4,21),.tower)
         overlay(rect(118,137.5,13,21),.southStone,y:d+0.07,t:0.005)
         box(118,127,d,d+3.56,15.5,15.72,.brick)
         shade(122.35,11.05,6.85,1.47)
@@ -10126,7 +10130,7 @@ extension World {
                 detail(x-0.77,x+0.44,y,y+0.017,15.39,15.4,.ivory)
             }
         }
-        sign("BREW",122.38,d+2.987,10.34,yaw:north,width:2.5,height:0.37)
+        sign("PRONTO",122.38,d+2.987,10.34,yaw:north,width:2.5,height:0.37)
         // Espresso machine, stacks of cups, syrups and the lit work surface.
         box(118.15,126.9,d,d+1.03,14.55,15.48,.cafeOak)
         detail(118.15,126.9,1.03,1.09,14.55,15.48,.steel)
@@ -11423,10 +11427,10 @@ extension World {
             }
         }
         sign("レストラン街  Restaurant Street",108.6,3.6,-48,yaw:west,width:7)
-        streetDining("Seaside Cafeteria","海辺の食堂",42.55,10,-1,27.9,10,120,.teal)
-        streetDining("Coffee Bucks","コーヒーバックス",21.6,15,1,13.8,27,150,.wood)
-        streetDining("Udon & Rice","うどんとおむすび",34,15,1,11,23.1,102,.cedar)
-        streetDining("Garden Bistro","ガーデンビストロ",61,15,1,22,13.3,154,.brick)
+        streetDining("Cafeteria Mermaid","カフェテリアマーメイド",42.55,10,-1,27.9,10,120,.teal)
+        streetDining("Starbucks","スターバックス",21.6,15,1,13.8,27,150,.wood)
+        streetDining("Daikichi","うどんとおむすび大吉",34,15,1,11,23.1,102,.cedar)
+        streetDining("Hibiya Matsumotoro","日比谷マツモトロー",61,15,1,22,13.3,154,.brick)
         area("Restaurant Street","レストラン街",0,street,.tower)
     }
 
@@ -11434,7 +11438,7 @@ extension World {
                               _ width:Float,_ depth:Float,_ capacity:Int,_ trim:Mat) {
         let c = World.deck-0.8, half = width/2
         let long = depth > width
-        let coffee = name == "Coffee Bucks", red = name == "Garden Bistro"
+        let coffee = name == "Starbucks", red = name == "Hibiya Matsumotoro"
         func p(_ u:Float,_ v:Float) -> P2 { streetPoint(t+u,front+side*v) }
         func patch(_ l:Float,_ r:Float,_ a:Float,_ b:Float) -> [P2] {
             [p(l,a),p(r,a),p(r,b),p(l,b)]
@@ -11504,7 +11508,7 @@ extension World {
                 part(x,-0.27,0.063,0.24,2.88+h,0.048,.dark)
             }
             let arch = p(0,-0.398)
-            sign("Garden Bistro",arch.x,3.24,arch.y,yaw:yaw,width:2.38,height:0.48)
+            sign("Hibiya Matsumotoro",arch.x,3.24,arch.y,yaw:yaw,width:2.38,height:0.48)
             part(0,-0.76,2.57,1.21,0.068,0.018,.grass)
             for j in -3...3 {
                 part(Float(j)*3.12,depth/2,0.14,depth,0.079,0.004,.wood)
@@ -11518,7 +11522,7 @@ extension World {
                 }
             }
         } else {
-            sign(coffee ? "COFFEE BUCKS" : jp+"   "+name,board.x,3.61,board.y,yaw:yaw,width:coffee ? 6 : 10,height:0.94)
+            sign(coffee ? "STARBUCKS" : jp+"   "+name,board.x,3.61,board.y,yaw:yaw,width:coffee ? 6 : 10,height:0.94)
         }
         if long {
             for h:Float in [-1,1] {
@@ -18357,7 +18361,7 @@ extension World {
         part(5.47,12.04,5.83,7.21,2.37,3.62,.slatWood)
         part(5.57,11.94,5.96,6.1,2.33,2.37,.southGlow)
         let c = p(8.75,5.8)
-        sign("Bento Break   お弁当",c.x,y+2.86,c.y,yaw:3 * .pi/4,width:4.56,height:0.66)
+        sign("South Bento Stand   お弁当",c.x,y+2.86,c.y,yaw:3 * .pi/4,width:4.56,height:0.66)
         for t:Float in [0.2,4.31,8.42,12.53,16.64,20.75] {
             for n:Float in [1.9,4.34] {
                 part(t,t+3.82,n-0.056,n+0.056,3.59,3.63,.steel)
@@ -18429,7 +18433,7 @@ extension World {
         floor(extensionDeck,y:u,.slab,rail:false)
         prism(extensionDeck,u-0.85,u-0.8,.southCove,solid:false)
         let room = [p(5.8,0),p(end,0),p(end,back),p(inside,back),p(inside,bend),p(5.8,bend)]
-        area("Bay Kitchen","ベイキッチン",2,room,.south)
+        area("FOOD SQUARE","フードスクエアー",2,room,.south)
         overlay(room,.terrazzo,y:u+0.048,t:0.022)
         prism(room,u+3.36,u+3.57,.ceiling)
         wall(p(end,0),p(end,back),u,u+3.36,.pierPane,t:0.12)
@@ -18448,14 +18452,14 @@ extension World {
         wall(p(5.8,0),p(5.8,bend),u,u+3.36,.pierPane,doors:[Door(3.78,2.64,2.58)],t:0.11)
         for n:Float in [0.1,2.4,5.16,7.16] { part(5.68,5.92,n-0.056,n+0.056,0,3.36,.steel) }
         part(5.58,5.92,1.24,6.32,2.58,3.32,.slatWood)
-        board("BAY KITCHEN   ベイキッチン",5.55,3.78,2.96,.pi/4,4.73,0.62)
+        board("FOOD SQUARE   フードスクエアー",5.55,3.78,2.96,.pi/4,4.73,0.62)
         wall(p(0,2.12),p(5.8,2.12),u,u+3.24,.clearPane,doors:[Door(3.16,4.26,2.65)],t:0.1)
         for t:Float in [0.98,5.34] { part(t-0.055,t+0.055,2.03,2.21,0,2.7,.steel) }
         part(0,5.8,2,2.23,2.65,2.77,.steel)
         part(0,5.8,0,2.24,3.21,3.33,.canopy)
         part(1,5.25,0.91,1.05,3.18,3.21,.southGlow)
         // Two independent pickup bays. Shop and counter names are fictitious.
-        for (c,title,tint) in [(Float(9.85),"Noodle Bay   中華そば",Mat.red),(14.75,"Pier Burger   バーガー",Mat.teal)] {
+        for (c,title,tint) in [(Float(9.85),"RAMEN   中華そば",Mat.red),(14.75,"BURGERS   バーガー",Mat.teal)] {
             part(c-2.41,c+2.41,5.35,7.14,0,1.02,.cafeOak,true)
             part(c-2.41,c+2.41,5.25,7.14,1.02,1.1,.ivory)
             part(c-2.41,c+2.41,5.32,5.35,0.08,0.21,.pierFrame)
@@ -20678,7 +20682,7 @@ extension World {
         block(0,-0.265,2.18,0.03,0.54,1.57,.dark)
         block(0,0,2.21,0.58,1.83,0.32,.dark)
         block(0,0.296,2.14,0.018,1.87,0.24,.fabricLight)
-        sign("Curry & Curry   Dining",cx,d+1.99,cz+0.312,yaw:south,width:2.07,height:0.217)
+        sign("カレーショップ C&C Dining",cx,d+1.99,cz+0.312,yaw:south,width:2.07,height:0.217)
         for s:Float in [-1,1] {
             block(s*1.076,0.264,0.028,0.032,0.54,1.29,.dark)
             block(s*1.074,0,0.012,0.49,0.54,1.29,.sampleGlass)
@@ -20777,7 +20781,7 @@ extension World {
         }
     }
 
-    // Harbor Kitchen, East 2F. Local u increases to the viewer's left
+    // Tokyo Bay Kitchen, East 2F. Local u increases to the viewer's left
     // when approaching the serving line from the Galleria.
     private func harborFixtures(_ x:Float,_ front:Float) {
         let d = World.deck
@@ -21147,11 +21151,11 @@ extension World {
         // The 2F plan places each dining room between partition lines
         // about 25 grid metres apart. Row counts are tables per wing.
         let shops:[(Float,String,String,[Int])] = side > 0
-            ? [(324.8,"Harbor Kitchen","港キッチン",[14,14,10]),
-               (412.7,"Market Diner","市場食堂",[18,18,13])]
-            : [(281.2,"Pocket Mart","ポケットマート ガレリア店",[]),
-               (368.7,"GALLERY CAFÉ","ギャラリーカフェ",[14,14,10]),
-               (456.65,"Curry & Curry","カレー＆カレー",[12,12,9])]
+            ? [(324.8,"Tokyo Bay Kitchen","東京ベイキッチン",[14,14,10]),
+               (412.7,"Tsukiji Shokudo Genchan","築地食堂 源ちゃん",[18,18,13])]
+            : [(281.2,"FamilyMart","ファミリーマート BSガレリア店",[]),
+               (368.7,"Royal Cafeteria","ロイヤルキャフェテリア",[14,14,10]),
+               (456.65,"C&C Dining","カレーショップC&Cダイニング",[12,12,9])]
         let rear = front+side*7.58
         var cuts: [[Float]] = shops.map { x,_,_,rows in
             let w:Float = rows.isEmpty ? 3.34 : 12.55
@@ -21172,8 +21176,8 @@ extension World {
         for (a,b) in EastGalleriaGrid.arcades(side) { galleryArcade(a,b,front,side) }
         for shop in shops {
             let (x,title,jp,rows) = shop
-            let store = rows.isEmpty, galleryCafe = title == "GALLERY CAFÉ"
-            let curry = title.contains("Curry & Curry"), bay = title.contains("Harbor Kitchen")
+            let store = rows.isEmpty, galleryCafe = title == "Royal Cafeteria"
+            let curry = title.contains("C&C Dining"), bay = title.contains("Tokyo Bay Kitchen")
             let half:Float = store ? 3.3 : 12.5
             let door:Float = store ? x+1.64 : x
             let face = front-side*0.12
@@ -21206,15 +21210,11 @@ extension World {
                 }
             }
             part(0,-0.12,2*half,0.42,2.8,0.88,store ? .canopy : .dark)
-            if store {
-                part(0,-0.34,2*half,0.03,3.51,0.15,.cedar)
-                part(0,-0.34,2*half,0.03,2.81,0.09,.wood)
-            }
             if curry {
                 part(0,-0.697,3.74,0.726,2.81,0.71,.dark)
                 sign(title,x,d+3.16,front+1.078,yaw:yaw,width:5.24,height:0.59)
             } else {
-                sign(title,x,d+3.21,front-side*0.37,yaw:yaw,width:store ? 3.9 : 8.6,height:store ? 0.62 : 0.83)
+                sign(title,x,d+(store ? 3.24 : 3.21),front-side*0.37,yaw:yaw,width:store ? 6.6 : 8.6,height:store ? 0.88 : 0.83)
             }
             for u in stride(from:-half+0.8,to:half,by:1.6) where !bay && !curry {
                 for v:Float in [1.05,3.8,6.6] {
@@ -21366,13 +21366,13 @@ extension World {
         }
     }
 
-    // Dim Sum Terrace, above the East 7/8 end of the Galleria. Dimensions are fitted
+    // Le Parc, above the East 7/8 end of the Galleria. Dimensions are fitted
     // to the existing deck and roof grid. The venue publishes 170 seats.
     private func dimSumTerrace() {
         let d = World.deck, y: Float = 10.5
         let site = rect(518.5,533,-21,13.4)
         floor(site,y:y,.slab,rail:false)
-        area("Dim Sum Terrace","飲茶テラス",Area.mezzanine,
+        area("Le Parc","香港飲茶楼 ル・パルク",Area.mezzanine,
              pts(518.5,-21,533,-21,533,13.4,518.5,13.4,518.5,5.09,
                  517.25,5.09,517.25,1.41,518.5,1.41),.east)
         overlay(rect(518.5,521.1,-21,13.4),.terrazzo,y:y)
@@ -21395,7 +21395,7 @@ extension World {
         for z: Float in [8.95,11.65] {
             box(506.55,506.61,d+3.48,19.7,z,z+0.045,.rail,solid:false)
         }
-        sign("3F  飲茶テラス  Dim Sum Terrace  ↗",506.6,d+3.25,10.3,yaw:west,width:3.2)
+        sign("3F  香港飲茶楼 ル・パルク  Le Parc  ↗",506.6,d+3.25,10.3,yaw:west,width:3.2)
         wallZ(x:521.1,-21,13.4,y,20,.clearPane,doors:[Door(3.1,3.4,3.1)],t:0.09)
         wallZ(x:532.88,-21,13.4,y,20,.clearPane,t:0.09)
         let ridge: Float = -3.8
@@ -21418,15 +21418,15 @@ extension World {
                 }
             }
         }
-        sign("DIM SUM TERRACE",520.74,17.55,1.3,yaw:west,width:9.4)
-        sign("飲茶テラス",520.72,15.51,8.14,yaw:west,width:2.7)
-        sign("麺",520.72,15.51,-15.4,yaw:west,width:2.7)
-        sign("飲茶テラス  Dim Sum Terrace",520.95,y+3.17,3.1,yaw:west,width:3.8)
+        sign("HONG KONG EXPRESS",520.74,17.55,0.25,yaw:west,width:8.1,height:1.14)
+        sign("香港飲茶楼",520.72,15.51,5.88,yaw:west,width:2.15,height:9.7)
+        sign("香港飲茶楼",520.72,15.51,-13.48,yaw:west,width:2.15,height:9.7)
+        sign("香港飲茶楼 ル・パルク  Le Parc",520.95,y+3.17,3.1,yaw:west,width:3.8)
 
         // Counter, menu screens and warming trays along the north end.
         box(521.2,532.8,y,y+4.55,-21,-19.65,.wallPanel)
         box(521.2,532.8,y+3.29,y+3.64,-19.68,-19.42,.red,solid:false)
-        sign("DIM SUM TERRACE",527,y+3.43,-19.38,yaw:south,width:4.75)
+        sign("LE PARC",527,y+3.43,-19.38,yaw:south,width:4.75)
         box(522,532.1,y,y+1.04,-18,-17.1,.wood)
         box(521.9,532.2,y+1.04,y+1.13,-18.12,-16.99,.steel)
         for j in 0..<6 {
@@ -23838,7 +23838,7 @@ extension World {
             Teleport(name: "Connecting Bridge", pos: V3(190.55,d,-54.44), yaw: -2.167, pitch: 0),
             Teleport(name: "East Galleria Crosswalk", pos: V3(eastX(343),d,-3.8), yaw: -1.73, pitch: 0.08),
             Teleport(name: "East 2 Lobby", pos: V3(eastX(360.75),0,2), yaw: .pi, pitch: 0.05),
-            Teleport(name:"Dim Sum Terrace · East 3F",pos:V3(eastX(527),10.5,3.5),yaw:0,pitch:0.07),
+            Teleport(name:"Le Parc · East 3F",pos:V3(eastX(527),10.5,3.5),yaw:0,pitch:0.07),
             Teleport(name:"East Galleria Benches",pos:V3(eastX(488),d,-3.8),yaw:-1.57,pitch:0.14),
             Teleport(name:"West 5F Meeting Rooms",pos:V3(47.45,World.westFifth,114),yaw:.pi,pitch:-0.04),
             Teleport(name:"West 4 Meeting Room 3",pos:V3(25.4,World.westFifth,148.4),yaw:-2.03,pitch:-0.13),
@@ -23868,7 +23868,7 @@ extension World {
         }
         let lot = EastLot.point(34,-2)
         teleports.append(Teleport(name:EastLot.name,pos:V3(lot.x,0,lot.y),yaw:-0.20,pitch:0.025))
-        teleports.append(Teleport(name:"Plaza Coffee",pos:V3(-74.4,d,6),yaw:.pi,pitch:0.09))
+        teleports.append(Teleport(name:"Tully’s Coffee",pos:V3(-74.4,d,6),yaw:.pi,pitch:0.09))
         teleports.append(Teleport(name:"Waterfront Terrace",pos:V3(-54,d,0),yaw:.pi/2,pitch:0.21))
         teleports.append(Teleport(name:"Central Terminal",pos:V3(0.6,0.24,-43.5),yaw:0,pitch:0.035))
         teleports.append(Teleport(name:"Tower Arrival Hall",pos:V3(0.6,0,-27.6),yaw:.pi,pitch:0.05))
@@ -23876,20 +23876,20 @@ extension World {
         teleports.append(Teleport(name:"Reception Entrance",pos:V3(34.9,0,-23.15),yaw:1.64,pitch:0.05))
         teleports.append(Teleport(name:"Information Counter",pos:V3(60,d,-6.5),yaw:0,pitch:0.04))
         teleports.append(Teleport(name:"Visitor & Business Center",pos:V3(75,d,6.9),yaw:.pi,pitch:0.03))
-        teleports.append(Teleport(name:"Day Shop Entrance",pos:V3(109.5,d,4.5),yaw:.pi,pitch:0.03))
-        teleports.append(Teleport(name:"BREW",pos:V3(122,d,4),yaw:.pi,pitch:0.03))
+        teleports.append(Teleport(name:"LAWSON Entrance",pos:V3(109.5,d,4.5),yaw:.pi,pitch:0.03))
+        teleports.append(Teleport(name:"PRONTO",pos:V3(122,d,4),yaw:.pi,pitch:0.03))
         teleports.append(Teleport(name:"Service Corner",pos:V3(73.4,d,-10.7),yaw:0,pitch:0.03))
         teleports.append(Teleport(name:"South Concourse · West Halls",pos:V3(65.6,d,22.4),yaw: 3 * .pi/4,pitch:0.04))
         teleports.append(Teleport(name:"North Concourse",pos:V3(122.54,d,-48.85),yaw:-.pi/4,pitch:0.065))
-        teleports.append(Teleport(name:"Harbor Kitchen",pos:V3(eastX(324.8),d,15.82),yaw:-1.47,pitch:-0.12))
-        teleports.append(Teleport(name:"Gallery Café",pos:V3(eastX(368.7),d,-17.9),yaw:0,pitch:0.07))
-        teleports.append(Teleport(name:"Market Diner",pos:V3(eastX(412.7),d,15.82),yaw:1.48,pitch:-0.12))
-        teleports.append(Teleport(name:"Curry & Curry",pos:V3(eastX(456.65),d,-23.42),yaw:-1.66,pitch:-0.1))
-        teleports.append(Teleport(name:"Pocket Mart Galleria",pos:V3(eastX(282.84),d,-17.4),yaw:0.27))
+        teleports.append(Teleport(name:"Tokyo Bay Kitchen",pos:V3(eastX(324.8),d,15.82),yaw:-1.47,pitch:-0.12))
+        teleports.append(Teleport(name:"Royal Cafeteria",pos:V3(eastX(368.7),d,-17.9),yaw:0,pitch:0.07))
+        teleports.append(Teleport(name:"Tsukiji Shokudo Genchan",pos:V3(eastX(412.7),d,15.82),yaw:1.48,pitch:-0.12))
+        teleports.append(Teleport(name:"C&C Dining",pos:V3(eastX(456.65),d,-23.42),yaw:-1.66,pitch:-0.1))
+        teleports.append(Teleport(name:"FamilyMart Galleria",pos:V3(eastX(282.84),d,-17.4),yaw:0.27))
         for (name,t,w,yaw): (String,Float,Float,Float) in [
-            ("Restaurant Street",24,12.5,-.pi/4),("Seaside Cafeteria",42.55,11.9,.pi/4),
-            ("Coffee Bucks",21.6,16.5,-3 * .pi/4),("Udon & Rice",34,16.5,-3 * .pi/4),
-            ("Garden Bistro",61,16.5,-3 * .pi/4)] {
+            ("Restaurant Street",24,12.5,-.pi/4),("Cafeteria Mermaid",42.55,11.9,.pi/4),
+            ("Starbucks",21.6,16.5,-3 * .pi/4),("Daikichi",34,16.5,-3 * .pi/4),
+            ("Hibiya Matsumotoro",61,16.5,-3 * .pi/4)] {
             let pt = streetPoint(t,w)
             teleports.append(Teleport(name:name,pos:V3(pt.x,0,pt.y),yaw:yaw,pitch:-0.04))
         }
@@ -23984,7 +23984,7 @@ extension World {
         teleports.append(Teleport(name:"South 4F Rail Outlook",pos:V3(1.46,u,327.8),yaw:-1.99,pitch:-0.13))
         teleports.append(Teleport(name:"7F Lobby North",pos:V3(-9.9,43.55,-23.7),yaw:-1.4,pitch:0.012))
         teleports.append(Teleport(name:"7F Lobby South",pos:V3(9.16,43.55,23.08),yaw:1.86,pitch:0.015))
-        teleports.append(Teleport(name:"Sky Dining",pos:V3(7.83,52.6,-31.55),yaw:0.75,pitch:-0.045))
+        teleports.append(Teleport(name:"Al Porto",pos:V3(7.83,52.6,-31.55),yaw:0.75,pitch:-0.045))
         teleports.append(Teleport(name:"8F Meeting Corridor",pos:V3(19.78,52.6,28.7),yaw:1.56,pitch:0.016))
         teleports.append(Teleport(name:"Plaza Glass Canopy",pos:V3(0.8,d,-116.48),yaw:2.98,pitch:0.315))
         teleports.append(Teleport(name:"East 2 Moving Walks",pos:V3(eastX(393),d,-3.825),yaw:.pi/2,pitch:-0.17))
@@ -24017,7 +24017,7 @@ extension World {
         teleports.append(Teleport(name:"Terrace Lift",pos:V3(-103.9,d,31.2),yaw:west,pitch:0))
         teleports.append(Teleport(name:"West–South Rooftop Link",pos:V3(-66.08,u,197),yaw:.pi,pitch:0.08))
         let dining = Self.southDiningPoint(6.45,3.32)
-        teleports.append(Teleport(name:"Bay Kitchen",pos:V3(dining.x,u,dining.y),yaw:1.16,pitch:-0.04))
+        teleports.append(Teleport(name:"FOOD SQUARE",pos:V3(dining.x,u,dining.y),yaw:1.16,pitch:-0.04))
         let lounge = Self.southDiningPoint(18.72,4.33)
         teleports.append(Teleport(name:"South Rest Area",pos:V3(lounge.x,World.southLanding,lounge.y),yaw:-2.46,pitch:-0.07))
         teleports.append(Teleport(name:"South Vending Corner",pos:V3(-63.35,World.southLanding,233.8),yaw:2.69,pitch:-0.13))
@@ -24103,9 +24103,9 @@ extension World {
         teleports.append(Teleport(name:"Event Plaza Roof",pos:V3(-104,31,-76),yaw:-2.681,pitch:-0.115,fly:true))
         teleports.append(Teleport(name:"Event Plaza Towers",pos:V3(-111,21,-41),yaw:-2.08,pitch:-0.28,fly:true))
         teleports.append(Teleport(name:"Waterfront Driveway",pos:V3(-121,6.2,-57),yaw:-2.25,pitch:0.12,fly:true))
-        teleports.append(Teleport(name:"Curry Display",pos:V3(eastX(459.27),d,-17.94),yaw:0,pitch:-0.19))
-        teleports.append(Teleport(name:"Harbor Pickup",pos:V3(eastX(324.8),d,13.62),yaw:.pi,pitch:0.057))
-        teleports.append(Teleport(name:"Curry Window Aisle",pos:V3(eastX(467.85),d,-23.415),yaw:1.49,pitch:-0.095))
+        teleports.append(Teleport(name:"C&C Display",pos:V3(eastX(459.27),d,-17.94),yaw:0,pitch:-0.19))
+        teleports.append(Teleport(name:"Tokyo Bay Kitchen Pickup",pos:V3(eastX(324.8),d,13.62),yaw:.pi,pitch:0.057))
+        teleports.append(Teleport(name:"C&C Window Aisle",pos:V3(eastX(467.85),d,-23.415),yaw:1.49,pitch:-0.095))
         teleports.append(Teleport(name:"Pier Fishing Walk",pos:V3(-137,0,327),yaw:0.66,pitch:-0.084))
         teleports.append(Teleport(name:"TFT East Atrium",pos:V3(-194,d,-272),yaw:1.38,pitch:0.24))
         teleports.append(Teleport(name:"TFT Food Court",pos:V3(-194,d,-256),yaw:1.22,pitch:0))

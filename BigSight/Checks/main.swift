@@ -629,10 +629,10 @@ do {
     verify(exits.count == 1 && lamps.count == 1 && exits[0].yaw == lamps[0].yaw &&
            abs(exits[0].pos.x-lamps[0].pos.x) < 0.08 && exits[0].pos.z > lamps[0].pos.z &&
            abs(exits[0].pos.y-lamps[0].pos.y) < 0.05,"Rinkai exit lamp faces the gates inside the centre strip")
-    let directories = world.signs.filter { $0.text.hasPrefix("Bayleaf ") && $0.pos.z < -514 }.sorted { $0.pos.x > $1.pos.x }
+    let directories = world.signs.filter { $0.text.hasPrefix("Ariake Garden ") && $0.pos.z < -514 }.sorted { $0.pos.x > $1.pos.x }
     let lockerNotice = world.signs.filter { $0.text == "R03 coin locker notice" }
     let post = RinkaiPlan.exitB.center
-    verify(directories.map { $0.text } == ["Bayleaf Terrace","Bayleaf Shops"] && lockerNotice.count == 1 &&
+    verify(directories.map { $0.text } == ["Ariake Garden Map","Ariake Garden Shops"] && lockerNotice.count == 1 &&
         abs(lockerNotice[0].pos.x-post) < 0.01 && lockerNotice[0].width < 0.36 &&
         cos(lockerNotice[0].yaw) < -0.999 && directories.allSatisfy {
             abs(abs($0.pos.x-post)-2.28) < 0.01 && cos($0.yaw) < -0.999 &&
@@ -903,7 +903,7 @@ for (letter,door) in RinkaiPlan.exits where letter != "B" {
     },"Rinkai exit "+letter+" sign visible from the tactile junction and street")
 }
 let concourseSigns = world.signs.filter { $0.pos.y>0 && (-541 ... -536).contains($0.pos.z) }
-let shopOrder = ["駅そば  Station Soba","きっぷうりば  Tickets","改札  Ticket Gate","駅前珈琲  Station Coffee"]
+let shopOrder = ["生蕎麦  いろり庵きらく","きっぷうりば  Tickets","改札  Ticket Gate","DOUTOR COFFEE","DOUTOR COFFEE"]
 let frontages = concourseSigns.filter { shopOrder.contains($0.text) && cos($0.yaw)>0 }
 verify(frontages.sorted { $0.pos.x<$1.pos.x }.map(\.text)==shopOrder,"Rinkai Exit C to A storefront and ticket order")
 verify(concourseSigns.filter { $0.text=="食券" && $0.pos.x>78 && $0.pos.x<80 }.count==2,"Rinkai two soba order terminals")
@@ -943,7 +943,7 @@ walk("Rinkai paid tactile link between escalator landings",from:V3(70.6,0,-545.2
      expectY:0,area:"Kokusai-Tenjijo Station",tolerance:0.2)
 walk("Rinkai locker banks",from:V3(99.3,0,-535.7),[(108.02,-535.7),(108.02,-534.7),(108.02,-535.7),(117.4,-535.7),(117.4,-534.7),(117.4,-535.7),(131,-535.7),(131,-538.4)],expectY:0,area:"Kokusai-Tenjijo Station",tolerance:0.2)
 func checkPromenadeCover() {
-    let banners = world.signs.filter { $0.text=="ようこそ  海辺タウン" || $0.text=="Bayleaf Promenade" }
+    let banners = world.signs.filter { $0.text=="ようこそ  有明ガーデン" || $0.text=="Ariake Garden Promenade" }
     verify(banners.count==2 && banners.allSatisfy {
         $0.yaw == Float.pi && abs($0.pos.y-($0.height ?? 0)/2-2.68)<0.001 && (-374 ... -362).contains($0.pos.z)
     },"Promenade welcome and directory face arriving pedestrians above the walkway")
@@ -1179,13 +1179,13 @@ if let index = world.teleports.firstIndex(where: { $0.name == "Information Count
     print("Information startArea",index+1)
 }
 for (name,x,z,end) in [("Visitor & Business Center",Float(75),Float(6.9),Float(17.6)),
-                       ("Day Shop Entrance",109.5,4.5,18.7),("BREW",131.5,4,18.6),("Service Corner",73.4,-10.7,-23.5)] {
+                       ("LAWSON Entrance",109.5,4.5,18.7),("PRONTO",131.5,4,18.6),("Service Corner",73.4,-10.7,-23.5)] {
     walk(name+" enter",from:V3(x,d,z),[(x,end)],expectY:d,area:name,worldSpace:true,tolerance:0.12)
     walk(name+" return",from:nil,[(x,z)],expectY:d,area:"Entrance Hall",worldSpace:true,tolerance:0.12)
 }
-walk("Day Shop glazing",from:V3(103,d,10),[(103,14)],barrier:true,expectY:d,area:"Entrance Hall",worldSpace:true)
-walk("Day Shop middle aisle",from:V3(109.5,d,16.5),[(103,16.5)],expectY:d,area:"Day Shop",worldSpace:true)
-walk("BREW order counter",from:V3(122,d,4),[(122,12)],barrier:true,expectY:d,area:"Entrance Hall",worldSpace:true)
+walk("LAWSON glazing",from:V3(103,d,10),[(103,14)],barrier:true,expectY:d,area:"Entrance Hall",worldSpace:true)
+walk("LAWSON middle aisle",from:V3(109.5,d,16.5),[(103,16.5)],expectY:d,area:"LAWSON",worldSpace:true)
+walk("PRONTO order counter",from:V3(122,d,4),[(122,12)],barrier:true,expectY:d,area:"Entrance Hall",worldSpace:true)
 walk("Copy stations",from:V3(75,d,16.5),[(70.5,16.5),(70.5,19)],expectY:d,area:"Visitor",worldSpace:true)
 walk("Service Corner carts",from:V3(69,d,-12),[(69,-16)],barrier:true,expectY:d,area:"Entrance Hall",worldSpace:true)
 walk("Business center to West exit",from:V3(75,d,11),[(62.7,11),(62.7,21)],expectY:d,area:"Entrance Hall",worldSpace:true)
@@ -1444,22 +1444,22 @@ func streetPos(_ t:Float,_ w:Float,_ y:Float = 0) -> V3 {
 }
 walk("R garden->restaurant street->out",from:V3(104,0,-48),[(112,-48),streetXY(2,12.5),streetXY(56,12.5),streetXY(60,11.5),streetXY(67,4.5)],expectY:0,area:"-",tolerance:0.14)
 // Match the visitor labels across physical signs, the HUD and Go menu.
-for title in ["Coffee Bucks","Curry & Curry","Garden Bistro","Seaside Cafeteria","Udon & Rice",
-              "Harbor Kitchen","Gallery Café","Market Diner","Pocket Mart","Dim Sum Terrace",
-              "Day Shop","BREW","Plaza Coffee"] {
+for title in ["Starbucks","C&C Dining","Hibiya Matsumotoro","Cafeteria Mermaid","Daikichi",
+              "Tokyo Bay Kitchen","Royal Cafeteria","Tsukiji Shokudo Genchan","FamilyMart","Le Parc",
+              "LAWSON","PRONTO","Tully’s Coffee"] {
     let lower = title.lowercased()
     let sign = world.signs.contains { $0.text.lowercased().contains(lower) }
     let area = world.areas.contains { $0.name.lowercased().hasPrefix(lower) }
     let destination = world.teleports.contains { $0.name.lowercased().hasPrefix(lower) }
     verify(sign && area && destination,"Shop name across signs, areas and Go menu: "+title)
 }
-for title in ["Station Coffee","Station Soba","Sky Dining","OPEN MART"] {
+for title in ["DOUTOR COFFEE","いろり庵きらく","Al Porto","7-Eleven"] {
     verify(world.signs.contains { $0.text.contains(title) },"Shop sign "+title)
 }
-let streetVenues:[(String,Float,Float,Int)] = [("Seaside Cafeteria",42.55,10,120),("Coffee Bucks",21.6,15,150),("Udon & Rice",34,15,102),("Garden Bistro",61,15,154)]
+let streetVenues:[(String,Float,Float,Int)] = [("Cafeteria Mermaid",42.55,10,120),("Starbucks",21.6,15,150),("Daikichi",34,15,102),("Hibiya Matsumotoro",61,15,154)]
 for (name,t,w,count) in streetVenues {
     let side:Float = w > 12 ? 1 : -1
-    let run:Float = name == "Coffee Bucks" || name == "Udon & Rice" ? 20 : 6
+    let run:Float = name == "Starbucks" || name == "Daikichi" ? 20 : 6
     walk(name+" serving aisle",from:streetPos(t,12.5),[streetXY(t,w+side*run)],expectY:0,area:name,tolerance:0.15)
     walk(name+" exit",from:nil,[streetXY(t,12.5)],expectY:0,area:"Restaurant Street",tolerance:0.15)
     let room = world.areas.first { $0.name == name }!
@@ -2064,17 +2064,17 @@ for (a,b): (Float,Float) in [(277,300),(306.5,345),(351.5,388),(394.5,433),(439.
 for x: Float in [303.25,348.25,391.25,436.25,480.75] {
     walk("Galleria crossing clear",from:V3(x,d,-10),[(x,3.8)],expectY:d,area:"Galleria 2F")
 }
-walk("Dim Sum Terrace approach from East 6",from:V3(480.75,d,-3.8),[(482.25,3.5),(482.25,10.5),(506.45,10.16)],expectY:d,area:"Galleria")
-walk("Dim Sum Terrace escalator up",from:nil,[(508.24,9.08)],wait:20,expectY:10.5,area:"Dim Sum Terrace")
-walk("Dim Sum Terrace entrance to counter",from:nil,[(520,2.65),(527.55,2.6),(527,-16)],expectY:10.5,area:"Dim Sum Terrace")
-walk("Dim Sum Terrace return to balcony",from:nil,[(527,3.12),(519.5,2.7)],expectY:10.5,area:"Dim Sum Terrace")
-walk("Dim Sum Terrace board down lane",from:nil,[(519.4,3.68),(518.08,4.33)],expectY:10.5,area:"Dim Sum Terrace")
-walk("Dim Sum Terrace escalator down",from:nil,[],wait:20,expectY:d,area:"Galleria")
-walk("Dim Sum Terrace rail",from:V3(520,10.5,-3.8),[(516,-3.8)],barrier:true,expectY:10.5,area:"Dim Sum Terrace")
-walk("Dim Sum Terrace underpass",from:V3(496,d,-3.8),[(537,-3.8)],expectY:d,area:"Galleria")
+walk("Le Parc approach from East 6",from:V3(480.75,d,-3.8),[(482.25,3.5),(482.25,10.5),(506.45,10.16)],expectY:d,area:"Galleria")
+walk("Le Parc escalator up",from:nil,[(508.24,9.08)],wait:20,expectY:10.5,area:"Le Parc")
+walk("Le Parc entrance to counter",from:nil,[(520,2.65),(527.55,2.6),(527,-16)],expectY:10.5,area:"Le Parc")
+walk("Le Parc return to balcony",from:nil,[(527,3.12),(519.5,2.7)],expectY:10.5,area:"Le Parc")
+walk("Le Parc board down lane",from:nil,[(519.4,3.68),(518.08,4.33)],expectY:10.5,area:"Le Parc")
+walk("Le Parc escalator down",from:nil,[],wait:20,expectY:d,area:"Galleria")
+walk("Le Parc rail",from:V3(520,10.5,-3.8),[(516,-3.8)],barrier:true,expectY:10.5,area:"Le Parc")
+walk("Le Parc underpass",from:V3(496,d,-3.8),[(537,-3.8)],expectY:d,area:"Galleria")
 let diningSeats = world.prisms.filter { $0.mat == .canopy && abs($0.y0-10.98)<0.001 && $0.pts.allSatisfy { $0.x > 527 && $0.x < 542 && $0.y > -21 && $0.y < 13.4 } }
 if diningSeats.count != 170 { failures += 1 }
-print(diningSeats.count == 170 ? "PASS" : "FAIL","Dim Sum Terrace seats",diningSeats.count)
+print(diningSeats.count == 170 ? "PASS" : "FAIL","Le Parc seats",diningSeats.count)
 walk("E walkway S", from: V3(320, d, -1.4), [], wait: 20, expectY: d, area: "Galleria 2F")
 walk("E walkway N", from: V3(330, d, -6.25), [], wait: 20, expectY: d, area: "Galleria 2F")
 walk("E well stairs", from: V3(348, d, -3.75), [(348, 3.55), (330, 3.55), (330, -1)], expectY: 0, area: "Galleria")
@@ -2151,11 +2151,11 @@ do {
         let deck = world.solids.contains { abs($0.y1-d)<0.001 && Poly.contains($0.pts,q) }
         verify(deck == (x>300),"East 1 well and crossing floor at "+String(x))
     }
-    walk("Arcade to Gallery Cafe",from:V3(382,d,-16.86),[(368.7,-16.86),(368.7,-23.8)],
-         expectY:d,area:"GALLERY CAFÉ")
+    walk("Arcade to Royal Cafeteria",from:V3(382,d,-16.86),[(368.7,-16.86),(368.7,-23.8)],
+         expectY:d,area:"Royal Cafeteria")
 }
-let galleryStores:[(Float,Float,String,Int)] = [(324.8,13.4,"Harbor Kitchen",151),(412.7,13.4,"Market Diner",196),
-    (282.84,-21,"Pocket Mart",0),(368.7,-21,"GALLERY CAFÉ",150),(456.65,-21,"Curry & Curry",132)]
+let galleryStores:[(Float,Float,String,Int)] = [(324.8,13.4,"Tokyo Bay Kitchen",151),(412.7,13.4,"Tsukiji Shokudo Genchan",196),
+    (282.84,-21,"FamilyMart",0),(368.7,-21,"Royal Cafeteria",150),(456.65,-21,"C&C Dining",132)]
 for (x,z,name,capacity) in galleryStores {
     let s: Float = z > 0 ? 1 : -1
     walk(name+" entry",from:V3(x,d,z-s*1.35),[(x,z+s*3.7)],expectY:d,area:name)
@@ -2167,7 +2167,7 @@ for (x,z,name,capacity) in galleryStores {
         return abs(pt.x-tw(x,z))<13.2 && (pt.y-z)*s > 0 && (pt.y-z)*s < 7.6
     }
     verify(seats.count == capacity,name+" chairs "+String(seats.count))
-    if name == "Curry & Curry" {
+    if name == "C&C Dining" {
         let tops = world.prisms.filter {
             $0.mat == .curryAsh && abs($0.pts[0].x-tw(x,z))<13.2 && ($0.pts[0].y-z)*s > 0 && ($0.pts[0].y-z)*s < 7.6
         }
@@ -2188,32 +2188,32 @@ for (x,z,name,capacity) in galleryStores {
                    "Curry freestanding planter collision "+String(s))
         }
     }
-    if name == "Harbor Kitchen" {
-        verify(seats.filter { $0.mat == .harborOak }.count==56,"Dark window chairs in Harbor Kitchen")
-        verify(seats.filter { $0.mat == .ivory }.count==95,"Cream seats in Harbor Kitchen")
+    if name == "Tokyo Bay Kitchen" {
+        verify(seats.filter { $0.mat == .harborOak }.count==56,"Dark window chairs in Tokyo Bay Kitchen")
+        verify(seats.filter { $0.mat == .ivory }.count==95,"Cream seats in Tokyo Bay Kitchen")
         let stools = seats.filter { item in
             item.mat == .harborOak && item.pts[0].x>tw(x+7.08,z) && item.pts[0].y<z+1.2
         }
         verify(stools.count==8,"Eight single-sided window counter seats")
         let labels = world.signs.filter { abs($0.pos.z-18.825)<0.003 && abs($0.pos.x-tw(x,z))<5 && abs($0.pos.y-d-2.365)<0.002 }
-        verify(labels.count==5 && Set(labels.map { $0.text }).count==5,"Harbor Kitchen serving sections")
+        verify(labels.count==5 && Set(labels.map { $0.text }).count==5,"Tokyo Bay Kitchen serving sections")
     }
     for offset:Float in [2.415,5.165] {
         let aisle = z+s*offset
         walk(name+" dining aisle",from:V3(x-11,d,aisle),[(x+11,aisle)],expectY:d,area:name,tolerance:0.15)
     }
 }
-if let i = world.teleports.firstIndex(where:{$0.name=="Harbor Pickup"}) {
-    print("Harbor Pickup startArea",i+1)
-    walk("Harbor Pickup to serving line",from:world.teleports[i].pos,[(tw(324.8,18.4),18.4)],expectY:d,area:"Harbor Kitchen",worldSpace:true,tolerance:0.15)
-    walk("Harbor serving counter barrier",from:nil,[(324.8,20.21)],barrier:true,expectY:d,area:"Harbor Kitchen")
-} else { verify(false,"Harbor Pickup destination") }
-if let i = world.teleports.firstIndex(where:{$0.name=="Curry Window Aisle"}) {
-    print("Curry Window Aisle startArea",i+1)
+if let i = world.teleports.firstIndex(where:{$0.name=="Tokyo Bay Kitchen Pickup"}) {
+    print("Tokyo Bay Kitchen Pickup startArea",i+1)
+    walk("Tokyo Bay Kitchen Pickup to serving line",from:world.teleports[i].pos,[(tw(324.8,18.4),18.4)],expectY:d,area:"Tokyo Bay Kitchen",worldSpace:true,tolerance:0.15)
+    walk("Harbor serving counter barrier",from:nil,[(324.8,20.21)],barrier:true,expectY:d,area:"Tokyo Bay Kitchen")
+} else { verify(false,"Tokyo Bay Kitchen Pickup destination") }
+if let i = world.teleports.firstIndex(where:{$0.name=="C&C Window Aisle"}) {
+    print("C&C Window Aisle startArea",i+1)
     walk("Curry window aisle to arcade",from:world.teleports[i].pos,[(tw(456.65,-23.415),-23.415),(tw(456.65,-19),-19)],expectY:d,area:"Galleria",worldSpace:true,tolerance:0.16)
-} else { verify(false,"Curry Window Aisle destination") }
-if let i = world.teleports.firstIndex(where:{$0.name=="Curry Display"}) {
-    print("Curry Display startArea",i+1)
+} else { verify(false,"C&C Window Aisle destination") }
+if let i = world.teleports.firstIndex(where:{$0.name=="C&C Display"}) {
+    print("C&C Display startArea",i+1)
     let c = world.teleports[i].pos
     verify(world.solids.contains { $0.y1>d+0.5 && Poly.contains($0.pts,P2(c.x,-20.24)) },
            "Curry display plinth blocks walking through glass")
@@ -2223,8 +2223,8 @@ if let i = world.teleports.firstIndex(where:{$0.name=="Curry Display"}) {
         let h = d+0.628+Float(j)*0.43
         verify(cards.filter { abs($0.pos.y-h)<0.01 }.count==count,"Curry display tier "+String(j+1))
     }
-} else { verify(false,"Curry Display destination") }
-walk("Curry display to dining room",from:V3(459.27,d,-17.94),[(456.65,-17.94),(456.65,-23.5)],expectY:d,area:"Curry & Curry")
+} else { verify(false,"C&C Display destination") }
+walk("Curry display to dining room",from:V3(459.27,d,-17.94),[(456.65,-17.94),(456.65,-23.5)],expectY:d,area:"C&C Dining")
 walk("E lobby->East 5", from: V3(413.75, 0, -2), [(404.75, -10), (404.75, -40)], expectY: 0, area: "East 5")
 walk("E lobby->East 3", from: V3(458.5, 0, -1), [(467.5, 10), (467.5, 40)], expectY: 0, area: "East 3")
 walk("E west N esc", from: V3(268, d, -10.3), [(277, -10.3), (291, -10.3)], expectY: 0, area: "Galleria")
@@ -3327,7 +3327,7 @@ do {
     },"Galleria perforated rafters reach both eaves from the ridge")
 }
 let eastShades = world.gables.filter { $0.mat == .galleriaShade }
-verify(!eastShades.isEmpty && eastShades.allSatisfy { $0.x0 > tw(273,0) && $0.x1 < tw(518.5,0) }, "Galleria entrance and Dim Sum Terrace clear glazing")
+verify(!eastShades.isEmpty && eastShades.allSatisfy { $0.x0 > tw(273,0) && $0.x1 < tw(518.5,0) }, "Galleria entrance and Le Parc clear glazing")
 verify(zip(eastShades,eastShades.dropFirst()).allSatisfy { abs($0.x1-$1.x0)<0.01 }, "Continuous Galleria shade bays")
 do {
     var minGap:Float = .infinity, maxHem:Float = 0, deepest:Float = 0
@@ -3873,20 +3873,20 @@ verify(world.southRooflight.count==4 && Set(world.southRooflight.map { $0.2 }).c
        "South arrival four panes meet at common apex")
 verify(!world.prisms.contains { $0.y1>29.7 && $0.y0<31 && Poly.contains($0.pts,P2(-80.5,229.5)) },
        "South arrival roof cut through below pyramid")
-if let stop = world.teleports.firstIndex(where:{$0.name=="Bay Kitchen"}) {
-    print("Bay Kitchen startArea",stop+1)
+if let stop = world.teleports.firstIndex(where:{$0.name=="FOOD SQUARE"}) {
+    print("FOOD SQUARE startArea",stop+1)
     func point(_ t:Float,_ n:Float) -> (Float,Float) {
         (-62.9-(t+n)/sqrt(2),228.5+(n-t)/sqrt(2))
     }
-    let room = "Bay Kitchen"
-    walk("Bay Kitchen from entrance hall",from:V3(-71,u,239),[(-71,229),point(4,3.78),point(8,3.78)],expectY:u,area:room,worldSpace:true,tolerance:0.1)
-    walk("Bay Kitchen noodle counter",from:nil,[point(9.85,4.6)],expectY:u,area:room,worldSpace:true,tolerance:0.09)
-    walk("Bay Kitchen counter guard",from:nil,[point(9.85,6.5)],barrier:true,expectY:u,area:room,worldSpace:true)
-    walk("Bay Kitchen burgers and window aisle",from:nil,[point(14.75,4.54),point(14.75,3.25),point(21.68,3.25),point(21.68,18.83)],expectY:u,area:room,worldSpace:true,tolerance:0.1)
-    walk("Bay Kitchen return to gallery",from:nil,[point(21.68,3.25),point(6.45,3.25),point(4,3.78),(-71,229),(-71,240),(-94,240)],expectY:u,area:"South Gallery",worldSpace:true,tolerance:0.1)
+    let room = "FOOD SQUARE"
+    walk("FOOD SQUARE from entrance hall",from:V3(-71,u,239),[(-71,229),point(4,3.78),point(8,3.78)],expectY:u,area:room,worldSpace:true,tolerance:0.1)
+    walk("FOOD SQUARE noodle counter",from:nil,[point(9.85,4.6)],expectY:u,area:room,worldSpace:true,tolerance:0.09)
+    walk("FOOD SQUARE counter guard",from:nil,[point(9.85,6.5)],barrier:true,expectY:u,area:room,worldSpace:true)
+    walk("FOOD SQUARE burgers and window aisle",from:nil,[point(14.75,4.54),point(14.75,3.25),point(21.68,3.25),point(21.68,18.83)],expectY:u,area:room,worldSpace:true,tolerance:0.1)
+    walk("FOOD SQUARE return to gallery",from:nil,[point(21.68,3.25),point(6.45,3.25),point(4,3.78),(-71,229),(-71,240),(-94,240)],expectY:u,area:"South Gallery",worldSpace:true,tolerance:0.1)
     let seats = world.prisms.filter { $0.mat == .seat && abs($0.y1-u-0.53)<0.001 && $0.pts.allSatisfy { $0.x < -65 && $0.y>210 && $0.y<230 } }
-    verify(seats.count==116,"Bay Kitchen 116 seats, found "+String(seats.count))
-} else { verify(false,"Bay Kitchen menu") }
+    verify(seats.count==116,"FOOD SQUARE 116 seats, found "+String(seats.count))
+} else { verify(false,"FOOD SQUARE menu") }
 if let stop = world.teleports.firstIndex(where:{$0.name=="Terrace Lift"}) {
     print("Terrace Lift startArea",stop+1)
     let y = World.southLanding, terrace = "South Roof Terrace"
@@ -5304,7 +5304,7 @@ for sx:Float in [-1,1] {
         walk(label+" exit",from:nil,[(x+9.5,z)],expectY:d,area:"Entrance Plaza",worldSpace:true,tolerance:0.08)
     }
 }
-let tenantBoards = world.signs.filter { $0.text == "Open Mart pier" }
+let tenantBoards = world.signs.filter { $0.text == "7-Eleven pier" }
 let tenantY = d+4*TowerPierGrid.pitch
 verify(tenantBoards.count == 2 && tenantBoards.allSatisfy { $0.width == 4.87 && $0.height == 1.82 } &&
        tenantBoards.contains { simd_distance($0.pos,V3(24.3,tenantY,-31.58)) < 0.005 && abs($0.yaw-Float.pi) < 0.001 } &&
@@ -5872,7 +5872,7 @@ walk("Under glass hood",from:V3(-55,d,-30),[(-55,-26.05)],expectY:d,area:"Event 
 walk("Hood post",from:V3(-56.95,d,-29),[(-56.95,-26.2)],barrier:true,expectY:d,area:"Event Plaza",worldSpace:true,tolerance:0.09)
 let eventNorth = world.teleports.first { $0.name == "Event Plaza North" }!
 if let i = world.teleports.firstIndex(where:{$0.name==eventNorth.name}) { print("Plaza north startArea",i+1) }
-walk("North plaza to store entrance",from:eventNorth.pos,[(-57,-32),(-76.3,-32),(-76.3,-14.5),(-64.8,-14.5),(-64.8,-20)],expectY:d,area:"Open Mart",worldSpace:true,tolerance:0.12)
+walk("North plaza to store entrance",from:eventNorth.pos,[(-57,-32),(-76.3,-32),(-76.3,-14.5),(-64.8,-14.5),(-64.8,-20)],expectY:d,area:"7-Eleven",worldSpace:true,tolerance:0.12)
 let cafeSeats = world.prisms.filter { part in
     guard part.mat == .velour, let a = part.pts.first,
           (-88 ... -51).contains(a.x), (12...25).contains(a.y) else { return false }
@@ -5880,13 +5880,13 @@ let cafeSeats = world.prisms.filter { part in
 }
 verify(cafeSeats.count == 101,"Event Plaza café seats including counter \(cafeSeats.count)")
 for x:Float in [-83.8,-74.4,-65] {
-    walk("Coffee entrance \(x)",from:V3(x,d,6),[(x,20.24)],expectY:d,area:"Plaza Coffee",worldSpace:true,tolerance:0.15)
+    walk("Coffee entrance \(x)",from:V3(x,d,6),[(x,20.24)],expectY:d,area:"Tully’s Coffee",worldSpace:true,tolerance:0.15)
     walk("Coffee return \(x)",from:nil,[(x,6)],expectY:d,area:"Event Plaza",worldSpace:true)
 }
-walk("Café service from shop",from:V3(-64.8,d,-18.5),[(-64.8,-10),(-65,15),(-65,21.42)],expectY:d,area:"Plaza Coffee",worldSpace:true,tolerance:0.13)
-walk("Café counter collision",from:nil,[(-65,23)],barrier:true,expectY:d,area:"Plaza Coffee",worldSpace:true)
-walk("Café cross aisle",from:V3(-65,d,20.24),[(-83.8,20.24),(-83.8,24)],expectY:d,area:"Plaza Coffee",worldSpace:true,tolerance:0.11)
-walk("Café seating collision",from:V3(-74.4,d,18.75),[(-72.05,18.75)],barrier:true,expectY:d,area:"Plaza Coffee",worldSpace:true)
+walk("Café service from shop",from:V3(-64.8,d,-18.5),[(-64.8,-10),(-65,15),(-65,21.42)],expectY:d,area:"Tully’s Coffee",worldSpace:true,tolerance:0.13)
+walk("Café counter collision",from:nil,[(-65,23)],barrier:true,expectY:d,area:"Tully’s Coffee",worldSpace:true)
+walk("Café cross aisle",from:V3(-65,d,20.24),[(-83.8,20.24),(-83.8,24)],expectY:d,area:"Tully’s Coffee",worldSpace:true,tolerance:0.11)
+walk("Café seating collision",from:V3(-74.4,d,18.75),[(-72.05,18.75)],barrier:true,expectY:d,area:"Tully’s Coffee",worldSpace:true)
 walk("Café covered aisle",from:V3(-53,d,14.52),[(-87.9,14.52)],expectY:d,area:"Event Plaza",worldSpace:true,tolerance:0.12)
 walk("Event Plaza to South corridor",from:eventStop.pos,[(-93,0),(-102,0),(-103.6,13),(-103.6,41)],expectY:d,area:"Connecting Corridor",worldSpace:true)
 let cornerPlants = world.terracePlants.filter { $0.x < -98.4 }
@@ -5945,7 +5945,7 @@ for (a,b) in zip(stationLine,stationLine.dropFirst()) {
 walk("Station canopy to plaza",from:V3(-145,d,-175),[(-123.5,-175),(-123.5,-152.5),(-97.6,-152.5),(-46.8,-99.5),(-44,-99.5),(-44,-40)],expectY:d,area:"Entrance Plaza",worldSpace:true,tolerance:0.15)
 walk("Canopy return to bridge",from:V3(-44,d,-84),[(-44,-114.5),(-7.9,-114.5),(-7.9,-135)],expectY:d,area:"Bridge Approach",worldSpace:true,tolerance:0.15)
 walk("Station shelter to waterfront",from:V3(-44,d,-105),[(-44,0),(-91,0)],expectY:d,area:"Event Plaza",worldSpace:true)
-walk("Shop entrance from plaza",from:V3(-55.4,d,-8),[(-55.4,-23.8)],expectY:d,area:"Open Mart",worldSpace:true)
+walk("Shop entrance from plaza",from:V3(-55.4,d,-8),[(-55.4,-23.8)],expectY:d,area:"7-Eleven",worldSpace:true)
 walk("Shop return through other door",from:nil,[(-55.4,-23.93),(-64.8,-23.93),(-64.8,-8)],expectY:d,area:"Event Plaza",worldSpace:true,tolerance:0.13)
 walk("Event Plaza canopy",from:V3(-76.3,d,-38.8),[(-76.3,15)],expectY:d,area:"Event Plaza",worldSpace:true)
 let plaza = world.teleports[2].pos
@@ -6140,7 +6140,7 @@ corridor8("north basin corridor",[P2(15.1,-29.28),P2(15.1,-19.16),P2(9.32,-19.16
 corridor8("north far door",[P2(9.32,-19.16),P2(9.32,-25.02),P2(6.81,-25.02)],"North Women's Washroom 8F")
 corridor8("south near door",[P2(13.67,28.72),P2(13.67,24.05),P2(10.93,24.05),P2(10.93,22.59),P2(8.31,22.59)],"South Men's Washroom 8F")
 corridor8("south far door",[P2(13.67,24.05),P2(10.93,24.05),P2(10.93,25.02),P2(8.31,25.02)],"South Women's Washroom 8F")
-corridor8("east gallery between lifts",[P2(29.2,20.9),P2(29.2,-25.4),P2(29.2,-29.31),P2(11,-29.31)],"Sky Dining")
+corridor8("east gallery between lifts",[P2(29.2,20.9),P2(29.2,-25.4),P2(29.2,-29.31),P2(11,-29.31)],"Al Porto")
 corridor8("803 to 804 around west core",[P2(-7.95,31.52),P2(-7.95,28.55),P2(-28.77,28.55),P2(-28.77,-1.82),P2(-32.8,-1.82)],"804")
 walk("8F 801 east wall",from:V3(4.85,52.6,26.04),[(7.2,26.04)],barrier:true,expectY:52.6,area:"801",worldSpace:true)
 
@@ -6149,10 +6149,10 @@ let skyDiningSeats = world.prisms.filter { p in
         abs(p.y1-53.19)<0.001 && p.pts[0].y < -27.48
 }
 verify(skyDiningSeats.count == 72 && skyDiningSeats.filter { $0.pts[0].x < -10.82 }.count == 8,
-       "8F Sky Dining seats 72 including eight in private room")
-walk("8F Sky Dining entrance",from:V3(29.8,52.6,-25.4),[(29.8,-29.3),(17.4,-29.3),(11.1,-29.3),(11.1,-31.71),(0.8,-31.71)],expectY:52.6,area:"Sky Dining",worldSpace:true,tolerance:0.1)
-walk("8F Sky Dining windows",from:nil,[(0.8,-38.6)],expectY:52.6,area:"Sky Dining",worldSpace:true,tolerance:0.1)
-walk("8F Sky Dining private room",from:nil,[(0.8,-31.71),(-10.24,-31.71),(-10.24,-29.66),(-11.8,-29.66)],expectY:52.6,area:"Private Room",worldSpace:true,tolerance:0.08)
+       "8F Al Porto seats 72 including eight in private room")
+walk("8F Al Porto entrance",from:V3(29.8,52.6,-25.4),[(29.8,-29.3),(17.4,-29.3),(11.1,-29.3),(11.1,-31.71),(0.8,-31.71)],expectY:52.6,area:"Al Porto",worldSpace:true,tolerance:0.1)
+walk("8F Al Porto windows",from:nil,[(0.8,-38.6)],expectY:52.6,area:"Al Porto",worldSpace:true,tolerance:0.1)
+walk("8F Al Porto private room",from:nil,[(0.8,-31.71),(-10.24,-31.71),(-10.24,-29.66),(-11.8,-29.66)],expectY:52.6,area:"Private Room",worldSpace:true,tolerance:0.08)
 
 eighthWalk("801 north door", [P2(-4.45, 19), P2(-4.45, 21.5)], "801")
 eighthWalk("801 west door", [P2(-7, 26.04), P2(-4.04, 26.04)], "801")
@@ -8448,13 +8448,13 @@ shot("west-marker",V3(15,1.58,101),yaw:-1.97,pitch:0.42)
 shot("west-display",V3(8,1.58,116),yaw:.pi,pitch:0.36)
 shot("west-reverse",V3(8,10,125),yaw:0,pitch:0.02)
 shot("coffee-bucks",streetPos(21.6,10.45,Player.eye),yaw: -3 * .pi/4,pitch:0.13)
-if let cabinet = world.teleports.first(where:{$0.name=="Curry Display"}) {
+if let cabinet = world.teleports.first(where:{$0.name=="C&C Display"}) {
     shot("curry-display",cabinet.pos+V3(0,Player.eye,0),yaw:cabinet.yaw,pitch:cabinet.pitch,worldSpace:true)
     shot("curry-samples",cabinet.pos+V3(0,1.43,-1.26),yaw:0,pitch:-0.13,worldSpace:true)
     shot("curry-approach",V3(453.6,d+Player.eye,-16.91),yaw:-0.94,pitch:0.025)
 }
 shot("curry-and-curry",V3(456.65,d+Player.eye,-16.9),yaw:0,pitch:0.12)
-if let aisle = world.teleports.first(where:{$0.name=="Curry Window Aisle"}) {
+if let aisle = world.teleports.first(where:{$0.name=="C&C Window Aisle"}) {
     shot("curry-window-aisle",aisle.pos+V3(0,Player.eye,0),yaw:aisle.yaw,pitch:aisle.pitch,worldSpace:true)
 }
 shot("curry-shared",V3(464.1,d+Player.eye,-23.415),yaw:0.845,pitch:-0.097)
@@ -9468,7 +9468,7 @@ for (i,roof) in world.eastRoofs.enumerated() {
 }
 shot("east-fold-plan",V3(278.5,124,62.71),yaw:0,pitch:-1.570796,worldSpace:true)
 shot("east-roofs", V3(200, 148, 231), yaw: -0.8, pitch: -0.49)
-for dest in world.teleports where ["Visitor & Business Center","Day Shop Entrance","BREW","Service Corner"].contains(dest.name) {
+for dest in world.teleports where ["Visitor & Business Center","LAWSON Entrance","PRONTO","Service Corner"].contains(dest.name) {
     shot("shop-"+String(dest.name.prefix(4)).trimmingCharacters(in:.whitespaces),dest.pos+V3(0,Player.eye,0),yaw:dest.yaw,pitch:dest.pitch,worldSpace:true)
 }
 shot("shop-arcade",V3(93,d+1.58,4.4),yaw:-2.02,pitch:0.065,worldSpace:true)
@@ -9617,12 +9617,12 @@ shot("gallery-landing",V3(346.55,d+Player.eye,-3.8),yaw: -.pi/2,pitch:-0.145)
 shot("gallery-rail",V3(357,d+Player.eye,-16.9),yaw:-2.29,pitch:-0.3)
 shot("gallery-fascia",V3(353,Player.eye,-9),yaw:-2.18,pitch:0.48)
 shot("gal2-cross",V3(343,d+Player.eye,-3.8),yaw:-1.73,pitch:0.08)
-for (i,name) in ["Harbor Kitchen","Gallery Café","Market Diner","Curry & Curry","Pocket Mart Galleria"].enumerated() {
+for (i,name) in ["Tokyo Bay Kitchen","Royal Cafeteria","Tsukiji Shokudo Genchan","C&C Dining","FamilyMart Galleria"].enumerated() {
     let dest = world.teleports.first { $0.name == name }!
     shot("gallery-food-"+String(i),dest.pos+V3(0,Player.eye,0),yaw:dest.yaw,pitch:dest.pitch,worldSpace:true)
 }
 shot("gallery-counter",V3(324.8,d+Player.eye,13.1),yaw:.pi,pitch:-0.04)
-if let h = world.teleports.first(where:{$0.name=="Harbor Pickup"}) {
+if let h = world.teleports.first(where:{$0.name=="Tokyo Bay Kitchen Pickup"}) {
     let previous = cam.camera?.fieldOfView
     cam.camera?.fieldOfView = h.fieldOfView
     shot("harbor-pickup",h.pos+V3(0,Player.eye,0),yaw:h.yaw,pitch:h.pitch,worldSpace:true)

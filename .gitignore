@@ -29,3 +29,7 @@ node_modules/
 .env.*
 !.env.example
 !.dev.vars.example
+
+# Optional local storefront and transit artwork
+/BigSight/Shared/Resources/Logos/
+/BigSightWeb/snapshot/Resources/Logos/

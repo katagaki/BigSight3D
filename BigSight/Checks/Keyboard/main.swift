@@ -98,7 +98,7 @@ precondition(simd_distance(restStart,camera.simdPosition)<0.08)
 print("PASS South Rest Area aisle and back")
 
 let diningMenu = NSMenuItem()
-diningMenu.tag = World.shared.teleports.firstIndex { $0.name == "Bay Kitchen" }!
+diningMenu.tag = World.shared.teleports.firstIndex { $0.name == "FOOD SQUARE" }!
 view.teleportFromMenu(diningMenu)
 tick()
 let diningStart = camera.simdPosition
@@ -106,7 +106,7 @@ press("w",13,30)
 precondition(abs(simd_distance(diningStart,camera.simdPosition)-2.75)<0.08)
 press("s",1,30)
 precondition(simd_distance(diningStart,camera.simdPosition)<0.08)
-print("PASS Bay Kitchen entrance to counter aisle and back")
+print("PASS FOOD SQUARE entrance to counter aisle and back")
 
 let terraceMenu = NSMenuItem()
 terraceMenu.tag = World.shared.teleports.firstIndex { $0.name == "Terrace Lift" }!

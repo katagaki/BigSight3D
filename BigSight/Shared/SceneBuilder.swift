@@ -4371,7 +4371,7 @@ enum SceneBuilder {
             panel(rgb(0.767,0.664,0.53),rgb(0.36,0.292,0.225),size:0.6,lineWidth:2,noise:0.142,roughness:0.26)
         case .galleryDining:
             // The Galleria restaurants have a pale tiled finish, distinct
-            // from the black-and-white checkerboard at Dim Sum Terrace.
+            // from the black-and-white checkerboard at Le Parc.
             panel(rgb(0.84,0.78,0.68),rgb(0.58,0.5,0.4),size:0.6,lineWidth:1.4,noise:0.065,roughness:0.34)
             m.shaderModifiers = [.surface: """
             #pragma body
@@ -6991,11 +6991,10 @@ enum SceneBuilder {
                 (cafe ? ink : NSColor.white).setFill()
                 rect.fill()
                 if cafe {
-                    textImage("B",width:256,height:280,background:nil,color:rgb(1,0.84,0.16))
-                        .draw(in:CGRect(x:112,y:750,width:256,height:280))
-                    for (i,letter) in "BREW".enumerated() {
+                    storefront("PRONTO emblem",aspect:1,keepCPU:true)?.draw(in:CGRect(x:112,y:750,width:256,height:256))
+                    for (i,letter) in "PRONTO".enumerated() {
                         textImage(String(letter),width:200,height:190,background:nil,color:.white,weight:.bold)
-                            .draw(in:CGRect(x:140,y:575-i*135,width:200,height:180))
+                            .draw(in:CGRect(x:140,y:610-i*110,width:200,height:140))
                     }
                 } else {
                     textImage("SERVICE",width:256,height:180,background:ink,color:.white,weight:.heavy)
@@ -9754,7 +9753,7 @@ enum SceneBuilder {
     }
 
     private static func bayMenu(burger:Bool) -> NSImage {
-        let items = burger ? [("クラシック","Classic"),("チーズ","Cheddar"),("ダブル","Double"),("てりやき","Teriyaki")] :
+        let items = burger ? [("ハンバーガー","Hamburger"),("チェダーチーズ","Cheddar"),("ダブル","Double"),("てりやき","Teriyaki")] :
                              [("醤油","Shoyu"),("塩","Shio"),("味噌","Miso"),("味玉","Egg ramen")]
         return bitmap(width:2048,height:200) { rect in
             let ink = rgb(0.16,0.12,0.1), gold = rgb(0.93,0.59,0.2)
@@ -10027,7 +10026,7 @@ enum SceneBuilder {
                 let ink = egg ? navy : cream
                 (egg ? cream : red).setFill()
                 rect.fill()
-                label("駅 そ ば",240,524,27,ink)
+                label("いろり庵きらく",240,524,27,ink)
                 label(title,240,442,69,ink)
                 func oval(_ x:CGFloat,_ y:CGFloat,_ w:CGFloat,_ h:CGFloat,_ color:NSColor) {
                     color.setFill()
@@ -10242,6 +10241,63 @@ enum SceneBuilder {
         ctx.restoreGState()
     }
 
+    private static let logoDirectories:[URL] = {
+        let env = ProcessInfo.processInfo.environment
+        guard env["BIGSIGHT_PROCEDURAL_LOGOS"] != "1" else { return [] }
+        var roots:[URL] = []
+        if let path = env["BIGSIGHT_LOGOS_DIR"], !path.isEmpty {
+            roots.append(URL(fileURLWithPath:path,isDirectory:true))
+        }
+        if let bundle = Bundle.main.resourceURL { roots.append(bundle.appendingPathComponent("Logos")) }
+        for path in ["Shared/Resources/Logos","BigSight/Shared/Resources/Logos",
+                     "../BigSight/Shared/Resources/Logos","snapshot/Resources/Logos"] {
+            roots.append(URL(fileURLWithPath:path,isDirectory:true))
+        }
+        return roots
+    }()
+
+    private static func localLogo(_ key:String) -> CGImage? {
+        for root in logoDirectories {
+            let url = root.appendingPathComponent(key+".png")
+            guard let source = CGImageSourceCreateWithURL(url as CFURL,nil),
+                  CGImageSourceGetType(source) as String? == "public.png",
+                  let image = CGImageSourceCreateImageAtIndex(source,0,nil),
+                  CGImageSourceGetStatusAtIndex(source,0) == .statusComplete else { continue }
+            return image
+        }
+        return nil
+    }
+
+    private static func drawLogo(_ image:CGImage, in bounds:CGRect, context:CGContext, tint:NSColor? = nil) {
+        let scale = min(bounds.width/CGFloat(image.width),bounds.height/CGFloat(image.height))
+        let w = CGFloat(image.width)*scale, h = CGFloat(image.height)*scale
+        let rect = CGRect(x:bounds.midX-w/2,y:bounds.midY-h/2,width:w,height:h)
+        context.saveGState()
+        context.interpolationQuality = .high
+        if let tint {
+            context.clip(to:rect,mask:image)
+            context.setFillColor(tint.cgColor)
+            context.fill(rect)
+        } else {
+            context.draw(image,in:rect)
+        }
+        context.restoreGState()
+    }
+
+    private static let storefrontKeys:[String:String] = [
+        "FamilyMart":"familymart","7-Eleven":"seven-eleven","7-Eleven pier":"seven-eleven",
+        "LAWSON":"lawson","DOUTOR COFFEE":"doutor","PRONTO":"pronto","PRONTO emblem":"pronto",
+        "TULLY’S COFFEE":"tullys","STARBUCKS":"starbucks","Tokyo Bay Kitchen":"tokyo-bay-kitchen",
+        "Tsukiji Shokudo Genchan":"genchan","Royal Cafeteria":"royal-cafeteria",
+        "C&C Dining":"cc-dining","カレーショップ C&C Dining":"cc-dining",
+        "生蕎麦  いろり庵きらく":"irorian-kiraku","Hibiya Matsumotoro":"matsumotoro",
+        "アルポルト  Al Porto":"al-porto","LE PARC":"le-parc","香港飲茶楼 ル・パルク  Le Parc":"le-parc",
+        "CoCo壱番屋":"coco-ichibanya","すき家":"sukiya","鮒忠":"funachu","翠苑":"suien",
+        "ニルワナム":"nirvanam","TFT内郵便局":"jp-post","Can★Do":"cando",
+        "South Bento Stand   お弁当":"south-bento-stand","FOOD SQUARE   フードスクエアー":"food-square",
+        "うどんとおむすび大吉   Daikichi":"daikichi","カフェテリアマーメイド   Cafeteria Mermaid":"mermaid"
+    ]
+
     private static func rinkaiOperatorMark(_ ctx:CGContext,compact:Bool,ink:NSColor) {
         ctx.saveGState()
         defer { ctx.restoreGState() }
@@ -10250,6 +10306,11 @@ enum SceneBuilder {
             for (letter,(x,w,y,h,weight)) in zip("りんかい線",spans) {
                 signInk(String(letter),x*1.32,3+y*1.30,w*1.32,h*1.30,ink,font:NSFont(name:"HiraginoSans-W\(weight)",size:100))
             }
+        }
+        if let mark = localLogo("twr-rinkai") {
+            let bounds = compact ? CGRect(x:2,y:2,width:444,height:220) : CGRect(x:2,y:91,width:440,height:182)
+            drawLogo(mark,in:bounds,context:ctx,tint:ink)
+            return
         }
         ctx.translateBy(x:2,y:compact ? 222 : 273)
         ctx.scaleBy(x:compact ? 1.335 : 1.32,y:compact ? -1.59 : -1.30)
@@ -12102,10 +12163,8 @@ enum SceneBuilder {
                 for (dx,dy,color) in [(0,0,pine),(34,34,gold),(0,34,ink),(34,0,blue)] {
                     block(CGFloat(dx)+38,CGFloat(dy)+213,30,30,color)
                 }
-                signInk("B A Y",135,224,142,44,ink,.semibold)
-                signInk("L E A F",343,224,203,44,ink,.semibold)
-                signInk("T E R R A C E",645,224,260,44,ink,.semibold)
-                for (i,name) in ["ベイリーフテラス","ショッピングモール","シアター・ホテル","天然温泉・スパ"].enumerated() {
+                signInk("A R I A K E   G A R D E N",135,224,770,44,ink,.semibold)
+                for (i,name) in ["有明ガーデン","ショッピングモール","シアター・ホテル","天然温泉・スパ"].enumerated() {
                     let y = 163-CGFloat(i)*40
                     block(16,y-10,272,36,[gold,red,pine,blue][i].withAlphaComponent(0.13))
                     signInk(name,27,y,CGFloat(name.count)*20,18,ink,.medium)
@@ -12907,6 +12966,369 @@ enum SceneBuilder {
         }
     }
 
+    private static func storefront(_ title:String, aspect:CGFloat, keepCPU:Bool = false) -> NSImage? {
+        let blue = rgb(0,0.46,0.76), green = rgb(0,0.48,0.30), red = rgb(0.84,0.07,0.11)
+        let gold = rgb(1,0.82,0), cream = rgb(1,0.94,0.78), ink = rgb(0.095,0.07,0.06)
+        let navy = rgb(0.13,0.21,0.33), ochre = rgb(0.83,0.61,0.22)
+        let paper:NSColor
+        switch title {
+        case "LAWSON","LAWSON bands": paper = .white
+        case "PRONTO","PRONTO emblem","STARBUCKS": paper = ink
+        case "DOUTOR COFFEE","HONG KONG EXPRESS","香港飲茶楼","C&C Dining": paper = rgb(0.07,0.07,0.08)
+        case "TULLY’S COFFEE": paper = rgb(0.19,0.09,0.05)
+        case "生蕎麦  いろり庵きらく": paper = rgb(0.39,0.21,0.11)
+        case "カフェテリアマーメイド   Cafeteria Mermaid": paper = rgb(0.12,0.34,0.53)
+        case "すき家","Hibiya Matsumotoro","CAFETERIA RESTAURANT": paper = red
+        case "FamilyMart","7-Eleven","7-Eleven pier","7-Eleven stripes","Tokyo Bay Kitchen",
+             "Tsukiji Shokudo Genchan","Royal Cafeteria","カレーショップ C&C Dining",
+             "CoCo壱番屋","TFT内郵便局","鮒忠","翠苑","ニルワナム","Can★Do","アルポルト  Al Porto",
+             "South Bento Stand   お弁当","うどんとおむすび大吉   Daikichi",
+             "LE PARC","香港飲茶楼 ル・パルク  Le Parc","FOOD SQUARE   フードスクエアー": paper = .white
+        default: return nil
+        }
+        let logo = storefrontKeys[title].flatMap(localLogo)
+        let width = min(4096,max(384,Int(384*aspect))), height = Int(CGFloat(width)/aspect)
+        return bitmap(width:width,height:height,keepCPU:keepCPU) { rect in
+            paper.setFill()
+            rect.fill()
+            let ctx = NSGraphicsContext.current!.cgContext
+            ctx.translateBy(x:rect.midX,y:0)
+            ctx.scaleBy(x:rect.height/100,y:rect.height/100)
+            let w = rect.width/rect.height*100
+            let serif = "Baskerville-Bold", brush = "HiraMinProN-W6", script = "SnellRoundhand-Black"
+            func box(_ x:CGFloat,_ y:CGFloat,_ a:CGFloat,_ b:CGFloat,_ color:NSColor) {
+                color.setFill()
+                CGRect(x:x-a/2,y:y-b/2,width:a,height:b).fill()
+            }
+            func oval(_ x:CGFloat,_ y:CGFloat,_ a:CGFloat,_ b:CGFloat,_ color:NSColor) {
+                color.setFill()
+                NSBezierPath(ovalIn:CGRect(x:x-a/2,y:y-b/2,width:a,height:b)).fill()
+            }
+            func shape(_ pts:[CGPoint],_ color:NSColor) {
+                ctx.beginPath()
+                ctx.addLines(between:pts)
+                ctx.closePath()
+                ctx.setFillColor(color.cgColor)
+                ctx.fillPath()
+            }
+            func word(_ text:String,_ x:CGFloat,_ y:CGFloat,_ limit:CGFloat,_ size:CGFloat,_ color:NSColor,_ face:String = "HelveticaNeue-Bold",_ spacing:CGFloat = 0) {
+                let font = NSFont(name:face,size:size) ?? NSFont.boldSystemFont(ofSize:size)
+                let attrs:[NSAttributedString.Key:Any] = [.font:font,.foregroundColor:color,.kern:spacing]
+                let label = text as NSString
+                let bounds = label.size(withAttributes:attrs)
+                ctx.saveGState()
+                ctx.translateBy(x:x,y:y)
+                ctx.scaleBy(x:min(1,limit/bounds.width),y:1)
+                label.draw(at:CGPoint(x:-bounds.width/2,y:-bounds.height/2),withAttributes:attrs)
+                ctx.restoreGState()
+            }
+            func stroke(_ pts:[CGPoint],_ thickness:CGFloat,_ color:NSColor) {
+                ctx.beginPath()
+                ctx.addLines(between:pts)
+                ctx.setStrokeColor(color.cgColor)
+                ctx.setLineWidth(thickness)
+                ctx.strokePath()
+            }
+            func place(_ image:CGImage,_ x:CGFloat,_ y:CGFloat,_ width:CGFloat,_ height:CGFloat) {
+                drawLogo(image,in:CGRect(x:x-width/2,y:y-height/2,width:width,height:height),context:ctx)
+            }
+            if let logo {
+                switch title {
+                case "FamilyMart","7-Eleven","7-Eleven pier","LAWSON","DOUTOR COFFEE",
+                     "PRONTO","PRONTO emblem","TULLY’S COFFEE","STARBUCKS": break
+                case "C&C Dining","Hibiya Matsumotoro":
+                    let span = min(w-16,CGFloat(logo.width)/CGFloat(logo.height)*84+32)
+                    box(0,50,span,96,.white)
+                    place(logo,0,50,span-16,84)
+                    return
+                default:
+                    place(logo,0,50,w-16,92)
+                    return
+                }
+            }
+            switch title {
+            case "FamilyMart":
+                let sky = rgb(0,0.52,0.79), leaf = rgb(0,0.66,0.31)
+                box(0,88,w,24,leaf)
+                box(0,9,w,18,sky)
+                if let logo {
+                    place(logo,0,47,w-24,49)
+                    return
+                }
+                box(-166,58,53,17,leaf)
+                box(-166,36,53,17,sky)
+                word(title,36,48,318,58,sky,"AvenirNext-Bold",-2)
+            case "7-Eleven","7-Eleven pier","7-Eleven stripes":
+                let orange = rgb(1,0.44,0)
+                box(0,81,w,24,orange)
+                box(0,50,w,24,green)
+                box(0,19,w,24,red)
+                if title == "7-Eleven stripes" { return }
+                if title.hasSuffix("pier") {
+                    box(0,16,w,32,.white)
+                    word("セブン‐イレブン  ›  2F",0,16,w-8,21,ink)
+                    ctx.translateBy(x:0,y:32)
+                    ctx.scaleBy(x:0.68,y:0.68)
+                }
+                box(0,50,112,100,.white)
+                if let logo {
+                    place(logo,0,50,98,95)
+                    return
+                }
+                box(0,50,100,100,rgb(0,0.54,0.27))
+                shape([.init(x:-43,y:94),.init(x:43,y:94),.init(x:34,y:6),.init(x:-34,y:6)],.white)
+                box(-12,79,46,18,orange)
+                shape([.init(x:11,y:88),.init(x:29,y:88),.init(x:11,y:70)],orange)
+                ctx.move(to:.init(x:33,y:88))
+                ctx.addCurve(to:.init(x:-13,y:2),control1:.init(x:-4,y:68),control2:.init(x:-13,y:38))
+                ctx.addLine(to:.init(x:9,y:2))
+                ctx.addCurve(to:.init(x:33,y:66),control1:.init(x:9,y:28),control2:.init(x:13,y:51))
+                ctx.closePath()
+                ctx.setFillColor(red.cgColor)
+                ctx.fillPath()
+                box(0,44,77,21,.white)
+                word("ELEVEn",0,44,68,24,green,"HelveticaNeue-CondensedBlack")
+            case "LAWSON bands":
+                box(0,55,w,63,rgb(0.06,0.25,0.69))
+                box(0,12,w,6,rgb(0.94,0.25,0.42))
+            case "LAWSON":
+                word("LAWSON",55,46,461,85,rgb(0.06,0.22,0.55),"Rockwell-Bold",1)
+                ctx.translateBy(x:-231,y:50)
+                if let logo {
+                    place(logo,0,0,91,94)
+                    return
+                }
+                ctx.scaleBy(x:1.15,y:1.15)
+                for color in [navy,NSColor.white,blue] {
+                    shape([.init(x:-38,y:34),.init(x:0,y:41),.init(x:38,y:34),.init(x:32,y:0),.init(x:38,y:-34),.init(x:0,y:-41),.init(x:-38,y:-34),.init(x:-32,y:0)],color)
+                    ctx.scaleBy(x:0.92,y:0.92)
+                }
+                word("LAWSON",0,27,63,14,.white,serif)
+                word("STATION",0,-27,63,13,.white,serif)
+                box(0,15,19,4,.white)
+                box(0,8,16,7,.white)
+                shape([.init(x:-8,y:6),.init(x:8,y:6),.init(x:13,y:0),.init(x:13,y:-17),.init(x:-13,y:-17),.init(x:-13,y:0)],.white)
+            case "DOUTOR COFFEE":
+                if let logo {
+                    place(logo,-w*0.244,50,w*0.445,70)
+                    word("COFFEE",w*0.244,50,w*0.436,84,.white,"HelveticaNeue-CondensedBlack",2)
+                    return
+                }
+                let font = NSFont(name:"HelveticaNeue-CondensedBlack",size:84) ?? NSFont.boldSystemFont(ofSize:84)
+                let label = NSMutableAttributedString(string:title,attributes:[.font:font,.kern:2,.foregroundColor:NSColor.white])
+                label.addAttribute(.foregroundColor,value:gold,range:NSRange(location:4,length:1))
+                let bounds = label.size()
+                ctx.scaleBy(x:w*0.90/bounds.width,y:1)
+                label.draw(at:CGPoint(x:-bounds.width/2,y:50-bounds.height/2))
+            case "PRONTO","PRONTO emblem":
+                if title == "PRONTO" {
+                    word(title,54,50,427,70,.white,"AvenirNext-DemiBold",7)
+                    ctx.translateBy(x:-223,y:0)
+                }
+                if let logo {
+                    place(logo,0,50,92,92)
+                    return
+                }
+                oval(0,50,80,80,.white)
+                oval(-11,62,77,77,ink)
+                var rays:[CGPoint] = []
+                for i in 0..<24 {
+                    let a = CGFloat(i)*CGFloat.pi/12
+                    let r:CGFloat = i.isMultiple(of:2) ? 33 : 16
+                    rays.append(.init(x:-13+r*cos(a),y:62+r*sin(a)))
+                }
+                shape(rays,gold)
+            case "TULLY’S COFFEE":
+                word("TULLY’S COFFEE",51,51,w-128,65,cream,serif)
+                ctx.translateBy(x:-w/2+58,y:0)
+                if let logo {
+                    place(logo,0,50,90,94)
+                    return
+                }
+                oval(0,50,88,98,ochre)
+                oval(0,50,83,93,.black)
+                ctx.saveGState()
+                NSBezierPath(ovalIn:CGRect(x:-38,y:7,width:76,height:86)).addClip()
+                for j in -4...4 { box(CGFloat(j)*9,50,9,90,j.isMultiple(of:2) ? rgb(0,0.24,0.13) : rgb(0.75,0.32,0.05)) }
+                ctx.restoreGState()
+                box(0,50,84,44,cream)
+                box(0,50,84,41,.black)
+                word("TULLY’S",0,56,79,20,.white,serif)
+                word("COFFEE",0,39,73,12,cream,serif,2)
+            case "STARBUCKS":
+                word("STARBUCKS COFFEE",53,50,w-132,55,.white,"AvenirNext-Heavy",2)
+                ctx.translateBy(x:-w/2+57,y:50)
+                if let logo {
+                    place(logo,0,0,94,94)
+                    return
+                }
+                oval(0,0,96,96,.white)
+                oval(0,0,92,92,green)
+                NSBezierPath(ovalIn:CGRect(x:-46,y:-46,width:92,height:92)).addClip()
+                word("★",0,36,16,15,.white)
+                oval(0,3,29,32,.white)
+                oval(0,2,25,29,green)
+                shape([.init(x:-20,y:29),.init(x:-10,y:20),.init(x:0,y:32),.init(x:10,y:20),.init(x:20,y:29),.init(x:13,y:14),.init(x:-13,y:14)],.white)
+                oval(0,2,21,24,.white)
+                for side:CGFloat in [-1,1] {
+                    oval(4*side,5,4,2,green)
+                    for j in 0..<3 {
+                        let a = CGFloat(j)*6
+                        let line = NSBezierPath()
+                        line.move(to:.init(x:side*(11+a),y:11))
+                        line.curve(to:.init(x:side*(9+a),y:-48),controlPoint1:.init(x:side*(24+a),y:-8),controlPoint2:.init(x:side*(1+a),y:-13))
+                        line.lineWidth = 3.5
+                        NSColor.white.setStroke()
+                        line.stroke()
+                    }
+                    shape([.init(x:side*26,y:7),.init(x:side*32,y:25),.init(x:side*35,y:16),.init(x:side*43,y:17),.init(x:side*43,y:11)],.white)
+                    for j in 0..<5 {
+                        let y = CGFloat(j)*8-26
+                        stroke([.init(x:side*31,y:y+6),.init(x:side*39,y:y+2),.init(x:side*46,y:y)],3.8,.white)
+                    }
+                }
+                oval(0,-3,6,2,green)
+            case "Tokyo Bay Kitchen":
+                oval(-345,50,90,90,ochre)
+                ctx.saveGState()
+                ctx.translateBy(x:-345,y:50)
+                NSBezierPath(ovalIn:CGRect(x:-45,y:-45,width:90,height:90)).addClip()
+                for (x,y,r) in [(CGFloat(-18),CGFloat(16),CGFloat(0.52)),(-4,29,1)] {
+                    stroke([.init(x:x-14*r,y:y+8*r),.init(x:x-5*r,y:y+5*r),.init(x:x,y:y-2*r),.init(x:x+10*r,y:y-1*r),.init(x:x+21*r,y:y-7*r)],3*r,.white)
+                }
+                box(-25,2,50,6,.white)
+                box(-29,-17,6,38,.white)
+                word("B",-4,-16,35,48,.white,"HelveticaNeue-Bold")
+                stroke([.init(x:47,y:5),.init(x:17,y:-15),.init(x:46,y:-35)],6,.white)
+                ctx.restoreGState()
+                word("Tokyo Bay-kitchen",48,47,670,78,ink,serif)
+            case "Tsukiji Shokudo Genchan":
+                for r:CGFloat in [49,45,42] {
+                    shape([.init(x:-231-r,y:50),.init(x:-231,y:50+r),.init(x:-231+r,y:50),.init(x:-231,y:50-r)],r == 45 ? .white : navy)
+                }
+                word("源",-231,50,47,41,.white,"HiraginoSans-W8")
+                word("ちゃん",-231,25,28,9,.white)
+                oval(-231,76,17,5,.white)
+                word("築地食堂",-67,52,191,46,red,"HiraginoSans-W8")
+                word("源",88,50,85,84,ink,"HiraginoSans-W8")
+                word("ちゃん",204,67,146,48,ink,"HiraginoSans-W8")
+                box(205,26,136,25,red)
+                word("GEN-CHAN",205,26,123,21,.white,"AvenirNext-Heavy")
+            case "Royal Cafeteria":
+                word("ROYAL",-161,48,254,72,red,serif,-4)
+                word("CAFETERIA",134,48,318,56,red)
+            case "C&C Dining","カレーショップ C&C Dining":
+                let brown = rgb(0.29,0.15,0.12)
+                let front = title == "C&C Dining"
+                let lettering = front ? cream : brown
+                oval(-247,59,75,75,front ? gold : brown)
+                word("C&C",-247,58,63,30,front ? brown : .white,serif)
+                word("curry shop",-120,82,160,29,front ? gold : brown,serif)
+                word("C&C",-95,36,200,73,lettering,"AvenirNext-Heavy")
+                word("Dining",133,45,239,69,lettering,"Baskerville-BoldItalic")
+                box(133,14,202,2,lettering)
+            case "生蕎麦  いろり庵きらく":
+                word("生蕎麦と自家製かき揚げ",-224,49,376,35,.white,brush)
+                word("いろり庵きらく",189,49,410,61,.white,brush)
+                box(418,50,40,42,red)
+                word("庵",418,50,35,32,.white,brush)
+            case "CAFETERIA RESTAURANT":
+                box(0,96,w,3,cream)
+                box(0,4,w,3,cream)
+                word(title,0,70,w-40,45,.white)
+                word("♛   HIBIYA   Matsumotoro",0,29,w-120,36,cream,serif)
+            case "Hibiya Matsumotoro":
+                box(0,5,w,3,cream)
+                word("♛   HIBIYA",0,80,175,23,cream,serif)
+                word("Matsumotoro",0,40,w-24,66,.white,serif,-2)
+            case "アルポルト  Al Porto":
+                word("Tokyo Big Sight",0,83,247,23,navy,"AvenirNext-Heavy",2)
+                word("Al Porto",0,34,400,72,navy,"SignPainter-HouseScript")
+            case "HONG KONG EXPRESS":
+                box(0,92,w,3,red)
+                box(0,8,w,3,red)
+                word(title,0,50,w-26,69,rgb(1,0.65,0.22),"AvenirNext-BoldItalic")
+            case "香港飲茶楼":
+                stroke([.init(x:1-w/2,y:2),.init(x:1-w/2,y:98),.init(x:w/2-1,y:98),.init(x:w/2-1,y:2),.init(x:1-w/2,y:2)],0.6,red)
+                word("EXPRESS",0,92,w-5,5,ochre,"AvenirNext-BoldItalic")
+                let size = min(w*0.73,78/CGFloat(title.count))
+                for (i,c) in title.enumerated() {
+                    word(String(c),0,50+(CGFloat(title.count-1)/2-CGFloat(i))*size,w*0.86,size,.white,"HiraginoSans-W7")
+                }
+            case "LE PARC","香港飲茶楼 ル・パルク  Le Parc":
+                box(0,50,114,100,red)
+                word("香港   点心   飲茶",0,88,206,18,ink,brush)
+                stroke([.init(x:-139,y:19),.init(x:-139,y:75),.init(x:139,y:75),.init(x:139,y:19),.init(x:-139,y:19)],2,ink)
+                word("Le Parc",0,47,265,57,ink,script)
+                word("HONG KONG",0,9,108,11,ink)
+            case "CoCo壱番屋":
+                oval(-206,50,85,85,ink)
+                oval(-206,50,71,71,cream)
+                oval(-206,50,61,61,gold)
+                oval(-189,39,20,23,cream)
+                stroke([.init(x:-188,y:39),.init(x:-158,y:58)],4,ink)
+                oval(-158,58,13,13,ink)
+                word("CURRY HOUSE",-54,81,180,20,ink)
+                word("CoCo壱番屋",54,38,407,65,ink,serif)
+            case "すき家":
+                box(0,94,w,12,gold)
+                word(title,2,53,259,66,ink,brush)
+                word(title,0,55,259,64,.white,brush)
+                box(0,11,164,22,.black)
+                word("SUKIYA",0,11,133,19,.white)
+            case "鮒忠":
+                oval(-130,50,84,84,red)
+                word("鮒",-130,50,62,53,.white,brush)
+                word("鶏料理とやきとり",48,84,167,17,ink,brush)
+                word(title,49,39,200,72,ink,brush)
+            case "翠苑":
+                word("翠 苑",0,59,288,74,green,brush)
+                word("中国料理",32,15,112,17,green,brush,4)
+            case "ニルワナム":
+                word("North and South Indian Restaurant",0,85,411,18,ink)
+                box(0,70,352,5,rgb(0.62,0.21,0.1))
+                word("nirvanam",0,38,424,77,rgb(0.62,0.21,0.1),"AvenirNext-MediumItalic")
+            case "TFT内郵便局":
+                let postal = rgb(0.78,0,0.21)
+                word("JP",-166,59,121,70,postal,"AvenirNext-HeavyItalic",-4)
+                word("POST",-166,19,113,17,postal,"AvenirNext-Bold",6)
+                word("TFT内郵便局",73,50,328,58,postal,"HiraginoSans-W7")
+            case "Can★Do":
+                box(-234,50,74,74,ochre)
+                oval(-234,50,61,61,.white)
+                word("100",-234,50,52,32,ochre)
+                word("Can",-106,50,151,74,ink)
+                word("★",0,50,62,62,ochre)
+                word("Do",90,50,111,74,ink)
+            case "South Bento Stand   お弁当":
+                word("South",-195,50,176,57,ink,"ArialRoundedMTBold")
+                word("Be",-53,50,74,57,ink,"ArialRoundedMTBold")
+                word("n",0,50,35,57,red,"ArialRoundedMTBold")
+                word("to",47,50,53,57,ink,"ArialRoundedMTBold")
+                word("Stand",187,50,175,57,ink,"ArialRoundedMTBold")
+            case "FOOD SQUARE   フードスクエアー":
+                box(0,75,w,50,rgb(0.89,0.02,0.18))
+                box(0,25,w,50,rgb(0.26,0.25,0.24))
+                word("FOOD",0,80,224,46,.white,serif,8)
+                word("フードスクエアー",0,56,145,10,.white,brush,3)
+                word("SQUARE",0,24,240,52,gold,serif)
+            case "うどんとおむすび大吉   Daikichi":
+                word("うどんとおむすび",-105,51,265,32,ink,brush)
+                word("大吉",133,50,148,76,ink,brush)
+                oval(237,57,46,46,red)
+                word("△",237,59,36,33,.white)
+                word("Daikichi",237,20,91,18,ink,serif)
+            case "カフェテリアマーメイド   Cafeteria Mermaid":
+                word("Cafeteria",-72,77,203,27,.white,"Baskerville-Italic")
+                word("MERMAID",-41,37,362,65,.white,"Baskerville")
+                word("✳",146,72,53,49,.white)
+                word("カフェテリア",271,65,166,26,.white)
+                word("マーメイド",271,32,166,29,.white)
+            default: break
+            }
+        }
+    }
+
     private static func signNode(_ s: Sign) -> SCNNode {
         if s.text == "World clocks 6F" { return zoneDisplay(s) }
         if s.text == "Plaza LED" { return plazaProgram(s) }
@@ -12916,7 +13338,11 @@ enum SceneBuilder {
         m.lightingModel = .constant
         var size = CGSize(width: CGFloat(s.width), height: CGFloat(s.width) / 5)
         var lift: CGFloat = 0
-        if s.text == "Pier caution" {
+        if s.text == "LE PARC" { size.height = size.width*0.102 }
+        let aspect = size.width / (s.height.map { CGFloat($0) } ?? size.height)
+        if let image = storefront(s.text,aspect:aspect) {
+            m.diffuse.contents = image
+        } else if s.text == "Pier caution" {
             m.diffuse.contents = bitmap(width:480,height:320) { rect in
                 rgb(0.96,0.83,0.29).setFill()
                 rect.fill()
@@ -12954,23 +13380,6 @@ enum SceneBuilder {
                 CGRect(x:50,y:143,width:860,height:4).fill()
                 line(["東展示棟    EAST  1–3","東展示棟    EAST  4–6","西展示棟    WEST  1–2","西展示棟    WEST  3–4"][i],43,44)
             }
-        } else if s.text == "Open Mart pier" {
-            m.diffuse.contents = bitmap(width:1072,height:400) { rect in
-                let ink = rgb(0.055,0.123,0.37)
-                NSColor.white.setFill()
-                rect.fill()
-                ink.setFill()
-                CGRect(x:0,y:190,width:1072,height:210).fill()
-                func centered(_ value:String,_ y:CGFloat,_ pt:CGFloat,_ color:NSColor) {
-                    let attributes:[NSAttributedString.Key:Any] = [
-                        .font:NSFont.systemFont(ofSize:pt,weight:.semibold),.foregroundColor:color]
-                    let label = value as NSString
-                    let w = label.size(withAttributes:attributes).width
-                    label.draw(at:CGPoint(x:(rect.width-w)/2,y:y),withAttributes:attributes)
-                }
-                centered("OPEN MART",226,112,.white)
-                centered("オープンマート   ›   2F",25,98,ink)
-            }
         } else if s.text == "Plaza dining" {
             m.diffuse.contents = bitmap(width:1440,height:400) { rect in
                 rgb(0.095,0.063,0.067).setFill()
@@ -12981,12 +13390,9 @@ enum SceneBuilder {
                     (text as NSString).draw(at:CGPoint(x:x,y:y),withAttributes:[
                         .font:NSFont.systemFont(ofSize:pt,weight:.semibold),.foregroundColor:color])
                 }
-                NSColor.white.setFill()
-                NSBezierPath(ovalIn:CGRect(x:36,y:151,width:215,height:215)).fill()
-                line("珈",75,182,132,rgb(0.29,0.135,0.06))
-                line("PLAZA COFFEE",304,172,116,rgb(0.97,0.8,0.53))
+                storefront("TULLY’S COFFEE",aspect:6.4,keepCPU:true)?.draw(in:CGRect(x:36,y:167,width:1110,height:174))
                 line("↱",1182,117,220,.white)
-                line("プラザコーヒー",57,19,59,.white)
+                line("タリーズコーヒー",57,19,59,.white)
                 line("Event Plaza    /    2F",767,23,56,.white)
             }
         } else if s.text == "Garden transit" || s.text == "Media exhibition" || s.text.hasPrefix("Media bay ") {
@@ -13156,9 +13562,6 @@ enum SceneBuilder {
             }
         } else if s.text.hasPrefix("Yard 東") || s.text.hasPrefix("Exit 東") || s.text.hasPrefix("Services 東") {
             m.diffuse.contents = eastPierArt(s.text)
-        } else if s.text == "Garden Bistro" || s.text == "CAFETERIA RESTAURANT" {
-            m.diffuse.contents = textImage(s.text,width:s.text.hasPrefix("Garden") ? 960 : 1450,height:192,
-                                           background:rgb(0.79,0.12,0.12),color:rgb(1,0.96,0.8),weight:.medium)
         } else if s.text.hasPrefix("West Hall ") && s.text.hasSuffix(" corner") {
             if s.text.contains(" 1 ") || s.text.contains(" 2 ") {
                 m.diffuse.contents = bitmap(width:1080,height:600) { rect in
@@ -13246,27 +13649,6 @@ enum SceneBuilder {
                 if s.text.hasSuffix("split") { group(115,true); group(1600,false) }
                 else { group(870,s.text.hasSuffix("turn")) }
             }
-        } else if s.text == "Day Shop" || s.text == "OPEN MART" {
-            let plaza = s.text == "OPEN MART"
-            if plaza { size.height = 1.14 }
-            m.diffuse.contents = bitmap(width:3200,height:150) { rect in
-                let ink = plaza ? rgb(0.18,0.15,0.34) : rgb(0.02,0.34,0.34)
-                ink.setFill()
-                rect.fill()
-                let label = textImage(s.text,width:780,height:150,background:nil,
-                                      color:.white,weight:.bold,tracking:5)
-                let centers:[CGFloat] = plaza ? [800,2400] : [1600]
-                for x in centers {
-                    label.draw(in:CGRect(x:x-390,y:0,width:780,height:150))
-                    rgb(1,0.75,0.28).setFill()
-                    for offset:CGFloat in [-330,330] {
-                        NSBezierPath(ovalIn:CGRect(x:x+offset-13,y:62,width:26,height:26)).fill()
-                    }
-                }
-            }
-        } else if s.text == "BREW" {
-            m.diffuse.contents = textImage("BREW",width:810,height:120,background:rgb(0.08,0.08,0.09),
-                                           color:.white,weight:.bold,tracking:5)
         } else if s.text == "サービスコーナー" || s.text == "ビジター＆ビジネスセンター" {
             let business = s.text.hasPrefix("ビジター")
             let w: CGFloat = business ? 1800 : 800
@@ -13424,31 +13806,6 @@ enum SceneBuilder {
                     }
                 }
             }
-        } else if s.text == "飲茶テラス" || s.text == "麺" {
-            size.height = 9.7
-            let noodle = s.text == "麺"
-            m.diffuse.contents = bitmap(width:320,height:1120) { rect in
-                (noodle ? rgb(0.97,0.93,0.81) : rgb(0.07,0.05,0.05)).setFill()
-                rect.fill()
-                for (j,c) in s.text.enumerated() {
-                    let label = String(c) as NSString
-                    let attrs: [NSAttributedString.Key:Any] = [
-                        .font:NSFont.systemFont(ofSize:noodle ? 268 : 166,weight:.heavy),
-                        .foregroundColor:noodle ? NSColor.black : NSColor.white]
-                    label.draw(at:CGPoint(x:(320-label.size(withAttributes:attrs).width)/2,
-                        y:CGFloat(noodle ? 710 : 870-190*j)),withAttributes:attrs)
-                }
-                rgb(0.73,0.12,0.05).setFill()
-                CGRect(x:0,y:0,width:320,height:noodle ? 550 : 48).fill()
-            }
-        } else if s.text == "PLAZA COFFEE" {
-            size.height = 0.97
-            m.diffuse.contents = textImage(s.text,width:1240,height:194,background:nil,
-                                           color:rgb(1,0.91,0.73),weight:.bold)
-        } else if s.text == "DIM SUM TERRACE" {
-            size.height = size.width*0.102
-            m.diffuse.contents = textImage(s.text,width:1600,height:190,background:rgb(0.09,0.045,0.03),
-                                           color:rgb(1,0.62,0.22),weight:.bold)
         } else if s.text == "お呼出番号    Order numbers" {
             m.diffuse.contents = bitmap(width:960,height:536) { rect in
                 rgb(0.29,0.53,0.88).setFill()
@@ -13479,14 +13836,9 @@ enum SceneBuilder {
                 disc(147,167,75,.white)
                 disc(164,186,39,rgb(1,0.64,0.025))
             }
-        } else if s.text == "Curry & Curry   Dining" || s.text.hasPrefix("¥") {
-            m.diffuse.contents = textImage(s.text,width:s.text.hasPrefix("¥") ? 320 : 1560,height:160,
+        } else if s.text.hasPrefix("¥") {
+            m.diffuse.contents = textImage(s.text,width:320,height:160,
                 background:rgb(1,0.965,0.86),color:rgb(0.20,0.085,0.045),weight:.bold)
-        } else if s.text == "Pocket Mart" || s.text == "GALLERY CAFÉ" || s.text.contains("Harbor Kitchen") || s.text.contains("Market Diner") || s.text.contains("Curry & Curry") {
-            size.height = 0.83
-            let color = s.text == "Pocket Mart" ? rgb(0.59,0.21,0.06) : s.text == "GALLERY CAFÉ" ? rgb(1,0.27,0.13) : rgb(1,0.92,0.78)
-            m.diffuse.contents = textImage(s.text,width:s.text == "Pocket Mart" ? 960 : 1536,height:200,
-                                           background:nil,color:color,weight:.bold)
         } else if s.text == "Atrium column West" {
             m.diffuse.contents = bitmap(width:512,height:768) { rect in
                 rgb(0.045,0.20,0.54).setFill()
@@ -13837,7 +14189,7 @@ enum SceneBuilder {
             m.diffuse.contents = southGuide(level:s.text == "South level directory")
         } else if s.text == "Bay noodles menu" || s.text == "Bay burgers menu" {
             m.diffuse.contents = bayMenu(burger:s.text == "Bay burgers menu")
-        } else if s.text.hasPrefix("Noodle Bay ") || s.text.hasPrefix("Pier Burger ") || s.text.hasPrefix("BAY KITCHEN ") {
+        } else if s.text.hasPrefix("RAMEN ") || s.text.hasPrefix("BURGERS ") {
             m.diffuse.contents = textImage(s.text,width:1600,height:200,background:nil,color:.white,weight:.bold)
         } else if s.text == "South reception directions" {
             m.diffuse.contents = bitmap(width:3072,height:180) { rect in
@@ -14072,7 +14424,7 @@ enum SceneBuilder {
                     }
                 }
             }
-        } else if s.text == "ようこそ  海辺タウン" || s.text == "Bayleaf Promenade" {
+        } else if s.text == "ようこそ  有明ガーデン" || s.text == "Ariake Garden Promenade" {
             let welcome = s.text.hasPrefix("ようこそ")
             m.diffuse.contents = bitmap(width:welcome ? 1072 : 1368,height:welcome ? 260 : 192) { rect in
                 rgb(0.95,0.94,0.89).setFill()
@@ -14081,14 +14433,14 @@ enum SceneBuilder {
                 if welcome {
                     signInk("ようこそ",384,179,304,58,ink,.bold)
                     signInk("海と緑にかこまれた街",359,133,354,29,ink)
-                    signInk("海辺タウン",183,20,706,96,rgb(0.53,0.19,0.13),.black)
+                    signInk("有明ガーデン",183,20,706,96,rgb(0.53,0.19,0.13),.black)
                 } else {
-                    signInk("B A Y L E A F   T E R R A C E",151,86,1066,76,ink,.bold)
+                    signInk("A R I A K E   G A R D E N",151,86,1066,76,ink,.bold)
                     signInk("ショップ ＆ レストラン",443,21,482,38,ink)
                 }
             }
-        } else if s.text == "Bayleaf Terrace" || s.text == "Bayleaf Shops" {
-            m.diffuse.contents = rinkaiDirectory(s.text == "Bayleaf Terrace")
+        } else if s.text == "Ariake Garden Map" || s.text == "Ariake Garden Shops" {
+            m.diffuse.contents = rinkaiDirectory(s.text == "Ariake Garden Map")
         } else if s.text == "R03 coin locker notice" {
             m.diffuse.contents = bitmap(width:240,height:1044) { rect in
                 rgb(0.07,0.21,0.47).setFill()
@@ -14151,8 +14503,6 @@ enum SceneBuilder {
             }
         } else if s.text == "R03 clock" {
             m.diffuse.contents = rinkaiClock(split:s.width==0.62)
-        } else if s.text=="駅そば  Station Soba" {
-            m.diffuse.contents = textImage(s.text,width:1160,height:107,background:rgb(0.5,0.31,0.17),color:.white)
         } else if ["月見そば","天ぷらそば","きつねそば","おしながき","食券"].contains(s.text) {
             m.diffuse.contents = rinkaiShopDisplay(s.text)
         } else if s.text == "R03 keypad" {
