@@ -157,6 +157,20 @@ func render(_ request:Request) throws {
         }
         try autoreleasepool {
             let sync = now()
+            let lift = ["yagura-call","yagura-through"].contains(name) ? world.elevators.first { $0.yagura } : nil
+            let saved = lift.map { ($0.y,$0.at,$0.moving) }
+            if let lift {
+                lift.y = World.deck
+                lift.at = 1
+                lift.moving = false
+                SceneBuilder.syncElevators(world,root:scene.rootNode)
+            }
+            defer {
+                if let lift, let saved {
+                    (lift.y,lift.at,lift.moving) = saved
+                    SceneBuilder.syncElevators(world,root:scene.rootNode)
+                }
+            }
             setShutters(pose.closed)
             if let shades {
                 if shades.isHidden != openRoof.contains(name) { shades.toggleCoverage() }

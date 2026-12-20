@@ -13,6 +13,7 @@ for(let m=0;m<world.mats.length;m++){
  const idx=new Uint32Array(buf.buffer,buf.byteOffset+4+n*32,(buf.length-4-n*32)/4)
  total+=idx.length/3
  const groups=new Map()
+ const detail=world.mats[m].name!=='rinkaiLetter'
  for(let i=0;i<idx.length;i+=3){
   const p=idx[i]*3,q=idx[i+1]*3,r=idx[i+2]*3
   const x=a[p],z=a[p+2]
@@ -20,8 +21,9 @@ for(let m=0;m<world.mats.length;m++){
   // Defer fine surface detail and fittings until the visitor is nearby.
   const u=a[q]-x,v=a[q+1]-a[p+1],w=a[q+2]-z
   const l=a[r]-x,h=a[r+1]-a[p+1],d=a[r+2]-z
-  if(key!=='base' && (v*d-w*h)**2+(w*l-u*d)**2+(u*h-v*l)**2<0.36)
+  if(detail && key!=='base' && (v*d-w*h)**2+(w*l-u*d)**2+(u*h-v*l)**2<0.36)
    key+='~'
+  if(world.mats[m].name==="promenadeTree")key="promenade"
   if(!groups.has(key))groups.set(key,[])
   groups.get(key).push(idx[i],idx[i+1],idx[i+2])
  }

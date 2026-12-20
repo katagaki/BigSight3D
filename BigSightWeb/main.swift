@@ -2,7 +2,7 @@ import SceneKit
 import AppKit
 import CryptoKit
 var mats = [[String:Any]](), signs = [[String:Any]]()
-func material(_ m:SCNMaterial, _ name:String) -> [String:Any] {
+func material(_ m:SCNMaterial, _ name:String, limit:CGFloat = 768) -> [String:Any] {
  let t=m.diffuse.contentsTransform
  var info:[String:Any]=["name":name,"uv":[t.m11,t.m22,t.m41,t.m42],"alpha":m.transparency,"lit":m.lightingModel != .constant]
  if let c=(m.diffuse.contents as? NSColor)?.usingColorSpace(.sRGB) {
@@ -10,7 +10,7 @@ func material(_ m:SCNMaterial, _ name:String) -> [String:Any] {
  info["alpha"]=m.transparency*c.alphaComponent
  }
  if let im=m.diffuse.contents as? NSImage {
- let scale=min(1,(name=="sign" ? 384 : 768)/max(im.size.width,im.size.height))
+ let scale=min(1,limit/max(im.size.width,im.size.height))
  let sz=NSSize(width:max(1,round(im.size.width*scale)),height:max(1,round(im.size.height*scale)))
  let rep=NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:Int(sz.width),pixelsHigh:Int(sz.height),bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0)!
  NSGraphicsContext.saveGraphicsState()
@@ -34,19 +34,34 @@ func mesh(_ b:MeshBuilder,_ m:SCNMaterial,_ name:String) {
  put(b.uvs.flatMap{[Float($0.x),Float($0.y)]})
  put(b.indices)
  try! data.write(to:URL(fileURLWithPath:"raw/\(mats.count)"))
- mats.append(material(m,name))
+ mats.append(material(m,name,limit:["stationPavers","stationApron"].contains(name) ? 1472 : (name=="rinkaiQueue1" || name=="rinkaiQueue2" ? 1440 : 768)))
 }
 _ = NSApplication.shared
 let w=World(contextData:try! Data(contentsOf:URL(fileURLWithPath:"snapshot/Resources/context.json")))
 let scene=SceneBuilder.makeScene(world:w)
+var promenadeTrees = Array(repeating:[[Float]](),count:3)
 scene.rootNode.enumerateChildNodes { node,_ in
+ if let name=node.name, name.hasPrefix("Tree "),let variant=Int(name.dropFirst(5)),
+    (-520 ... -275).contains(node.position.z), abs(node.position.x)<43 {
+  let t=node.simdWorldTransform
+  promenadeTrees[variant].append([t.columns.0,t.columns.1,t.columns.2,t.columns.3].flatMap { [$0.x,$0.y,$0.z,$0.w] })
+ }
  guard let g=node.geometry as? SCNPlane, let m=g.firstMaterial else {return}
  autoreleasepool {
- var s=material(m,"sign")
  let t=node.worldTransform
+ let station = (-570 ... -514).contains(t.m43) && (-13 ... 194).contains(t.m41)
+ let promenade = (-374 ... -342).contains(t.m43) && (31 ... 38).contains(t.m41)
+ var s=material(m,"sign",limit:station ? 4096 : (promenade ? 1536 : 384))
  s["matrix"]=[t.m11,t.m12,t.m13,t.m14,t.m21,t.m22,t.m23,t.m24,t.m31,t.m32,t.m33,t.m34,t.m41,t.m42,t.m43,t.m44]
+ if m.name == "Rinkai operator mark" { s["blend"]=true }
  s["size"]=[g.width,g.height]
  signs.append(s)
+ }
+}
+for variant in promenadeTrees.indices {
+ for (builder,surface) in SceneBuilder.treeMeshes(variant) {
+  mesh(builder,surface,"promenadeTree")
+  mats[mats.count-1]["variant"]=variant
  }
 }
 func pts(_ a:[P2])->[Float]{a.flatMap{[$0.x,$0.y]}}
@@ -56,6 +71,44 @@ let solids:[[Any]]=w.solids.map{s in
  return [s.y0,s.y1,s.hollow ? s.soffitDepth : 0,ramp,pts(s.pts)]
 }
 let areas:[[Any]]=w.areas.map{[$0.name,$0.floorLabel,pts($0.pts)]}
-let result:[String:Any]=["mats":mats,"signs":signs,"stops":stops,"solids":solids,"areas":areas]
+func liftParts(_ name:String) -> [[String:Any]] {
+ guard let node=scene.rootNode.childNode(withName:name,recursively:false) else { fatalError("Missing "+name) }
+ func parts(_ n:SCNNode) -> [[String:Any]] {
+  var result=n.childNodes.flatMap(parts)
+  if let box=n.geometry as? SCNBox, let m=box.firstMaterial {
+   let t=n.worldTransform
+   var part=material(m,"lift")
+   part["matrix"]=[t.m11,t.m12,t.m13,t.m14,t.m21,t.m22,t.m23,t.m24,t.m31,t.m32,t.m33,t.m34,t.m41,t.m42,t.m43,t.m44]
+   part["size"]=[box.width,box.height,box.length]
+   result.append(part)
+  }
+  return result
+ }
+ return parts(node)
+}
+let lifts:[[String:Any]] = w.elevators.enumerated().compactMap { i,e in
+ guard e.rinkai || e.yagura else { return nil }
+ let name="elevator-\(i)"
+ return ["center":[e.center.x,e.center.y],"half":e.half,"stops":e.stops,"car":e.car,"barriers":e.barriers,
+         "cabin":liftParts(name),"doors":e.stops.indices.map { liftParts(name+"-door-"+String($0)) }]
+}
+let flapMaterials = SceneBuilder.flapMaterials()
+let flapSize = RinkaiPlan.flapSize
+let flaps:[String:Any] = [
+ "size":[flapSize.x,flapSize.y,flapSize.z],"hinge":RinkaiPlan.hinge,
+ "faces":flapMaterials.faces.map { material($0,"flapFace") },"edge":material(flapMaterials.edge,"flapEdge"),
+ "pairs":RinkaiPlan.flaps.map { lane,side in
+    let p=RinkaiPlan.flapCenter(lane,side)
+    return [p.x,p.y,p.z,side]
+ }
+]
+let station:[String:Any] = [
+ "flaps":flaps,"trees":promenadeTrees,
+ "front":RinkaiPlan.front,"exitBGuide":RinkaiPlan.exitBGuide,
+ "exits":RinkaiPlan.exits.map { [$0.letter,$0.door.center,$0.door.width] as [Any] },
+ "posts":RinkaiPlan.posts,"gateZ":RinkaiPlan.gateZ,"wideGate":RinkaiPlan.wideGate,
+ "approach":pts(RinkaiPlan.approach)
+]
+let result:[String:Any]=["station":station,"lifts":lifts,"mats":mats,"signs":signs,"stops":stops,"solids":solids,"areas":areas]
 try! JSONSerialization.data(withJSONObject:result).write(to:URL(fileURLWithPath:"raw/world.json"))
 print(mats.count,signs.count,solids.count,stops.count)

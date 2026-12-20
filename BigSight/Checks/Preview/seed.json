@@ -187,5 +187,788 @@
     "pitch": 0.22069,
     "fov": 51.621,
     "closed": false
+  },
+  "rinkai-entry": {
+    "x": 99,
+    "y": 1.58,
+    "z": -517,
+    "yaw": 0,
+    "pitch": 0.18,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-flaps": {
+    "x": 104.25,
+    "y": 1.58,
+    "z": -543.75,
+    "yaw": 3.1415925,
+    "pitch": -0.33,
+    "fov": 57,
+    "closed": false
+  },
+  "rinkai-flaps-open": {
+    "x": 104.7,
+    "y": 1.58,
+    "z": -541.82,
+    "yaw": 3.1415925,
+    "pitch": -0.83,
+    "fov": 57,
+    "closed": false
+  },
+  "rinkai-paid-guide": {
+    "x": 96.45,
+    "y": 1.58,
+    "z": -546.3,
+    "yaw": 3.1415925,
+    "pitch": -0.49,
+    "fov": 57,
+    "closed": false
+  },
+  "rinkai-guide": {
+    "x": 96.45,
+    "y": 1.58,
+    "z": -536.46,
+    "yaw": 0,
+    "pitch": -0.56,
+    "fov": 57,
+    "closed": false
+  },
+  "rinkai-directory": {
+    "x": 100.05,
+    "y": 1.58,
+    "z": -539.14,
+    "yaw": 3.14159,
+    "pitch": 0.26,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-exits": {
+    "x": 99.3,
+    "y": 1.58,
+    "z": -539.14,
+    "yaw": 3.14159,
+    "pitch": 0.36,
+    "fov": 57,
+    "closed": false
+  },
+  "rinkai-lift-board": {
+    "x": 94.8,
+    "y": 1.58,
+    "z": -545.25,
+    "yaw": 1.570796,
+    "pitch": 0.26,
+    "fov": 57,
+    "closed": false
+  },
+  "rinkai-gate": {
+    "x": 99.3,
+    "y": 1.58,
+    "z": -535,
+    "yaw": 0,
+    "pitch": 0.14,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-reverse": {
+    "x": 99,
+    "y": 1.58,
+    "z": -542,
+    "yaw": 3.14159265,
+    "pitch": -0.04,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-turn": {
+    "x": 55,
+    "y": 1.58,
+    "z": -525,
+    "yaw": 2.35,
+    "pitch": 0,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-fanlight": {
+    "x": 99.3,
+    "y": 1.58,
+    "z": -505,
+    "yaw": 0,
+    "pitch": 0.25,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-roof-name": {
+    "x": 87,
+    "y": 3,
+    "z": -517,
+    "yaw": 0.38,
+    "pitch": 0.24,
+    "fov": 25,
+    "closed": false
+  },
+  "rinkai-facade": {
+    "x": 98.4,
+    "y": 1.58,
+    "z": -494,
+    "yaw": 0,
+    "pitch": 0.156,
+    "fov": 51.28,
+    "closed": false
+  },
+  "rinkai-lanes": {
+    "x": 103.8,
+    "y": 1.58,
+    "z": -543.05,
+    "yaw": 3.1415925,
+    "pitch": 0.29,
+    "fov": 51.28,
+    "closed": false
+  },
+  "rinkai-bank": {
+    "x": 106,
+    "y": 1.58,
+    "z": -545,
+    "yaw": 2.48,
+    "pitch": 0.08,
+    "fov": 51.28,
+    "closed": false
+  },
+  "rinkai-tactile": {
+    "x": 91.45,
+    "y": 1.58,
+    "z": -534.46,
+    "yaw": 3.14159,
+    "pitch": -0.51,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-branch": {
+    "x": 94,
+    "y": 1.58,
+    "z": -535.7,
+    "yaw": 1.58,
+    "pitch": -0.285,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-tickets": {
+    "x": 92,
+    "y": 1.58,
+    "z": -534,
+    "yaw": 0.64,
+    "pitch": 0.01,
+    "fov": 51.28,
+    "closed": false
+  },
+  "rinkai-exit-a": {
+    "x": 118,
+    "y": 1.58,
+    "z": -536,
+    "yaw": -2.0,
+    "pitch": 0.04,
+    "fov": 51.28,
+    "closed": false
+  },
+  "rinkai-exit-c": {
+    "x": 78,
+    "y": 1.58,
+    "z": -535.7,
+    "yaw": 1.77,
+    "pitch": 0.04,
+    "fov": 51.28,
+    "closed": false
+  },
+  "rinkai-b1": {
+    "x": 109,
+    "y": -6.309,
+    "z": -544.55,
+    "yaw": 1.57,
+    "pitch": 0,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-reverse": {
+    "x": 92.6,
+    "y": -6.391,
+    "z": -546.25,
+    "yaw": -1.57,
+    "pitch": 0,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-gate-2": {
+    "x": 16,
+    "y": -6.774,
+    "z": -545.13,
+    "yaw": -1.570796,
+    "pitch": 0.21,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-gate-4": {
+    "x": 46,
+    "y": -6.624,
+    "z": -545.25,
+    "yaw": -1.570796,
+    "pitch": 0.21,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-gate-7": {
+    "x": 135,
+    "y": -6.179,
+    "z": -545.25,
+    "yaw": 1.570796,
+    "pitch": 0.21,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-gate-9": {
+    "x": 165,
+    "y": -6.029,
+    "z": -545.13,
+    "yaw": 1.570796,
+    "pitch": 0.21,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-osaki": {
+    "x": -5,
+    "y": -6.879,
+    "z": -544.4,
+    "yaw": -1.57,
+    "pitch": 0,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-shinkiba": {
+    "x": 181.4,
+    "y": -5.947,
+    "z": -548.65,
+    "yaw": 2.04,
+    "pitch": 0,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-collector": {
+    "x": 94,
+    "y": -6.384,
+    "z": -549.64,
+    "yaw": 0,
+    "pitch": 0.59,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-destination": {
+    "x": 80.6,
+    "y": -6.451,
+    "z": -548.8,
+    "yaw": 0,
+    "pitch": 0.29,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-train": {
+    "x": 82,
+    "y": -6.444,
+    "z": -546.4,
+    "yaw": 0.55,
+    "pitch": 0,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-sparks": {
+    "x": 76.06,
+    "y": -6.4737,
+    "z": -544.23,
+    "yaw": 3.61159,
+    "pitch": 0.035,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-arcs": {
+    "x": 56.81,
+    "y": -6.56995,
+    "z": -542.7,
+    "yaw": 3.61159,
+    "pitch": 0.035,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-sign": {
+    "x": 80,
+    "y": -6.454,
+    "z": -541.45,
+    "yaw": 3.14159,
+    "pitch": -0.036,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-lift": {
+    "x": 91.5,
+    "y": -6.3965,
+    "z": -545.25,
+    "yaw": 1.57,
+    "pitch": 0,
+    "fov": 60,
+    "closed": false
+  },
+  "yagura-through": {
+    "x": 9.85,
+    "y": 7.18,
+    "z": -235.35,
+    "yaw": 3.1415925,
+    "pitch": -0.13,
+    "fov": 60,
+    "closed": false
+  },
+  "yagura-call": {
+    "x": 9.85,
+    "y": 1.58,
+    "z": -239.7,
+    "yaw": 3.1415925,
+    "pitch": -0.13,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-office": {
+    "x": 91.15,
+    "y": 1.58,
+    "z": -544.3,
+    "yaw": 3.14159,
+    "pitch": -0.076,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-fare": {
+    "x": 89.92,
+    "y": 1.58,
+    "z": -544.3,
+    "yaw": 3.14159,
+    "pitch": 0.024,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-lockers": {
+    "x": 116.2,
+    "y": 1.58,
+    "z": -535.81,
+    "yaw": -2.55,
+    "pitch": -0.1,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-r03": {
+    "x": 80.6,
+    "y": -6.451,
+    "z": -549.35,
+    "yaw": 0,
+    "pitch": -0.038,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-r03-left": {
+    "x": 81.24,
+    "y": -6.4478,
+    "z": -549.35,
+    "yaw": 0.136,
+    "pitch": -0.038,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-r03-right": {
+    "x": 79.96,
+    "y": -6.4542,
+    "z": -549.35,
+    "yaw": -0.136,
+    "pitch": -0.038,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-forecourt": {
+    "x": 94,
+    "y": 1.58,
+    "z": -526.94,
+    "yaw": 1.57,
+    "pitch": -0.12,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-square": {
+    "x": 19,
+    "y": 1.58,
+    "z": -401,
+    "yaw": 2.58,
+    "pitch": -0.21,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-departure": {
+    "x": 181.22,
+    "y": -5.9479,
+    "z": -544.17,
+    "yaw": 1.26,
+    "pitch": 0.42,
+    "closed": false,
+    "fov": 74
+  },
+  "rinkai-b1-departure-reverse": {
+    "x": 175.25,
+    "y": -5.97775,
+    "z": -544.17,
+    "yaw": -1.26,
+    "pitch": 0.42,
+    "closed": false,
+    "fov": 74
+  },
+  "rinkai-b1-shinkiba-board": {
+    "x": 180.25,
+    "y": -5.95275,
+    "z": -548.82,
+    "yaw": 1.5707963,
+    "pitch": 0.56,
+    "fov": 48,
+    "closed": false
+  },
+  "rinkai-b1-departure-two": {
+    "x": 181.22,
+    "y": -5.9479,
+    "z": -548.37,
+    "yaw": 1.9,
+    "pitch": 0.42,
+    "closed": false,
+    "fov": 74
+  },
+  "rinkai-b1-departure-two-reverse": {
+    "x": 175.25,
+    "y": -5.97775,
+    "z": -548.37,
+    "yaw": -1.9,
+    "pitch": 0.42,
+    "closed": false,
+    "fov": 74
+  },
+  "rinkai-b1-departure-stairs": {
+    "x": 69.85,
+    "y": -6.50475,
+    "z": -545.25,
+    "yaw": -1.57,
+    "pitch": 0.32,
+    "closed": false,
+    "fov": 74
+  },
+  "rinkai-b1-boarding": {
+    "x": 99.23,
+    "y": -6.35785,
+    "z": -548.28,
+    "yaw": 0,
+    "pitch": -1.055,
+    "closed": false,
+    "fov": 60
+  },
+  "rinkai-b1-queue1": {
+    "x": 178.13,
+    "y": -5.96335,
+    "z": -546.52,
+    "yaw": 3.14159,
+    "pitch": -0.49,
+    "closed": false,
+    "fov": 60
+  },
+  "rinkai-b1-queue2": {
+    "x": 178.13,
+    "y": -5.96335,
+    "z": -546,
+    "yaw": 0,
+    "pitch": -0.49,
+    "closed": false,
+    "fov": 60
+  },
+  "rinkai-b1-operator": {
+    "x": 117.01,
+    "y": -6.26895,
+    "z": -548.99,
+    "yaw": 0,
+    "pitch": 0.02,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-barrier": {
+    "x": 98.13,
+    "y": -6.36335,
+    "z": -547.42,
+    "yaw": 0,
+    "pitch": -0.24,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-access-notice": {
+    "x": 171.55,
+    "y": -5.99625,
+    "z": -549.02,
+    "yaw": 0,
+    "pitch": -0.61,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-warning": {
+    "x": 99.797,
+    "y": -6.355015,
+    "z": -549.02,
+    "yaw": 0,
+    "pitch": -0.61,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-stop": {
+    "x": 161.22,
+    "y": -6.0479,
+    "z": -549.42,
+    "yaw": 0,
+    "pitch": -0.358,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-cabinet": {
+    "x": 160.6,
+    "y": -6.051,
+    "z": -547.66,
+    "yaw": 0,
+    "pitch": -0.35,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-wide": {
+    "x": 187.36,
+    "y": -5.9172,
+    "z": -546.85,
+    "yaw": 0,
+    "pitch": -0.25,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-screen": {
+    "x": 76.81,
+    "y": -6.46995,
+    "z": -542.7,
+    "yaw": 3.14159,
+    "pitch": -0.43,
+    "closed": false,
+    "fov": 60
+  },
+  "rinkai-b1-strip": {
+    "x": 185.4,
+    "y": -5.927,
+    "z": -545.72,
+    "yaw": 1.48,
+    "pitch": 0.32,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-cove": {
+    "x": 99,
+    "y": -6.359,
+    "z": -545.85,
+    "yaw": 1.57,
+    "pitch": 0.41,
+    "closed": false,
+    "fov": 60
+  },
+  "rinkai-bus": {
+    "x": 44,
+    "y": 1.58,
+    "z": -510,
+    "yaw": 3.14159,
+    "pitch": -0.115,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-paving": {
+    "x": 44,
+    "y": 1.701,
+    "z": -498.37,
+    "yaw": 3.14159,
+    "pitch": 0.048,
+    "fov": 49.2,
+    "closed": false
+  },
+  "rinkai-bus-stop": {
+    "x": 48,
+    "y": 1.58,
+    "z": -504,
+    "yaw": -2.5,
+    "pitch": -0.12,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-welcome": {
+    "x": 34.2,
+    "y": 1.58,
+    "z": -382,
+    "yaw": 3.14159,
+    "pitch": 0.11,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-welcome-return": {
+    "x": 34.24,
+    "y": 1.58,
+    "z": -367,
+    "yaw": 0,
+    "pitch": 0.12,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-pavilion": {
+    "x": 39,
+    "y": 1.58,
+    "z": -403.5,
+    "yaw": 2.68,
+    "pitch": 0.135,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-walk-return": {
+    "x": 44,
+    "y": 1.58,
+    "z": -455,
+    "yaw": 0,
+    "pitch": -0.075,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-open": {
+    "x": 3,
+    "y": 1.58,
+    "z": -329,
+    "yaw": 3.14159,
+    "pitch": 0.015,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-sash": {
+    "x": 75.66,
+    "y": -6.4687,
+    "z": -548.92,
+    "yaw": 0,
+    "pitch": 0.012,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-sash-opposite": {
+    "x": 85.54,
+    "y": -6.4194,
+    "z": -548.92,
+    "yaw": 0,
+    "pitch": 0.012,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-offset": {
+    "x": 76.31,
+    "y": -6.46545,
+    "z": -548.92,
+    "yaw": 0,
+    "pitch": 0.012,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-doors": {
+    "x": 78.13,
+    "y": -6.45635,
+    "z": -547.37,
+    "yaw": 0,
+    "pitch": -0.035,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-notice": {
+    "x": 172.08,
+    "y": -5.9866,
+    "z": -546.1125,
+    "yaw": 1.57,
+    "pitch": -0.14,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-notice-side": {
+    "x": 175.6,
+    "y": -5.969,
+    "z": -547.7,
+    "yaw": 3.14159,
+    "pitch": -0.14,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-access": {
+    "x": 172.08,
+    "y": -5.9866,
+    "z": -547.64,
+    "yaw": 0,
+    "pitch": 0.04,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-cooling": {
+    "x": 163.07,
+    "y": -6.03165,
+    "z": -548.92,
+    "yaw": 0,
+    "pitch": 0.31,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-b1-crew": {
+    "x": 189.51,
+    "y": -5.89945,
+    "z": -547.64,
+    "yaw": 0,
+    "pitch": 0.045,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-soba": {
+    "x": 73.5,
+    "y": 1.58,
+    "z": -533.73,
+    "yaw": -0.71,
+    "pitch": 0.04,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-coffee": {
+    "x": 108.7,
+    "y": 1.58,
+    "z": -534.29,
+    "yaw": -0.93,
+    "pitch": 0.12,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-pass-machine": {
+    "x": 90.52,
+    "y": 1.58,
+    "z": -536.48,
+    "yaw": 0,
+    "pitch": -0.17,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-machine": {
+    "x": 88.0,
+    "y": 1.58,
+    "z": -536.48,
+    "yaw": 0,
+    "pitch": -0.17,
+    "fov": 60,
+    "closed": false
+  },
+  "rinkai-soba-order": {
+    "x": 79.24,
+    "y": 1.58,
+    "z": -534.1,
+    "yaw": 0.21,
+    "pitch": 0.01,
+    "fov": 60,
+    "closed": false
   }
 }

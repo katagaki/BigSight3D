@@ -66,6 +66,17 @@ try{
  await p.tap('#dismiss')
  await p.tap('#reset')
  assert(await p.isHidden('#up'))
+ const floor=p.locator('#map')
+ if(!await floor.isVisible())await p.tap('#showMap')
+ for(const [width,height,size] of [[844,390,88],[390,844,112]]){
+  await p.setViewportSize({width,height})
+  for(const [place,level] of [['Rinkai Ticket Gates','1F'],['Rinkai Platform','B1']]){
+   await p.selectOption('#place',{label:place})
+   await p.waitForFunction(level=>document.querySelector('#map').getAttribute('aria-label').startsWith(level+' R03'),level)
+   assert.equal((await floor.boundingBox()).width,size)
+   await floor.screenshot({path:'raw/rinkai-'+level.toLowerCase()+'-'+width+'-map.png'})
+  }
+ }
  assert.deepEqual(errors,[])
  console.log('Touch navigation, interruption, flight, rotation, guide and reset passed')
 }finally{await browser.close()}

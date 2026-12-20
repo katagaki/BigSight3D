@@ -128,16 +128,272 @@ final class MeshBuilder {
         return true
     }
 
-    func prism(_ p: [P2], y0: Float, y1: Float, bottom: Bool = true, soffit: MeshBuilder? = nil) {
+    static func fareGate(_ item:PrismItem,builder:(Mat)->MeshBuilder) {
+        let center = (item.pts[0]+item.pts[2])/2
+        var profile = [P2]()
+        for corner in 0..<4 {
+            let c = P2(corner==0 || corner==3 ? 0.88 : -0.88,corner<2 ? 0.84 : 0.20)
+            for step in 0...6 {
+                let a = Float(corner*6+step)*Float.pi/12
+                profile.append(c+0.12*P2(cos(a),sin(a)))
+            }
+        }
+        let steel = builder(.rinkaiGate)
+        let index = RinkaiPlan.posts.firstIndex { abs($0-center.x)<0.001 }!
+        func point(_ p:P2,_ dx:Float) -> V3 { V3(center.x+dx,p.y,center.y+p.x) }
+        for i in profile.indices {
+            let a = profile[i], b = profile[(i+1)%profile.count]
+            let z = (a.x+b.x)/2
+            for side:Float in [-1,1] {
+                let lane = side>0 ? index : index+1
+                let tint:Mat = RinkaiPlan.icOnly.contains(lane) ? .rinkaiIC : .dark
+                let face = builder(abs(z)>0.86 ? tint : .dark)
+                let l:Float = side>0 ? -0.15 : 0.008
+                face.quad(point(a,l),point(a,l+0.142),point(b,l+0.142),point(b,l))
+                let x = side*0.15
+                steel.tri(point(P2(0,0.52),x),point(side>0 ? b : a,x),point(side>0 ? a : b,x))
+            }
+            steel.quad(point(a,-0.008),point(a,0.008),point(b,0.008),point(b,-0.008))
+        }
+    }
+
+    func columnNotice(_ p:PrismItem) {
+        let count = p.pts.count-1
+        for i in 0..<count {
+            let left = p.pts[count-i], right = p.pts[count-i-1]
+            let u = CGFloat(i)/CGFloat(count), v = CGFloat(i+1)/CGFloat(count)
+            let base = uvs.count
+            func point(_ q:P2,_ y:Float) -> V3 { V3(q.x,y+World.rinkaiRise(q.x),q.y) }
+            quad(point(left,p.y0),point(right,p.y0),point(right,p.y1),point(left,p.y1))
+            uvs[base] = CGPoint(x:u,y:1)
+            uvs[base+1] = CGPoint(x:v,y:1)
+            uvs[base+2] = CGPoint(x:v,y:0)
+            uvs[base+3] = CGPoint(x:u,y:0)
+            if i>0 {
+                let a = normals[base-3], b = normals[base]
+                let n = simd_normalize(V3(Float(a.x+b.x),0,Float(a.z+b.z)))
+                for j in [base-3,base-2,base,base+3] { normals[j] = SCNVector3(n.x,0,n.z) }
+            }
+        }
+    }
+
+    func glassBlocks(_ p:PrismItem) {
+        let start = uvs.count
+        prism(p.pts,y0:p.y0,y1:p.y1)
+        let offset = (4.6-(p.pts[1].x-p.pts[0].x))/2
+        for i in start..<uvs.count {
+            let q = positions[i]
+            uvs[i] = CGPoint(x:CGFloat((Float(q.x)-p.pts[0].x+offset)/4.6),
+                             y:CGFloat((p.y1-Float(q.y))/4))
+        }
+    }
+
+    func boardingQueue(_ p:PrismItem) {
+        let a = p.pts[0], b = p.pts[1], d = p.pts[3]
+        let reverse = p.mat == .rinkaiQueue1
+        let car = Int((((a.x+b.x)/2-0.6)/20).rounded())
+        func corner(_ u:Float,_ v:Float) -> V3 {
+            let q = a+(b-a)*(reverse ? 1-u : u)+(d-a)*(reverse ? 1-v : v)
+            return V3(q.x,p.y1+World.rinkaiRise(q.x),q.y)
+        }
+        func strip(_ top:Float,_ bottom:Float,_ row:CGFloat,_ rows:CGFloat) {
+            let i = uvs.count
+            quad(corner(0,top),corner(0,bottom),corner(1,bottom),corner(1,top))
+            let v = row/1280, end = (row+rows)/1280
+            uvs[i] = CGPoint(x:0,y:v)
+            uvs[i+1] = CGPoint(x:0,y:end)
+            uvs[i+2] = CGPoint(x:1,y:end)
+            uvs[i+3] = CGPoint(x:1,y:v)
+        }
+        // Ten numbered strips share a single set of queue lines and arrows.
+        let header:Float = 0.12/simd_distance(d,a)
+        strip(0,header,CGFloat(car*68+10),48)
+        strip(header,1,704,552)
+    }
+
+    func platformMarking(_ p:PrismItem) {
+        let start = positions.count
+        let a = p.pts[0], b = p.pts[1], d = p.pts[3]
+        let side:Float = a.y > -545.25 ? 1 : -1
+        func vertex(_ q:P2) -> V3 { V3(q.x,p.y1+(p.onRinkaiGrade ? World.rinkaiRise(q.x) : 0),q.y) }
+        quad(vertex(a),vertex(d),vertex(p.pts[2]),vertex(b))
+        let width = b.x-a.x, depth = d.y-a.y
+        for i in start..<positions.count {
+            let q = positions[i]
+            let u = (Float(q.x)-a.x)/width
+            let v = (Float(q.z)-a.y-u*(b.y-a.y))/depth
+            if p.mat == .rinkaiPaidFloor {
+                uvs[i] = CGPoint(x:CGFloat(u*width/3.6),y:CGFloat(1-v))
+            } else if p.mat == .rinkaiSill || p.mat == .rinkaiCabinetBase {
+                let blocks = max(1,(width/0.3).rounded())
+                uvs[i] = CGPoint(x:CGFloat(u*blocks),y:CGFloat(side>0 ? v : 1-v))
+            } else if p.mat == .rinkaiGuides || p.mat == .rinkaiStuds {
+                let along = CGFloat(u*(width/0.3).rounded()), across = CGFloat(v*(depth/0.3).rounded())
+                uvs[i] = depth>width && p.mat == .rinkaiGuides ? CGPoint(x:across,y:along) : CGPoint(x:along,y:across)
+            } else {
+                uvs[i] = CGPoint(x:CGFloat(side>0 ? 1-u : u),y:CGFloat(side>0 ? 1-v : v))
+            }
+        }
+    }
+
+    func trainBody(_ body:PrismItem, windows:[PrismItem], builder:(Mat)->MeshBuilder) {
+        let a = body.pts[3], b = body.pts[2], depth = a.y-body.pts[0].y
+        let slope = (b.y-a.y)/(b.x-a.x)
+        func point(_ x:Float,_ y:Float,_ d:Float) -> V3 {
+            V3(x,y+World.rinkaiRise(x),a.y+(x-a.x)*slope-d)
+        }
+        func panel(_ x:Float,_ end:Float,_ y:Float,_ top:Float,_ d:Float,_ material:Mat) {
+            builder(material).quad(point(x,y,d),point(end,y,d),point(end,top,d),point(x,top,d))
+        }
+        let cab = windows.first { $0.mat == .rinkaiCabWindow && $0.pts[0].x>a.x && $0.pts[1].x<b.x }
+        let start = a.x + (cab.map { $0.pts[0].x-a.x < 2 } == true ? World.rinkaiCabRadius : 0)
+        let finish = b.x - (cab.map { b.x-$0.pts[1].x < 2 } == true ? World.rinkaiCabRadius : 0)
+        for x in [start,finish] {
+            let l:Float = x==start ? 0 : depth
+            quad(point(x,body.y0,depth-l),point(x,body.y0,l),point(x,body.y1,l),point(x,body.y1,depth-l))
+        }
+        for y in [body.y0,body.y1] {
+            let d:Float = y==body.y0 ? depth : 0
+            quad(point(start,y,d),point(finish,y,d),point(finish,y,depth-d),point(start,y,depth-d))
+        }
+        func shell(_ x:Float,_ end:Float,_ y:Float,_ top:Float) {
+            panel(x,end,y,top,0,.rinkaiShell)
+            panel(x,end,y,top,depth-0.07,.wallPanel)
+            panel(end,x,y,top,depth,.rinkaiShell)
+        }
+        builder(.canopy).quad(point(start,body.y1-0.12,0),point(finish,body.y1-0.12,0),
+                              point(finish,body.y1-0.12,depth),point(start,body.y1-0.12,depth))
+        var cursor = start
+        for w in windows where w.pts[0].x>start && w.pts[1].x<finish {
+            let x = w.pts[0].x, end = w.pts[1].x
+            shell(cursor,x,body.y0,body.y1)
+            shell(x,end,body.y0,w.y0)
+            shell(x,end,w.y1,body.y1)
+            cursor = end
+            let radius:Float = w.mat == .rinkaiCabWindow ? 0.018 : w.mat == .rinkaiDoorWindow ? 0.11 : 0.14
+            let bezel = builder(.dark)
+            for corner in 0..<4 {
+                let cx = corner==0 || corner==3 ? end : x
+                let cy = corner<2 ? w.y1 : w.y0
+                let ox = cx==x ? cx+radius : cx-radius
+                let oy = cy==w.y0 ? cy+radius : cy-radius
+                func arc(_ i:Int) -> V3 {
+                    let t = Float(corner*6+i)*Float.pi/12
+                    return point(ox+radius*cos(t),oy+radius*sin(t),0)
+                }
+                for i in 0..<6 { tri(point(cx,cy,0),arc(i+1),arc(i)) }
+            }
+            for edge in [x,end] {
+                let other = edge==x ? edge+0.025 : edge-0.025
+                bezel.quad(point(edge,w.y0,0),point(other,w.y0,0.085),point(other,w.y1,0.085),point(edge,w.y1,0))
+            }
+            let l = x+0.027, r = end-0.027, bottom = w.y0+0.027, top = w.y1-0.027
+            let d = depth-0.09
+            panel(x,l,w.y0,w.y1,d,.dark)
+            panel(r,end,w.y0,w.y1,d,.dark)
+            panel(l,r,w.y0,bottom,d,.dark)
+            panel(l,r,top,w.y1,d,.dark)
+            panel(l,r,bottom,top,d,.rinkaiFarGlass)
+            if w.mat == .rinkaiWindow, let sash = World.rinkaiSash(bay:(x+end)/2,car:(start+finish)/2) {
+                let y = w.y0+sash.rise
+                panel(sash.post-0.032,sash.post+0.032,bottom,top,d-0.02,.steel)
+                panel(sash.bar-sash.width/2,sash.bar+sash.width/2,y-0.0225,y+0.0225,d-0.02,.steel)
+            }
+        }
+        shell(cursor,finish,body.y0,body.y1)
+    }
+
+    func trainHandle(_ a:V3,_ b:V3) {
+        tube(a,b,diameter:0.017)
+        let left = b+V3(-0.067,-0.113,0), right = b+V3(0.067,-0.113,0)
+        for (p,q) in [(b,left),(left,right),(right,b)] {
+            let axis = simd_normalize(q-p)
+            let side = V3(-axis.y,axis.x,0)*0.01
+            let front = V3(0,0,0.01)
+            let start = p-axis*0.008, end = q+axis*0.008
+            quad(start-side+front,end-side+front,end+side+front,start+side+front)
+            quad(start+side+front,end+side+front,end+side-front,start+side-front)
+            quad(start-side-front,end-side-front,end-side+front,start-side+front)
+        }
+    }
+
+    func trainJamb(_ p:PrismItem) {
+        let a = p.pts[3], b = p.pts[2]
+        let width = b.x-a.x, height = p.y1-p.y0
+        let first = positions.count
+        func ring(_ inset:Float,_ radius:Float,_ depth:Float)->[V3] {
+            var points = [V3]()
+            for corner in 0..<4 {
+                let cx = corner==0 || corner==3 ? width-inset-radius : inset+radius
+                let cy = corner<2 ? height-inset-radius : inset+radius
+                for j in 0...10 {
+                    let angle = Float(10*corner+j)*Float.pi/20
+                    let x = cx+radius*cos(angle)
+                    let q = a+(b-a)*(x/width)
+                    points.append(V3(q.x,p.y0+cy+radius*sin(angle)+World.rinkaiRise(q.x),q.y-depth))
+                }
+            }
+            return points
+        }
+        var outer = ring(0,0.022,0.109)
+        for (inset,radius,depth) in [(Float(0.004),Float(0.022),Float(0.006)),(0.01,0.024,0),
+                                     (0.043,0.142,0),(0.05,0.149,0.005),(0.054,0.153,0.029)] {
+            let inner = ring(inset,radius,depth)
+            for i in outer.indices {
+                let j = (i+1)%outer.count
+                quad(outer[i],outer[j],inner[j],inner[i])
+            }
+            outer = inner
+        }
+        for i in first..<positions.count {
+            let v = positions[i], x = Float(v.x)
+            let h = Float(v.y)-World.rinkaiRise(x)-p.y0
+            uvs[i] = CGPoint(x:CGFloat((x-a.x)/width),y:CGFloat(1-h/height))
+        }
+    }
+
+    func trainPane(_ p:PrismItem) {
+        let a = p.pts[3], b = p.pts[2]
+        let radius:Float = p.mat == .rinkaiCabWindow ? 0.018 : p.mat == .rinkaiDoorPair ? 0.16 : p.mat == .rinkaiDoorWindow ? 0.11 : 0.14
+        let r = P2(radius/(b.x-a.x),radius/(p.y1-p.y0))
+        let normal = simd_normalize(V3(a.y-b.y,0,b.x-a.x))
+        let base = Int32(positions.count)
+        func sample(_ uv:P2) {
+            let q = a+(b-a)*uv.x
+            push(V3(q.x,p.y0+(p.y1-p.y0)*uv.y+World.rinkaiRise(q.x),q.y),normal)
+            uvs[uvs.count-1] = CGPoint(x:CGFloat(uv.x),y:CGFloat(1-uv.y))
+        }
+        sample(P2(0.5,0.5))
+        for corner in 0..<4 {
+            let center = P2(corner==0 || corner==3 ? 1-r.x : r.x,corner<2 ? 1-r.y : r.y)
+            for i in 0...6 {
+                let angle = Float(corner*6+i)*Float.pi/12
+                sample(center+r*P2(cos(angle),sin(angle)))
+            }
+        }
+        let count = Int32(positions.count)-base-1
+        for i in 0..<count { indices += [base,base+1+i,base+1+(i+1)%count] }
+    }
+
+    func prism(_ p: [P2], y0: Float, y1: Float, bottom: Bool = true, soffit: MeshBuilder? = nil, rise: ((Float)->Float)? = nil, radialCenter:P2? = nil) {
+        func point(_ q:P2,_ y:Float) -> V3 { V3(q.x,y+(rise?(q.x) ?? 0),q.y) }
         let tris = Poly.triangulate(p)
         for t in stride(from: 0, to: tris.count, by: 3) {
             let a = p[tris[t]], b = p[tris[t + 1]], c = p[tris[t + 2]]
-            tri(V3(a.x, y1, a.y), V3(c.x, y1, c.y), V3(b.x, y1, b.y))
-            if bottom { (soffit ?? self).tri(V3(a.x, y0, a.y), V3(b.x, y0, b.y), V3(c.x, y0, c.y)) }
+            tri(point(a, y1), point(c, y1), point(b, y1))
+            if bottom { (soffit ?? self).tri(point(a, y0), point(b, y0), point(c, y0)) }
         }
         for i in p.indices {
             let a = p[i], b = p[(i + 1) % p.count]
-            quad(V3(a.x, y0, a.y), V3(a.x, y1, a.y), V3(b.x, y1, b.y), V3(b.x, y0, b.y))
+            quad(point(a, y0), point(a, y1), point(b, y1), point(b, y0))
+            if let center = radialCenter {
+                let l = simd_normalize(a-center), r = simd_normalize(b-center)
+                let start = normals.count-4
+                for j in 0..<4 {
+                    let n = j<2 ? l : r
+                    normals[start+j] = SCNVector3(n.x,0,n.y)
+                }
+            }
         }
     }
 

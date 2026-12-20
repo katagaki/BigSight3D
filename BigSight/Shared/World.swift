@@ -31,6 +31,12 @@ enum Mat: Int, CaseIterable {
     case pierRiser, meetingChrome, meetingLining, meetingArt
     case channelTower, channelOffice, frontierFacade, tftFacade, skylineBalcony, eastFold, eastOuterGlass, eventPanel, eventStone
     case westSphere
+    case rinkaiConcourse, rinkaiThreshold, rinkaiTile, rinkaiWall, gateLED, rinkaiGate, rinkaiIC, rinkaiTap
+    case rinkaiGlassBlocks, rinkaiFanlight, rinkaiFascia, rinkaiSoffit, rinkaiReveal
+    case rinkaiFareNotice, rinkaiWindow, rinkaiEndWindow, rinkaiDoorWindow, rinkaiDoorPair, rinkaiBand
+    case rinkaiGuides, rinkaiQueue1, rinkaiQueue2, rinkaiWomen, rinkaiSlats, rinkaiCove, rinkaiVent, rinkaiStuds, rinkaiAccent, rinkaiWave, rinkaiStripe, rinkaiBlue, rinkaiShell, rinkaiShopGlass, rinkaiGlazing, rinkaiFarGlass, rinkaiStrap, rinkaiJamb, rinkaiPriorityGrip, rinkaiUpholstery, rinkaiPrioritySeat, rinkaiCabWindow
+    case rinkaiBarrier, rinkaiStopPlate, rinkaiSill, rinkaiCabinetBase, rinkaiLetter, rinkaiMullion, rinkaiArchRed, rinkaiSoffitTrim
+    case rinkaiPaidFloor, rinkaiPaidGuides, rinkaiPaidStuds, stationApron
 }
 
 enum SidePortal {
@@ -108,6 +114,7 @@ struct Solid {
 }
 
 struct PrismItem {
+    var onRinkaiGrade = false
     var pts: [P2]
     var y0: Float
     var y1: Float
@@ -193,8 +200,11 @@ final class Elevator {
     var southHall:Int?
     var southArrival = false
     var westArrival = false
+    var rinkai = false
+    static let rinkaiDoorWidth:Float = 1.18
+    static let yaguraGroundWidth:Float = 0.9
     var yagura = false
-    var compactDoors: Bool { parkingCar || shipTerminal || southArrival || westArrival || yagura || southHall != nil }
+    var compactDoors: Bool { parkingCar || shipTerminal || southArrival || westArrival || rinkai || yagura || southHall != nil }
     var parkingCar = false
     var bankNumber: Int?
     var half: Float = 4.5
@@ -1018,7 +1028,7 @@ final class World {
         addElevator(center:center,door:P2(doorX,center.y),stops:stops,half:half)
     }
 
-    func addElevator(center: P2, door: P2, stops: [Float], half: Float, reverseUpperDoor:Bool = false) {
+    func addElevator(center: P2, door: P2, stops: [Float], half: Float, reverseUpperDoor:Bool = false, barrierWidth:Float? = nil) {
         let offset = door-center
         let forward = simd_normalize(offset)
         let lateral = P2(-forward.y,forward.x)
@@ -1031,7 +1041,7 @@ final class World {
         var barriers: [Int] = []
         for i in stops.indices {
             let landing = reverseUpperDoor && i>0 ? center-offset : door
-            solids.append(Solid(pts:rectangle(landing,0.12,min(1.7,half)),y0:-60,y1:-59))
+            solids.append(Solid(pts:rectangle(landing,0.12,barrierWidth.map { $0/2 } ?? min(1.7,half)),y0:-60,y1:-59))
             barriers.append(solids.count-1)
         }
         let e = Elevator(center:center,doorOffset:offset,stops:stops,car:car,barriers:barriers)

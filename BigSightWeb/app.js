@@ -1,3 +1,5 @@
+import {stationEscalators} from './station-escalators.js'
+import {stationMap,compass} from './station-map.js'
 import {controls} from './input.js'
 import * as T from 'three'
 const $=id=>document.getElementById(id)
@@ -39,15 +41,19 @@ function material(m){
   opts.alphaTest=.25
  }
  // Native halo textures store added light on black, without an alpha mask.
+ if(m.blend||m.name==='columnShade'){
+  opts.transparent=true;opts.depthWrite=false;opts.alphaTest=0
+ }
  if(m.name.endsWith('Halo')){
   opts.blending=T.AdditiveBlending
   opts.transparent=true
   opts.depthWrite=false
   opts.fog=false
  }
- if(m.name==='pierPane'){
+ if(['pierPane','rinkaiFanlight','rinkaiShopGlass','rinkaiWindow','rinkaiDoorWindow','rinkaiEndWindow','rinkaiCabWindow'].includes(m.name)){
   // The texture itself carries alpha. Keep sightlines through the interior.
   opts.transparent=true
+  opts.alphaTest=0
   opts.depthWrite=false
  }
  const surface=m.lit?new T.MeshLambertMaterial(opts):new T.MeshBasicMaterial(opts)
@@ -66,7 +72,27 @@ function material(m){
  }
  return surface
 }
+const platformFloor=`
+  vec3 ray=normalize(site-cameraPosition);
+  float hit=site.z+545.25+3.48*ray.z/max(.06,-ray.y+.005*ray.x);
+  float band=abs(abs(hit)-3.84);
+  float glow=.24*exp(-band*band*4.)+.055*exp(-abs(hit));
+  outgoingLight+=vec3(1.,.98,.91)*glow*smoothstep(.42,1.,abs(ray.x));`
+const platformHeight='float h=site.y+8.-(site.x-86.8)*.005;'
 const finishes={
+ rinkaiShell:platformHeight+`
+  float wash=smoothstep(1.16,2.04,h);
+  float lip=smoothstep(1.94,2.02,h)*(1.-smoothstep(2.16,2.21,h));
+  vec3 steel=mix(vec3(.34,.31,.29),vec3(.78,.74,.68),wash);
+  outgoingLight=mix(outgoingLight,steel,.82)+vec3(.26,.27,.28)*lip;`,
+ rinkaiBand:platformHeight+`
+  vec3 paint=mix(vec3(.145,.28,.57),vec3(.119,.38,1.08),step(1.,h));
+  outgoingLight=mix(outgoingLight,paint,.94);`,
+ rinkaiBarrier:platformHeight+`
+  vec3 enamel=mix(vec3(.69,.64,.54),vec3(.89,.85,.81),smoothstep(.08,1.32,h));
+  outgoingLight=mix(outgoingLight,enamel,.86);`,
+ rinkaiTile:platformFloor,
+ rinkaiAccent:platformFloor,
  galleryAisle:`
   if(site.x>264. && site.x<490. && abs(site.z+3.825)<1.61){
    vec3 ray=normalize(site-cameraPosition);
@@ -116,25 +142,41 @@ async function load(key){
    for(const [attr,size,offset] of [['position',3,0],['normal',3,3],['uv',2,6]])
     g.setAttribute(attr,new T.InterleavedBufferAttribute(inter,size,offset))
    g.setIndex(new T.BufferAttribute(new Uint32Array(buf,i*4,n),1));i+=n
-   const mesh=new T.Mesh(g,materials[id]??=material(world.mats[id]))
-   group.add(mesh)
+   const mat=materials[id]??=material(world.mats[id])
+   if(key==='promenade'){
+    const trees=world.station.trees[world.mats[id].variant]
+    const rows=new Map()
+    for(const t of trees){
+     const row=Math.floor(t[14]/64)
+     if(!rows.has(row))rows.set(row,[])
+     rows.get(row).push(t)
+    }
+    for(const row of rows.values()){
+     const mesh=new T.InstancedMesh(g,mat,row.length)
+     row.forEach((t,j)=>mesh.setMatrixAt(j,new T.Matrix4().fromArray(t)))
+     group.add(mesh)
+    }
+   }else group.add(new T.Mesh(g,mat))
   }
   dirty=true;scene.add(group);tiles.set(key,group)
  }catch(e){fail(e)}finally{busy--}
 }
 const distance=key=>{
  if(key==='base')return -1
+ if(key==='promenade')return Math.hypot(Math.max(0,Math.abs(x)-43),Math.max(0,-520-z,z+275))
  const [a,b]=key.replace('~','').split('_').map(Number)
  return Math.hypot(x-64*a-32,z-64*b-32)
 }
 function stream(){
- const radius=k=>k.endsWith("~")?(mobile?76:100):(mobile?(fly?245:185):(fly?365:260))
+ const radius=k=>k==='promenade'?(mobile?90:160):k.endsWith("~")?(mobile?76:100):(mobile?(fly?245:185):(fly?365:260))
  const nearby=world.tiles.filter(k=>distance(k)<radius(k)).sort((a,b)=>distance(a)-distance(b))
  for(const [key,g] of tiles)if(g&&distance(key)>radius(key)+28){
-  dirty=true;scene.remove(g);for(const mesh of g.children)mesh.geometry.dispose()
+  dirty=true;scene.remove(g);for(const mesh of g.children){mesh.geometry.dispose();if(mesh.isInstancedMesh)mesh.dispose()}
   tiles.delete(key)
  }
  for(const key of nearby)if(busy<5&&!tiles.has(key))load(key)
+ const trees=tiles.get('promenade')
+ if(trees)trees.visible=y>=-1
  for(const s of world.signs){
   const d=Math.hypot(x-s.matrix[12],y-s.matrix[13],z-s.matrix[14])
   const visible=d<clamp(Math.max(...s.size)*14,26,145)
@@ -147,9 +189,12 @@ function stream(){
  }
  if(!error)status.textContent=busy?'Loading nearby halls…':''
 }
+let drawStation,escalators
+const b1Ramps=[]
 const grid=new Map(),cell=v=>Math.floor(v/8)
 function index(){
  for(const s of world.solids){
+  if(s[3].length && s[3][1]< -530 && s[0]< -7 && s[1]===0)b1Ramps.push(s)
   const xs=s[4].filter((_,i)=>!(i%2)),zs=s[4].filter((_,i)=>i%2)
   for(let a=cell(Math.min(...xs)-.4);a<=cell(Math.max(...xs)+.4);a++)
    for(let b=cell(Math.min(...zs)-.4);b<=cell(Math.max(...zs)+.4);b++){
@@ -169,7 +214,7 @@ function touches(p,a,b,r){
  }
  return inside
 }
-function ground(a,b,blocking){
+function ground(a,b,blocking,radius=.12){
  let best=-1000
  for(const [lo,hi,depth,r,p] of grid.get(cell(a)+','+cell(b))||[]){
   let top=hi
@@ -179,9 +224,89 @@ function ground(a,b,blocking){
   }
   if(blocking){
    if(top>y+.5&&(depth?top-depth:lo)<y+1.7&&touches(p,a,b,.34))return true
-  }else if(top>best&&top<=y+.51&&touches(p,a,b,.12))best=top
+  }else if(top>best&&top<=y+.51&&touches(p,a,b,radius))best=top
  }
  return blocking?false:best
+}
+function stationFlaps({size,hinge,faces,edge,pairs}){
+ const panel=new T.BoxGeometry(...size),blue=material(edge)
+ const surfaces=faces.map(face=>[blue,blue,blue,blue,material(face),blue])
+ const gates=pairs.map(([cx,cy,cz,side])=>{
+  const pair=new T.Group()
+  pair.position.set(cx,cy,cz)
+  pair.rotation.y=side>0?0:Math.PI
+  for(const direction of [-1,1]){
+   const pivot=new T.Group(),leaf=new T.Mesh(panel,surfaces[direction<0?0:1])
+   pivot.position.x=direction*hinge
+   leaf.position.x=-direction*size[0]/2
+   pivot.add(leaf)
+   pair.add(pivot)
+  }
+  scene.add(pair)
+  return pair
+ })
+ return ()=>{
+  for(const pair of gates){
+   const p=pair.position
+   const t=Math.abs(y+1.58-p.y)<1.8?clamp(Math.min((1.58-Math.abs(z-p.z))/.8,(.57-Math.abs(x-p.x))/.23),0,1):0
+   const angle=t*t*(3-2*t)*Math.PI/2
+   pair.children[0].rotation.y=angle
+   pair.children[1].rotation.y=-angle
+  }
+ }
+}
+function liftAssembly(parts){
+ const group=new T.Group()
+ for(const part of parts){
+  const mesh=new T.Mesh(new T.BoxGeometry(...part.size),material(part))
+  mesh.applyMatrix4(new T.Matrix4().fromArray(part.matrix))
+  group.add(mesh)
+ }
+ scene.add(group)
+ return group
+}
+function syncLift(lift){
+ const {height,stops,car,barriers,cabin,doors}=lift
+ cabin.position.y=height-stops[0]
+ world.solids[car][0]=height-.25
+ world.solids[car][1]=height+.02
+ for(const [i,index] of barriers.entries()){
+  const closed=height!==stops[i]||lift.moving
+  doors[i].visible=closed
+  world.solids[index][0]=closed?stops[i]:-60
+  world.solids[index][1]=closed?stops[i]+2.13:-59
+ }
+ dirty=true
+}
+function updateLifts(dt){
+ let riding=false
+ for(const lift of world.lifts){
+  const [a,b]=lift.center
+  const inside=!fly&&Math.max(Math.abs(x-a),Math.abs(z-b))<lift.half*.8&&Math.abs(y-lift.height)<.6
+  if(!inside){lift.dwell=0;lift.arrived=false}
+  if(!lift.moving){
+   if(fly||Math.hypot(x-a,z-b)>lift.half+3.5)continue
+   const landing=lift.stops.findIndex(v=>Math.abs(v-y)<1)
+   if(inside&&!lift.arrived){
+    lift.dwell+=dt
+    if(lift.dwell<1)continue
+    lift.target=1-lift.target
+   }else if(!inside&&landing>=0&&landing!==lift.target)lift.target=landing
+   else continue
+   lift.moving=true
+  }
+  const destination=lift.stops[lift.target]
+  lift.height+=clamp(destination-lift.height,-6*dt,6*dt)
+  if(Math.abs(lift.height-destination)<.0001){
+   lift.height=destination
+   lift.moving=false
+   lift.arrived=inside
+   lift.dwell=0
+  }
+  syncLift(lift)
+  if(inside){y=lift.height+.02;vy=0;riding=true}
+ }
+ return riding
 }
 function toggle(f){
  input.reset()
@@ -200,16 +325,24 @@ function move(dt){
  const f=input.forward+k('KeyW')-k('KeyS'),s=input.strafe+k('KeyD')-k('KeyA'),run=input.fast||k('ShiftLeft')||k('ShiftRight')
  const d=dt*(fly?(run?85:23):(run?16:5.5))/Math.max(1,Math.hypot(f,s)),h=fly?Math.cos(pitch):1
  const dx=(s*Math.cos(yaw)-h*f*Math.sin(yaw))*d,dz=(-s*Math.sin(yaw)-h*f*Math.cos(yaw))*d
+ const riding=updateLifts(dt)
  if(fly){x+=dx;z+=dz;y+=(input.lift+k('KeyE')-k('KeyQ')+f*Math.sin(pitch))*d}
- else{
+ else if(!riding){
+  const belt=escalators.velocity(x,y,z)
+  const radius=belt ? .001 : .12
+  if(belt){
+   const a=x+belt[0]*dt,b=z+belt[1]*dt
+   const floor=ground(a,b,false,radius)
+   if(Math.abs(floor-y)<.2&&!ground(a,b,true)){x=a;z=b;y=floor}
+  }
   const n=Math.max(1,Math.ceil(d/.14))
   if(f||s)for(let i=0;i<n;i++){
    if(!ground(x+dx/n,z,true))x+=dx/n
    if(!ground(x,z+dz/n,true))z+=dz/n
-   y=Math.max(y,ground(x,z,false))
+   y=Math.max(y,ground(x,z,false,radius))
   }
   vy-=19*dt
-  const floor=ground(x,z,false)
+  const floor=ground(x,z,false,radius)
   y=Math.max(floor,y+vy*dt)
   if(y===floor)vy=0
   if(y< -18)jump()
@@ -218,21 +351,26 @@ function move(dt){
 }
 function map(){
  ctx.clearRect(0,0,360,360)
- ctx.save();ctx.translate(180,180)
- ctx.strokeStyle='#78a9ffcc';ctx.lineWidth=2;ctx.fillStyle='#4589ff33'
  // TFT and the underground station use different levels from the exhibition halls.
  const inTFT=x>=-255&&x<=-134&&z>=-338&&z<=-221
  const level=y< -4&&z< -530?'B1':inTFT&&y>30?'9F':inTFT&&y>=11?'3F':y<4?'1F':y<12?'2F':'4F'
- for(const [,floor,p] of world.areas){
-  if(!fly&&floor!==level)continue
+ if(!fly&&drawStation(ctx,x,z,yaw,level))return
+ ctx.save();ctx.translate(180,180)
+ ctx.strokeStyle='#78a9ffcc';ctx.lineWidth=2;ctx.fillStyle='#4589ff33'
+ function polygon(p){
   ctx.beginPath()
   for(let i=0;i<p.length;i+=2)ctx.lineTo(p[i]-x,p[i+1]-z)
   ctx.closePath();ctx.fill();ctx.stroke()
  }
+ for(const [,floor,p] of world.areas){
+  if(fly||floor===level)polygon(p)
+ }
  ctx.rotate(-yaw);ctx.fillStyle='#ffffff';ctx.fill(new Path2D('M0 -18 L12 12 L0 7 L-12 12Z'));ctx.restore()
  ctx.fillStyle='#fff';const size=mobile?Math.round(3600/($('map').clientWidth||112)):22
  ctx.font='600 '+size+'px system-ui, -apple-system, Arial, sans-serif'
- ctx.fillText('N ↑',16,size+10);ctx.fillText(Math.round(y)+' m',16,342)
+ compass(ctx,329,31,size)
+ ctx.fillText(Math.round(y)+' m',16,342)
+ $('map').setAttribute('aria-label','Venue floor map')
 }
 function panel(button,visible){
  const target=$(button.getAttribute('aria-controls'))
@@ -254,6 +392,17 @@ async function start(){
  const sun=new T.DirectionalLight(0xfff2d9,1.75);sun.position.set(-5,8,3);scene.add(sun)
  world=JSON.parse(new TextDecoder().decode(await read('world')))
  index()
+ const syncFlaps=stationFlaps(world.station.flaps)
+ drawStation=stationMap(world,b1Ramps)
+ escalators=stationEscalators(scene,b1Ramps)
+ for(const lift of world.lifts){
+  lift.cabin=liftAssembly(lift.cabin)
+  lift.doors=lift.doors.map(liftAssembly)
+  lift.height=lift.stops[0]
+  lift.target=0
+  lift.dwell=0
+  syncLift(lift)
+ }
  for(const [label] of world.stops)place.add(new Option(label,label))
  place.value='Entrance Plaza';place.onchange=jump;$('reset').onclick=jump;mode.onclick=()=>toggle(!fly)
  jump()
@@ -266,7 +415,10 @@ async function start(){
  onkeyup=e=>keys.delete(e.code)
  let last=performance.now(),tick=0,previous=""
  function frame(now){
-  move(Math.min(.08,(now-last)/1000));last=now
+  const dt=Math.min(.08,(now-last)/1000)
+  move(dt);last=now
+  syncFlaps()
+  if(escalators.update(dt,x,y,z,camera))dirty=true
   if(now>tick){stream();map();tick=now+140}
   const state=[x,y,z,yaw,pitch].join()
   if(dirty||state!==previous){renderer.render(scene,camera);previous=state;dirty=false}

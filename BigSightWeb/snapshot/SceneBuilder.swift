@@ -1,4 +1,6 @@
+import Accelerate
 import AppKit
+import CoreText
 import SceneKit
 
 // The shade switch is local to each scene. The six aisle materials
@@ -17,6 +19,7 @@ final class GalleriaShades: SCNNode {
 }
 
 enum SceneBuilder {
+    private static let exposureOffset:CGFloat = -0.35
     static func loadWorld() -> World {
         let url = Bundle.main.url(forResource: "context", withExtension: "json")
         return World(contextData: url.flatMap { try? Data(contentsOf: $0) })
@@ -910,8 +913,50 @@ enum SceneBuilder {
         }
         addTreadBelts(world,to:root,glass:builder(.glass),trim:builder(.steel))
         let glazedRuns = addGlazedBalustrades(world,to:root)
+        let trainWindows = world.prisms.filter {
+            $0.mat == .rinkaiWindow || $0.mat == .rinkaiDoorWindow || $0.mat == .rinkaiEndWindow || $0.mat == .rinkaiCabWindow
+        }.sorted { $0.pts[0].x < $1.pts[0].x }
         for (prismIndex,p) in world.prisms.enumerated() {
             if glazedRuns.contains(prismIndex) { continue }
+            if p.mat == .rinkaiGlassBlocks {
+                builder(p.mat).glassBlocks(p)
+                continue
+            }
+            if p.mat == .rinkaiGate {
+                MeshBuilder.fareGate(p,builder:builder)
+                continue
+            }
+            if p.mat == .rinkaiGuides || p.mat == .rinkaiStuds || p.mat == .rinkaiSill || p.mat == .rinkaiCabinetBase || p.mat == .rinkaiPaidFloor {
+                var material = p.mat
+                if p.y1>0 && p.pts[0].y<RinkaiPlan.gateZ {
+                    if p.mat == .rinkaiGuides { material = .rinkaiPaidGuides }
+                    if p.mat == .rinkaiStuds { material = .rinkaiPaidStuds }
+                }
+                builder(material).platformMarking(p)
+                continue
+            }
+            if p.onRinkaiGrade {
+                if p.mat == .rinkaiFareNotice {
+                    builder(p.mat).columnNotice(p)
+                } else if p.mat == .rinkaiShell && p.y1-p.y0>2 {
+                    builder(.rinkaiShell).trainBody(p,windows:trainWindows,builder:builder)
+                } else if p.mat == .rinkaiJamb {
+                    builder(.rinkaiJamb).trainJamb(p)
+                } else if p.mat == .rinkaiQueue1 || p.mat == .rinkaiQueue2 {
+                    builder(p.mat).boardingQueue(p)
+                } else if p.mat == .rinkaiWomen || p.mat == .rinkaiStopPlate {
+                    builder(p.mat).platformMarking(p)
+                } else if p.mat == .rinkaiWindow || p.mat == .rinkaiDoorWindow || p.mat == .rinkaiEndWindow || p.mat == .rinkaiCabWindow || p.mat == .rinkaiDoorPair {
+                    builder(p.mat).trainPane(p)
+                } else {
+                    let axis = p.pts.count==24 && p.mat == .canopy ? (p.pts[0]+p.pts[12])/2 : nil
+                    builder(p.mat).prism(p.pts,y0:p.y0,y1:p.y1,rise:World.rinkaiRise,radialCenter:axis)
+                    if let center = axis {
+                        builder(.columnShade).contactShade(at:center,radius:P2(repeating:0.93),y:p.y0+World.rinkaiRise(center.x)+0.01)
+                    }
+                }
+                continue
+            }
             if p.mat == .eastLamp || p.mat == .westLamp || p.mat == .southLamp {
                 let center = (p.pts[0]+p.pts[p.pts.count/2])/2
                 if p.mat == .southLamp {
@@ -977,6 +1022,9 @@ enum SceneBuilder {
         for (i, p) in world.plazaTrees.enumerated() { MeshBuilder.plazaTree(at:p,index:i,builder:builder) }
         for p in world.receptionChairs { MeshBuilder.receptionChair(p, builder: builder) }
         for (a,b,c,d,mat) in world.towerFaces { builder(mat).quad(a,b,c,d) }
+        for sign in world.signs where sign.text == entranceName {
+            entranceLetters(sign,builder(.rinkaiLetter))
+        }
         for (a,b,c,d,mat) in world.bridgeFaces { builder(mat).quad(a,b,c,d) }
         for (a,b,c) in world.eventSkylights { builder(.clearPane).tri(a,b,c) }
         for (a,b,c,mat) in world.westApproachPanels { builder(mat).tri(a,b,c) }
@@ -1043,6 +1091,10 @@ enum SceneBuilder {
             close(point(0,9.92),point(0,14.4),point(3.05,14.4),point(0.36,9.92))
         }
         for b in world.beams {
+            if b.mat == .rinkaiStrap || b.mat == .rinkaiPriorityGrip {
+                builder(b.mat).trainHandle(b.p0,b.p1)
+                continue
+            }
             if b.mat == .yaguraLamp {
                 let mesh = builder(b.mat)
                 func rim(_ i:Int) -> V3 {
@@ -1198,7 +1250,7 @@ enum SceneBuilder {
         }
         for r in world.ribbons { builder(r.mat).ribbon(r.line, width: r.width, y: r.y, thickness: r.thickness) }
 
-        let flat: Set<Mat> = [.arcadeGlass,.eventStone,.receptionGlass,.eastOuterGlass,.eastClerestory,.eastRoofHalo,.atriumHalo,.westClerestory,.galleryWindow,.southConcrete,.southPit,.southLamp,.southHalo,.westSkylight,.westTerraceSlope,.westTerracePane,.westEave,.westSash,.crossingBrick,.forecourtStone,.walkBrick,.warningStuds,.gardenLawn,.stationPavers,.parkPavers,.parkSand,.linkFloor, .linkBand, .terminalRoad, .lotAsphalt, .lotStripe, .annexFloor, .annexChannel, .annexOutlet, .eastLampHalo, .eastDaylight, .eastLamp, .westLamp, .eastGlow, .eastConcrete, .eastPit, .bridgeTile, .towerIncline, .escalatorPane, .towerBay, .pierPane, .plazaTile, .plazaInlay, .columnShade, .water, .ground, .asphalt, .paving, .portalTile, .portalThreshold, .portalStripe, .portalInlay, .grass, .path, .hallFloor, .lobbyFloor, .atriumFloor, .atriumGlass, .triPaving, .chevron, .hallStone, .northStone, .northGlass, .concourseStone, .terrazzo, .pastelCarpet, .roomCarpet, .meetingCarpet, .glass, .entryGlass, .clearPane,
+        let flat: Set<Mat> = [.rinkaiShopGlass,.arcadeGlass,.eventStone,.receptionGlass,.eastOuterGlass,.eastClerestory,.eastRoofHalo,.atriumHalo,.westClerestory,.galleryWindow,.southConcrete,.southPit,.southLamp,.southHalo,.westSkylight,.westTerraceSlope,.westTerracePane,.westEave,.westSash,.crossingBrick,.forecourtStone,.walkBrick,.warningStuds,.gardenLawn,.stationPavers,.stationApron,.parkPavers,.parkSand,.linkFloor, .linkBand, .terminalRoad, .lotAsphalt, .lotStripe, .annexFloor, .annexChannel, .annexOutlet, .eastLampHalo, .eastDaylight, .eastLamp, .westLamp, .eastGlow, .eastConcrete, .eastPit, .bridgeTile, .towerIncline, .escalatorPane, .towerBay, .pierPane, .plazaTile, .plazaInlay, .columnShade, .water, .ground, .asphalt, .paving, .portalTile, .portalThreshold, .portalStripe, .portalInlay, .grass, .path, .hallFloor, .lobbyFloor, .atriumFloor, .atriumGlass, .triPaving, .chevron, .hallStone, .northStone, .northGlass, .concourseStone, .terrazzo, .pastelCarpet, .roomCarpet, .meetingCarpet, .glass, .entryGlass, .clearPane,
                               .light]
         let casters = Mat.allCases.compactMap { flat.contains($0) ? nil : builders[$0] }
         let feet = world.beams.compactMap { b -> P2? in
@@ -1226,7 +1278,7 @@ enum SceneBuilder {
         let lotBounds = CGRect(x:520,y:-325,width:455,height:535)
         let lotShade = deckShade(casters,bounds:lotBounds,height:0,scale:4)
         let street = deckShade(casters + [builder(.plazaField)],bounds:streetBounds,height:0,scale:12)
-        let promenadeBounds = CGRect(x: -39, y: -531, width: 111, height: 267)
+        let promenadeBounds = CGRect(x: 29, y: -536, width: 102, height: 108)
         let promenadeShadow = deckShade(casters,bounds:promenadeBounds,height:0.095,scale:9)
         let skyline = (world.prisms + world.cityExteriors.flatMap { $0.reflectionVolumes }).compactMap(SkylineBlock.init)
         for mat in Mat.allCases {
@@ -1273,10 +1325,49 @@ enum SceneBuilder {
                 applyDeckShade(shade,bounds:garage,to:surface)
             } else if mat == .lotAsphalt || mat == .lotStripe {
                 applyDeckShade(lotShade,bounds:lotBounds,to:surface)
-            } else if mat == .stationPavers {
+            } else if mat == .stationPavers || mat == .stationApron {
                 applyDeckShade(promenadeShadow,bounds:promenadeBounds,to:surface)
             } else if mat == .crossingBrick || mat == .forecourtStone || mat == .walkBrick || mat == .warningStuds || mat == .parkPavers || mat == .gardenLawn || mat == .terminalRoad || mat == .asphalt || mat == .path || mat == .ground || mat == .paving {
                 applyDeckShade(street,bounds:streetBounds,to:surface)
+            }
+            if mat == .rinkaiTile || mat == .rinkaiAccent {
+                surface.shaderModifiers = [.fragment: """
+                #pragma body
+                float3 site = (scn_frame.inverseViewTransform*float4(_surface.position,1.0)).xyz;
+                float3 ray = normalize(site-scn_frame.inverseViewTransform[3].xyz);
+                float hit = site.z+545.25+3.48*ray.z/max(0.06,-ray.y+0.005*ray.x);
+                float band = abs(abs(hit)-3.84);
+                float glow = 0.24*exp(-band*band*4.0)+0.055*exp(-abs(hit));
+                _output.color.rgb += float3(1.0,0.98,0.91)*glow*smoothstep(0.42,1.0,abs(ray.x));
+                """]
+            }
+            if mat == .rinkaiShell || mat == .rinkaiBand || mat == .rinkaiBarrier {
+                let finish:String
+                switch mat {
+                case .rinkaiShell:
+                    finish = """
+                    float wash = smoothstep(1.16,2.04,h);
+                    float lip = smoothstep(1.94,2.02,h)*(1.0-smoothstep(2.16,2.21,h));
+                    float3 steel = mix(float3(0.49,0.45,0.41),float3(1.00,0.96,0.90),wash);
+                    _output.color.rgb = mix(_output.color.rgb,steel,0.82)+float3(0.20,0.21,0.22)*lip;
+                    """
+                case .rinkaiBand:
+                    finish = """
+                    float3 paint = mix(float3(0.145,0.28,0.57),float3(0.14,0.46,1.29),step(1.0,h));
+                    _output.color.rgb = mix(_output.color.rgb,paint,0.94);
+                    """
+                default:
+                    finish = """
+                    float3 enamel = mix(float3(0.92,0.84,0.73),float3(1.14,1.10,1.01),smoothstep(0.08,1.32,h));
+                    _output.color.rgb = mix(_output.color.rgb,enamel,0.86);
+                    """
+                }
+                surface.shaderModifiers = [.fragment: """
+                #pragma body
+                float3 site = (scn_frame.inverseViewTransform*float4(_surface.position,1.0)).xyz;
+                float h = site.y+8.0-(site.x-86.8)*0.005;
+                \(finish)
+                """]
             }
             switch mat {
             case .terminalRoad, .asphalt, .paving, .lotStripe, .safetyYellow, .bridgePier,
@@ -1296,7 +1387,8 @@ enum SceneBuilder {
             node.castsShadow = !flat.contains(mat) && mat != .sixthPane
             if mat == .sixthPane { node.renderingOrder = 11 }
             if mat == .eastRoofHalo || mat == .southHalo || mat == .atriumHalo { node.renderingOrder = 5 }
-            if mat == .arcadeGlass || mat == .sampleGlass || mat == .receptionGlass || mat == .galleryLobbyGlass || mat == .approachGlass || mat == .westSkylight || mat == .westTerracePane || mat == .westTerraceSlope || mat == .westEave || mat == .westSash || mat == .northGlass || mat == .towerIncline || mat == .escalatorPane || mat == .towerBay || mat == .glass || mat == .entryGlass || mat == .clearPane || mat == .pierPane { node.renderingOrder = 10 }
+            if mat == .rinkaiWindow || mat == .rinkaiDoorWindow || mat == .rinkaiEndWindow || mat == .rinkaiCabWindow { node.renderingOrder = 9 }
+            if mat == .rinkaiFanlight || mat == .rinkaiGlazing || mat == .rinkaiShopGlass || mat == .arcadeGlass || mat == .sampleGlass || mat == .receptionGlass || mat == .galleryLobbyGlass || mat == .approachGlass || mat == .westSkylight || mat == .westTerracePane || mat == .westTerraceSlope || mat == .westEave || mat == .westSash || mat == .northGlass || mat == .towerIncline || mat == .escalatorPane || mat == .towerBay || mat == .glass || mat == .entryGlass || mat == .clearPane || mat == .pierPane { node.renderingOrder = 10 }
             root.addChildNode(node)
         }
 
@@ -1388,6 +1480,7 @@ enum SceneBuilder {
         scene.fogStartDistance = 700
         scene.fogEndDistance = 3500
         scene.fogDensityExponent = 1.4
+        root.addChildNode(rinkaiFlaps())
         addEntranceDoors(to:root)
         root.addChildNode(sideEntranceDoors())
         root.addChildNode(sideEntranceDoors(parking:true))
@@ -1650,7 +1743,60 @@ enum SceneBuilder {
         root.addChildNode(bank)
     }
 
+    static func flapMaterials() -> (faces:[SCNMaterial], edge:SCNMaterial) {
+        let edge = SCNMaterial(), blue = rgb(0.28,0.43,0.84)
+        edge.lightingModel = .constant
+        edge.diffuse.contents = blue
+        let faces = [312,248].map { x in
+            let face = SCNMaterial()
+            face.lightingModel = .constant
+            face.diffuse.contents = bitmap(width:560,height:440) { rect in
+                blue.setFill()
+                rect.fill()
+                rgb(0.89,0.08,0.11).setFill()
+                NSBezierPath(ovalIn:CGRect(x:x-96,y:123,width:192,height:184)).fill()
+                NSColor.white.setFill()
+                CGRect(x:x-87,y:196,width:174,height:38).fill()
+            }
+            return face
+        }
+        return (faces,edge)
+    }
+
+    private static func rinkaiFlaps() -> SCNNode {
+        let bank = SCNNode(), size = RinkaiPlan.flapSize
+        bank.name = "R03 flaps"
+        let (faces,edge) = flapMaterials()
+        let panels = faces.map { face in
+            let panel = SCNBox(width:CGFloat(size.x),height:CGFloat(size.y),length:CGFloat(size.z),chamferRadius:0.009)
+            panel.materials = [face,edge,edge,edge,edge,edge,edge]
+            return panel
+        }
+        for (lane,side) in RinkaiPlan.flaps {
+            let pair = SCNNode()
+            pair.simdPosition = RinkaiPlan.flapCenter(lane,side)
+            pair.simdEulerAngles.y = side>0 ? 0 : .pi
+            for direction:Float in [-1,1] {
+                let pivot = SCNNode(), leaf = SCNNode(geometry:panels[direction<0 ? 0 : 1])
+                pivot.simdPosition.x = direction*RinkaiPlan.hinge
+                leaf.simdPosition.x = -direction*size.x/2
+                pivot.addChildNode(leaf)
+                pair.addChildNode(pivot)
+            }
+            bank.addChildNode(pair)
+        }
+        return bank
+    }
+
     static func syncEntranceDoors(root:SCNNode,eye:V3) {
+        if let flaps = root.childNode(withName:"R03 flaps",recursively:false) {
+            for pair in flaps.childNodes {
+                let angle = RinkaiPlan.flapOpening(eye,pair.simdPosition)*Float.pi/2
+                for pivot in pair.childNodes {
+                    pivot.simdEulerAngles.y = pivot.simdPosition.x<0 ? angle : -angle
+                }
+            }
+        }
         if let sliders = root.childNode(withName:"P3 sliders",recursively:false) {
             for frame in sliders.childNodes {
                 let t = SouthGarage.opening(eye:eye,level:frame.simdPosition.y)
@@ -1805,7 +1951,7 @@ enum SceneBuilder {
         camera.fieldOfView = 60
         camera.wantsHDR = true
         camera.wantsExposureAdaptation = false
-        camera.exposureOffset = -0.35
+        camera.exposureOffset = exposureOffset
         camera.bloomIntensity = 0.25
         camera.bloomThreshold = 1.1
         camera.screenSpaceAmbientOcclusionIntensity = 0
@@ -2092,8 +2238,29 @@ enum SceneBuilder {
             m.diffuse.contents = rgb(0.28,0.38,0.46)
             m.roughness.contents = 0.17
             m.metalness.contents = 0.29
-        case .stationPavers:
-            panel(rgb(0.53,0.61,0.67),rgb(0.31,0.34,0.37),size:0.27,lineWidth:6,noise:0.052)
+        case .stationPavers, .stationApron:
+            let apron = mat == .stationApron
+            let blue:Set<Int> = apron
+                ? [6,11,16,19,22,25,27,29,31,33,34,36,37,39,40,41,42,44,45]
+                : [6,13,17,20,22,24,26,27,29,30,31,33,34,35,36,37,38,40,41,42,43,44,45]
+            tiled(bitmap(width:1472,height:1472) { rect in
+                rgb(0.28,0.28,0.27).setFill()
+                rect.fill()
+                for col in 0..<46 {
+                    let offset = apron ? (col<23 ? 64 : 18) : 0
+                    for row in 0..<92 {
+                        let band = (row+offset)%92
+                        let tint = CGFloat((row*13+col*37+row*col*19)%43-21)/900
+                        let v = 0.51+tint
+                        let stone = blue.contains(min(band,91-band))
+                            ? rgb(v+0.045,v+0.123,v+0.193)
+                            : rgb(v,v-0.014,v-0.039)
+                        stone.setFill()
+                        CGRect(x:col*32,y:(91-row)*16,width:31,height:15).fill()
+                    }
+                }
+            },size:9.2)
+            m.roughness.contents = 0.85
         case .parkPavers:
             panel(rgb(0.49,0.49,0.48),rgb(0.33,0.33,0.32),size:0.32,lineWidth:5,noise:0.089)
         case .parkSand:
@@ -3396,6 +3563,530 @@ enum SceneBuilder {
             m.diffuse.contents = rgb(0.79,0.75,0.67)
             m.emission.contents = rgb(0.28,0.25,0.21)
             m.roughness.contents = 0.58
+        case .rinkaiGate:
+            m.diffuse.contents = rgb(0.73,0.74,0.76)
+            m.metalness.contents = 0.57
+            m.roughness.contents = 0.39
+        case .rinkaiIC:
+            m.diffuse.contents = rgb(0.12,0.55,0.84)
+        case .rinkaiTap:
+            m.lightingModel = .constant
+            m.diffuse.contents = rgb(0.17,0.44,1)
+        case .gateLED:
+            m.lightingModel = .constant
+            m.diffuse.contents = rgb(0.32,1,0.12)
+        case .rinkaiConcourse:
+            tiled(bitmap(width:768,height:768) { rect in
+                rgb(0.33,0.34,0.36).setFill()
+                rect.fill()
+                let tones = [rgb(0.69,0.69,0.7),rgb(0.55,0.59,0.64),rgb(0.66,0.67,0.7),rgb(0.49,0.53,0.59)]
+                for row in 0..<8 {
+                    for col in 0..<8 {
+                        let tone = row==1 ? 3 : row==2 ? 0 : [0,1,2,2,1,0,2,0][(col*3+row*5+row*col)%8]
+                        tones[tone].setFill()
+                        CGRect(x:96*col+1,y:96*row+1,width:95,height:95).fill()
+                    }
+                }
+            },size:4.8)
+            m.roughness.contents = 0.25
+        case .rinkaiPaidFloor:
+            tiled(bitmap(width:1088,height:952) { rect in
+                rgb(0.27,0.28,0.30).setFill()
+                rect.fill()
+                let stone = [rgb(0.45,0.47,0.49),rgb(0.57,0.59,0.6),rgb(0.49,0.52,0.53),rgb(0.38,0.41,0.44)]
+                for col in 0..<8 {
+                    for row in 0..<9 {
+                        let height = row<4 ? 68 : 136
+                        let top = row<4 ? row*68 : (row-2)*136
+                        let tone = row==0 ? 3 : row<3 ? 1 : (row+col*3+row*col)%3
+                        stone[tone].setFill()
+                        CGRect(x:col*136+1,y:953-top-height,width:134,height:height-2).fill()
+                    }
+                }
+            },size:1)
+            m.roughness.contents = 0.24
+        case .rinkaiThreshold:
+            panel(rgb(0.58,0.56,0.54),rgb(0.37,0.37,0.36),size:0.3,lineWidth:3,noise:0.043,roughness:0.56)
+        case .rinkaiTile:
+            panel(rgb(0.91,0.90,0.885),rgb(0.63,0.62,0.61),size:0.4,lineWidth:2,noise:0.034,roughness:0.34)
+            m.diffuse.contentsTransform.m41 = 0.5
+            m.diffuse.contentsTransform.m42 = 0.5
+        case .rinkaiLetter:
+            m.diffuse.contents = rgb(0.04,0.095,0.18)
+            m.isDoubleSided = true
+        case .rinkaiMullion:
+            m.diffuse.contents = rgb(0.125,0.16,0.195)
+            m.roughness.contents = 0.44
+            m.isDoubleSided = true
+        case .rinkaiArchRed:
+            m.diffuse.contents = rgb(0.34,0.02,0.13)
+            m.isDoubleSided = true
+        case .rinkaiSoffitTrim:
+            m.diffuse.contents = rgb(0.38,0.32,0.23)
+        case .rinkaiFanlight:
+            tiled(bitmap(width:32,height:256) { rect in
+                let sky = rgb(0.032,0.14,0.30,0.84)
+                let shade = rgb(0.025,0.073,0.085,0.93)
+                NSGradient(starting:sky,ending:shade)?.draw(in:rect,angle:90)
+            },size:16)
+            m.transparencyMode = .singleLayer
+            m.isDoubleSided = true
+            m.writesToDepthBuffer = false
+            m.lightingModel = .constant
+        case .rinkaiFascia:
+            tiled(bitmap(width:512,height:512) { rect in
+                rgb(0.48,0.54,0.57).setFill()
+                rect.fill()
+                for x in 0..<512 {
+                    let wear = pow(abs(sin(CGFloat(x)*0.093)*cos(CGFloat(x)*0.151)),8)
+                    rgb(0.24,0.22,0.19,0.13*wear).setFill()
+                    CGRect(x:x,y:0,width:1,height:512).fill()
+                }
+            },size:3.2)
+            m.isDoubleSided = true
+            m.roughness.contents = 0.5
+        case .rinkaiSoffit, .rinkaiReveal:
+            m.diffuse.contents = mat == .rinkaiSoffit ? rgb(0.34,0.27,0.14) : rgb(0.15,0.155,0.13)
+            m.isDoubleSided = true
+            m.roughness.contents = 0.52
+        case .rinkaiGlassBlocks:
+            m.diffuse.contents = bitmap(width:736,height:640) { rect in
+                rgb(0.62,0.625,0.62).setFill()
+                rect.fill()
+                for row in 0..<20 {
+                    for col in 0..<23 {
+                        let x = CGFloat(col*32), y = CGFloat(row*32)
+                        let pane = CGRect(x:x+1,y:y+1,width:30,height:30)
+                        let edge = NSBezierPath(roundedRect:pane,xRadius:4,yRadius:4)
+                        let noise = CGFloat((col*37+row*79+col*row*17)%101)/100
+                        let cool = CGFloat(col)/22
+                        let light = 0.51+0.1*cool+0.09*noise+0.10*CGFloat(row)/19
+                        let sky = rgb(light,light+0.01,light-0.05+0.11*cool)
+                        NSGradient(colors:[rgb(0.48,0.47,0.42),rgb(0.86,0.87,0.87),sky,rgb(0.50,0.51,0.52)])?.draw(in:edge,angle:67)
+                        let core = NSBezierPath(roundedRect:pane.insetBy(dx:3,dy:3),xRadius:4,yRadius:4)
+                        NSGradient(colors:[rgb(0.89,0.9,0.93),sky,rgb(light-0.12,light-0.11,light-0.14+0.08*cool)])?.draw(in:core,angle:64+noise*44)
+                        rgb(1,1,0.99,0.52).setStroke()
+                        core.lineWidth = 0.65
+                        core.stroke()
+                        let flare = exp(-pow((CGFloat(row)-14.2+noise)*0.53,2))
+                        rgb(1,0.99,0.89,0.16+0.7*flare).setFill()
+                        NSBezierPath(roundedRect:CGRect(x:x+6+noise*4,y:y+6,width:3+noise*4,height:3+12*flare),xRadius:2,yRadius:2).fill()
+                        rgb(1,1,1,0.66).setFill()
+                        NSBezierPath(ovalIn:CGRect(x:x+20,y:y+25,width:3+noise*6,height:1.6)).fill()
+                    }
+                }
+            }
+            m.lightingModel = .constant
+            m.diffuse.mipFilter = .linear
+            m.diffuse.maxAnisotropy = 8
+        case .rinkaiGlazing:
+            m.diffuse.contents = rgb(0.045,0.105,0.18)
+            m.transparency = 0.64
+            m.transparencyMode = .singleLayer
+            m.isDoubleSided = true
+            m.writesToDepthBuffer = false
+            m.roughness.contents = 0.19
+        case .rinkaiShopGlass:
+            tiled(bitmap(width:16,height:16) { rect in
+                rgb(0.58,0.68,0.69,0.09).setFill()
+                rect.fill(using:.copy)
+            },size:1)
+            m.blendMode = .alpha
+            m.roughness.contents = 0.19
+            m.writesToDepthBuffer = false
+        case .rinkaiUpholstery, .rinkaiPrioritySeat:
+            let priority = mat == .rinkaiPrioritySeat
+            panel(priority ? rgb(0.52,0.12,0.23) : rgb(0.08,0.31,0.58),
+                  priority ? rgb(0.4,0.07,0.17) : rgb(0.06,0.25,0.44),size:0.45,lineWidth:2,noise:0.09)
+        case .rinkaiStrap, .rinkaiPriorityGrip:
+            m.diffuse.contents = mat == .rinkaiStrap ? rgb(0.96,0.94,0.87) : rgb(1,0.65,0.08)
+            m.isDoubleSided = true
+        case .rinkaiFarGlass:
+            m.diffuse.contents = rgb(0.46,0.62,0.65,0.135)
+            m.blendMode = .alpha
+            m.writesToDepthBuffer = false
+            m.roughness.contents = 0.24
+        case .rinkaiCabWindow:
+            m.diffuse.contents = bitmap(width:137,height:280) { rect in
+                rgb(0.67,0.69,0.71).setFill()
+                rect.fill()
+                let window = NSBezierPath(roundedRect:rect.insetBy(dx:5,dy:5),xRadius:3,yRadius:3)
+                window.addClip()
+                NSGraphicsContext.current?.cgContext.clear(rect)
+                NSGradient(starting:rgb(0.12,0.23,0.25,0.53),ending:rgb(0.41,0.55,0.61,0.39))?.draw(in:rect,angle:-90)
+            }
+            m.blendMode = .alpha
+            m.writesToDepthBuffer = false
+            m.roughness.contents = 0.21
+        case .rinkaiJamb:
+            m.diffuse.contents = bitmap(width:564,height:772) { rect in
+                NSGradient(colors:[rgb(0.58,0.60,0.62),rgb(0.84,0.85,0.86),rgb(0.69,0.71,0.72)])?.draw(in:rect,angle:38)
+                func rivet(_ x:CGFloat,_ y:CGFloat) {
+                    rgb(0.92,0.93,0.94).setFill()
+                    NSBezierPath(ovalIn:CGRect(x:x-2,y:y-2.6,width:4,height:4)).fill()
+                    rgb(0.32,0.33,0.35).setFill()
+                    NSBezierPath(ovalIn:CGRect(x:x-1.6,y:y-1.5,width:3.2,height:3.2)).fill()
+                }
+                for i in 0..<13 { rivet(CGFloat(42+40*i),765) }
+                for x:CGFloat in [7,557] {
+                    for i in 0..<18 { rivet(x,CGFloat(42+40*i)) }
+                }
+            }
+            m.metalness.contents = 0.58
+            m.roughness.contents = 0.35
+        case .rinkaiShell:
+            m.diffuse.contents = rgb(0.74,0.75,0.77)
+            m.roughness.contents = 0.45
+            m.metalness.contents = 0.62
+        case .rinkaiBand:
+            m.diffuse.contents = rgb(0.04,0.46,0.77)
+        case .rinkaiDoorPair:
+            m.diffuse.contents = bitmap(width:532,height:752) { rect in
+                rgb(0.18,0.19,0.21).setFill()
+                rect.fill()
+                NSGraphicsContext.saveGraphicsState()
+                NSBezierPath(roundedRect:rect.insetBy(dx:7,dy:7),xRadius:57,yRadius:57).addClip()
+                NSGradient(starting:rgb(0.68,0.7,0.73),ending:rgb(0.82,0.83,0.85))?.draw(in:rect,angle:80)
+                NSGradient(starting:rgb(0.13,0.13,0.14,0.55),ending:rgb(0.13,0.13,0.14,0))?.draw(in:CGRect(x:0,y:724,width:532,height:28),angle:-90)
+                for x:CGFloat in [134,398] {
+                    let rim = CGRect(x:x-77,y:338,width:154,height:386)
+                    rgb(0.51,0.53,0.55).setFill()
+                    NSBezierPath(roundedRect:rim.insetBy(dx:-11,dy:-11),xRadius:55,yRadius:55).fill()
+                    NSGradient(starting:rgb(0.74,0.76,0.8),ending:rgb(0.97,0.97,0.98))?.draw(in:NSBezierPath(roundedRect:rim.insetBy(dx:-8,dy:-8),xRadius:52,yRadius:52),angle:-90)
+                    NSGraphicsContext.saveGraphicsState()
+                    NSBezierPath(roundedRect:rim.insetBy(dx:1,dy:1),xRadius:44,yRadius:44).addClip()
+                    NSGraphicsContext.current?.cgContext.clear(rim)
+                    NSGraphicsContext.restoreGraphicsState()
+                }
+                rgb(0.9,0.91,0.94).setFill()
+                CGRect(x:258,y:0,width:16,height:752).fill()
+                rgb(0.11,0.12,0.13).setFill()
+                CGRect(x:261,y:0,width:10,height:752).fill()
+                NSGraphicsContext.restoreGraphicsState()
+            }
+            m.diffuse.mipFilter = .linear
+            m.diffuse.maxAnisotropy = 8
+            m.metalness.contents = 0.52
+            m.roughness.contents = 0.4
+        case .rinkaiWindow, .rinkaiDoorWindow, .rinkaiEndWindow:
+            let wide = mat == .rinkaiWindow
+            let door = mat == .rinkaiDoorWindow
+            m.diffuse.contents = bitmap(width:wide ? 612 : door ? 308 : 216,height:door ? 772 : 300) { rect in
+                rgb(0.16,0.17,0.18).setFill()
+                rect.fill()
+                let edge:CGFloat = door ? 5 : 7
+                let radius:CGFloat = door ? 88 : 42
+                let glass = NSBezierPath(roundedRect:rect.insetBy(dx:edge,dy:edge),xRadius:radius-edge,yRadius:radius-edge)
+                glass.addClip()
+                NSGraphicsContext.current?.cgContext.clear(rect)
+                NSGradient(starting:rgb(0.18,0.35,0.38,0.185),ending:rgb(0.56,0.72,0.74,0.255))?.draw(in:rect,angle:-90)
+                if door { rinkaiDoorDecal() }
+                if mat == .rinkaiEndWindow {
+                    NSColor.white.setFill()
+                    CGRect(x:30,y:129,width:156,height:128).fill()
+                    rgb(0.17,0.51,0.19).setFill()
+                    CGRect(x:30,y:221,width:156,height:36).fill()
+                    CGRect(x:30,y:149,width:156,height:17).fill()
+                    signInk("優先席",68,226,80,25,.white,.bold)
+                    signInk("Priority Seats",70,151,76,11,.white,.medium)
+                    let navy = rgb(0.1,0.28,0.55)
+                    for (i,x) in [CGFloat(39),76,113,150].enumerated() {
+                        navy.setFill()
+                        NSBezierPath(ovalIn:CGRect(x:x+6,y:203,width:11,height:11)).fill()
+                        let seat = NSBezierPath()
+                        seat.move(to:CGPoint(x:x+9,y:201))
+                        seat.line(to:CGPoint(x:x+12,y:185))
+                        seat.line(to:CGPoint(x:x+23,y:185))
+                        seat.line(to:CGPoint(x:x+26,y:172))
+                        seat.lineWidth = 6
+                        navy.setStroke()
+                        seat.stroke()
+                        if i==0 {
+                            let cane = NSBezierPath()
+                            cane.move(to:CGPoint(x:x+19,y:194))
+                            cane.line(to:CGPoint(x:x+28,y:194))
+                            cane.line(to:CGPoint(x:x+28,y:170))
+                            cane.lineWidth = 2
+                            cane.stroke()
+                        } else if i==1 {
+                            NSBezierPath(ovalIn:CGRect(x:x+17,y:193,width:9,height:9)).fill()
+                            NSBezierPath(ovalIn:CGRect(x:x+13,y:185,width:10,height:10)).fill()
+                        } else if i==2 {
+                            NSBezierPath(ovalIn:CGRect(x:x+8,y:185,width:13,height:14)).fill()
+                        } else {
+                            NSBezierPath(roundedRect:CGRect(x:x+16,y:171,width:8,height:11),xRadius:2,yRadius:2).fill()
+                        }
+                    }
+                }
+            }
+            m.blendMode = .alpha
+            m.writesToDepthBuffer = false
+            m.diffuse.mipFilter = .linear
+            m.diffuse.maxAnisotropy = 8
+            m.roughness.contents = 0.21
+        case .rinkaiFareNotice:
+            m.diffuse.contents = bitmap(width:540,height:768) { rect in
+                let ink = rgb(0.09,0.12,0.19), blue = rgb(0.12,0.34,0.69)
+                let red = rgb(0.82,0.06,0.14)
+                rgb(0.78,0.78,0.75).setFill()
+                rect.fill()
+                NSColor.white.setFill()
+                CGRect(x:9,y:13,width:522,height:742).fill()
+                ink.setFill()
+                CGRect(x:16,y:704,width:508,height:44).fill()
+                signInk("インフォメーション",27,713,264,25,.white,.bold)
+                rgb(1,0.9,0.12).setFill()
+                CGRect(x:30,y:507,width:480,height:185).fill()
+                signInk("折返し乗車には",141,608,258,35,ink,.bold)
+                signInk("乗車区間の運賃が必要です",48,539,444,37,ink,.bold)
+                for x:CGFloat in [83,457] {
+                    let triangle = NSBezierPath()
+                    triangle.move(to:CGPoint(x:x,y:666))
+                    triangle.line(to:CGPoint(x:x-37,y:598))
+                    triangle.line(to:CGPoint(x:x+37,y:598))
+                    triangle.close()
+                    NSColor.white.setFill()
+                    triangle.fill()
+                    ink.setStroke()
+                    triangle.lineWidth = 4
+                    triangle.stroke()
+                    signInk("!",x-4,608,8,33,ink,.heavy)
+                }
+                let arrow = NSBezierPath()
+                arrow.move(to:CGPoint(x:311,y:263))
+                arrow.line(to:CGPoint(x:185,y:263))
+                arrow.curve(to:CGPoint(x:185,y:439),controlPoint1:CGPoint(x:67,y:263),controlPoint2:CGPoint(x:67,y:439))
+                arrow.line(to:CGPoint(x:265,y:439))
+                red.setStroke()
+                arrow.lineWidth = 42
+                arrow.stroke()
+                arrow.removeAllPoints()
+                arrow.move(to:CGPoint(x:248,y:491))
+                arrow.line(to:CGPoint(x:323,y:439))
+                arrow.line(to:CGPoint(x:248,y:387))
+                arrow.close()
+                red.setFill()
+                arrow.fill()
+                rgb(0.73,0.86,1).setFill()
+                NSBezierPath(ovalIn:CGRect(x:26,y:428,width:197,height:62)).fill()
+                signInk("折返し乗車",51,447,148,24,blue,.bold)
+                blue.setFill()
+                CGRect(x:31,y:326,width:464,height:48).fill()
+                for x in [501,511,521] { CGRect(x:x,y:326,width:5,height:48).fill() }
+                for (i,name) in ["新木場","東雲","国際展示場","東京テレポート"].enumerated() {
+                    let x = CGFloat(62+i*124)
+                    NSColor.white.setFill()
+                    NSBezierPath(ovalIn:CGRect(x:x-13,y:337,width:26,height:26)).fill()
+                    for (j,c) in name.enumerated() {
+                        let y = CGFloat(282-j*38)
+                        if c=="ー" {
+                            ink.setFill()
+                            CGRect(x:x-2,y:y,width:4,height:31).fill()
+                        } else {
+                            if (i==1 || i==2) && j==1 {
+                                for dx:CGFloat in [-2,0,2] {
+                                    for dy:CGFloat in [-2,0,2] {
+                                        signInk(String(c),x-15+dx,y+dy,30,31,.white,.semibold)
+                                    }
+                                }
+                            }
+                            signInk(String(c),x-15,y,30,31,ink,.semibold)
+                        }
+                    }
+                }
+                signInk("りんかい線",34,34,106,21,blue,.bold)
+            }
+            m.diffuse.mipFilter = .linear
+            m.diffuse.maxAnisotropy = 8
+        case .rinkaiSlats:
+            tiled(bitmap(width:512,height:512) { rect in
+                for x in stride(from:0,to:512,by:64) {
+                    let value:CGFloat = x%192 == 0 ? 0.82 : 0.80
+                    rgb(value,value,value-0.01).setFill()
+                    CGRect(x:x,y:0,width:64,height:512).fill()
+                    rgb(0.34,0.34,0.36).setFill()
+                    CGRect(x:x,y:0,width:2,height:512).fill()
+                    rgb(0.95,0.95,0.95).setFill()
+                    CGRect(x:x+2,y:0,width:2,height:512).fill()
+                }
+            },size:1.6)
+            m.emission.contents = rgb(0.54,0.54,0.53)
+        case .rinkaiVent:
+            tiled(bitmap(width:128,height:32) { rect in
+                rgb(0.12,0.13,0.15).setFill()
+                rect.fill()
+                for x in stride(from:0,to:128,by:16) {
+                    rgb(0.47,0.48,0.49).setFill()
+                    CGRect(x:x,y:0,width:6,height:32).fill()
+                    rgb(0.69,0.69,0.68).setFill()
+                    CGRect(x:x,y:0,width:2,height:32).fill()
+                }
+            },size:0.16)
+        case .rinkaiCove:
+            let period:CGFloat = 545.25/250
+            tiled(bitmap(width:128,height:512) { _ in
+                for i in 0..<512 {
+                    let distance = (CGFloat(i)+0.5)/512
+                    let shade = 0.24*pow(min(distance,1-distance)*period/1.08,6)
+                    rgb(0.89-shade,0.84-shade,0.72-shade).setFill()
+                    CGRect(x:0,y:i,width:128,height:1).fill()
+                }
+            },size:period)
+            m.lightingModel = .constant
+        case .rinkaiQueue1, .rinkaiQueue2:
+            let color = mat == .rinkaiQueue1 ? rgb(0.17,0.69,0.63) : rgb(0.18,0.22,0.49)
+            m.diffuse.contents = bitmap(width:1440,height:1280) { rect in
+                NSColor.clear.setFill()
+                rect.fill(using:.copy)
+                func arrow(_ x:CGFloat,_ y:CGFloat,_ scale:CGFloat,_ ink:NSColor) {
+                    let path = NSBezierPath()
+                    path.move(to:CGPoint(x:x,y:y-45*scale))
+                    path.line(to:CGPoint(x:x,y:y+43*scale))
+                    path.move(to:CGPoint(x:x-34*scale,y:y+9*scale))
+                    path.line(to:CGPoint(x:x,y:y+43*scale))
+                    path.line(to:CGPoint(x:x+34*scale,y:y+9*scale))
+                    path.lineWidth = abs(scale)*16
+                    ink.setStroke()
+                    path.stroke()
+                }
+                let ctx = NSGraphicsContext.current!.cgContext
+                let accent = mat == .rinkaiQueue1 ? rgb(0.48,0.83,0.7) : rgb(0.21,0.67,0.81)
+                let emblem = bitmap(width:38,height:20) { _ in
+                    let context = NSGraphicsContext.current!.cgContext
+                    context.scaleBy(x:0.083,y:0.086)
+                    rinkaiOperatorMark(context,compact:true,ink:.white)
+                }
+                for start:CGFloat in [40,920] {
+                    color.setFill()
+                    for x in [start,start+230,start+460] {
+                        CGRect(x:x,y:30,width:20,height:546).fill()
+                    }
+                    for x in [start+125,start+355] {
+                        ctx.saveGState()
+                        ctx.translateBy(x:x,y:518)
+                        ctx.scaleBy(x:1,y:1.38)
+                        color.setFill()
+                        NSBezierPath(roundedRect:CGRect(x:-30,y:-30,width:60,height:60),xRadius:4,yRadius:4).fill()
+                        ctx.rotate(by:start<720 ? -.pi/4 : .pi/4)
+                        arrow(0,0,0.46,.white)
+                        ctx.restoreGState()
+                    }
+                    for car in 1...10 {
+                        ctx.saveGState()
+                        ctx.translateBy(x:start,y:CGFloat(610+(10-car)*68))
+                        color.setFill()
+                        CGRect(x:0,y:-6,width:480,height:60).fill()
+                        for (x,fill) in [(CGFloat(146),accent),(157,NSColor.white),(324,accent),(335,color)] {
+                            let path = NSBezierPath()
+                            path.move(to:CGPoint(x:x+9,y:-6))
+                            path.curve(to:CGPoint(x:x+9,y:54),controlPoint1:CGPoint(x:x-4,y:5),controlPoint2:CGPoint(x:x-4,y:43))
+                            path.line(to:CGPoint(x:480,y:54))
+                            path.line(to:CGPoint(x:480,y:-6))
+                            path.close()
+                            fill.setFill()
+                            path.fill()
+                        }
+                        signInk(String(car)+" 号 車",car==10 ? 167 : 179,12,car==10 ? 76 : 64,18,color)
+                        signInk("Car No. "+String(car),259,12,car==10 ? 50 : 44,10,color)
+                        signInk("りんかい線",61,10,30,7,.white,.bold)
+                        emblem.draw(in:CGRect(x:57,y:19,width:38,height:20))
+                        ctx.restoreGState()
+                    }
+                }
+                rgb(1,0.84,0.23).setFill()
+                ctx.translateBy(x:720,y:327)
+                ctx.scaleBy(x:1,y:1.38)
+                NSBezierPath(roundedRect:CGRect(x:-80,y:-80,width:160,height:160),xRadius:13,yRadius:13).fill()
+                arrow(0,0,-1.23,rgb(0.18,0.18,0.19))
+            }
+            m.writesToDepthBuffer = false
+            m.diffuse.mipFilter = .linear
+            m.diffuse.maxAnisotropy = 8
+        case .rinkaiWomen:
+            m.diffuse.contents = bitmap(width:512,height:320) { rect in
+                rgb(0.8,0.19,0.45).setFill()
+                rect.fill()
+                for (text,y,size) in [("女性専用車",185,75),("Women Only",108,46),("指定時間帯のみ",26,32)] {
+                    let attrs:[NSAttributedString.Key:Any] = [.font:NSFont.boldSystemFont(ofSize:CGFloat(size)),.foregroundColor:NSColor.white]
+                    let x = (512-(text as NSString).size(withAttributes:attrs).width)/2
+                    (text as NSString).draw(at:CGPoint(x:x,y:CGFloat(y)),withAttributes:attrs)
+                }
+            }
+            m.diffuse.mipFilter = .linear
+            m.diffuse.maxAnisotropy = 8
+        case .rinkaiCabinetBase:
+            tiled(bitmap(width:300,height:350) { rect in
+                tileImage(base:rgb(0.59,0.53,0.44),line:.clear,lineWidth:0,noise:0.18).draw(in:rect)
+                NSGradient(starting:rgb(0.05,0.04,0.03,0.85),ending:rgb(0.05,0.04,0.03,0))?.draw(in:CGRect(x:0,y:0,width:300,height:110),angle:90)
+                rgb(0.18,0.15,0.11).setFill()
+                CGRect(x:0,y:0,width:5,height:350).fill()
+            },size:1)
+        case .rinkaiSill:
+            tiled(bitmap(width:300,height:410) { rect in
+                NSGradient(colors:[rgb(0.19,0.17,0.15),rgb(0.24,0.21,0.18),rgb(0.45,0.40,0.33),rgb(0.80,0.75,0.64)])?.draw(in:rect,angle:90)
+                for y in stride(from:4,to:410,by:10) {
+                    rgb(0.1,0.09,0.08,0.55).setFill()
+                    CGRect(x:0,y:y,width:300,height:3).fill()
+                    rgb(0.96,0.93,0.85,0.42).setFill()
+                    CGRect(x:0,y:y+3,width:300,height:2).fill()
+                }
+                rgb(0.12,0.11,0.1).setFill()
+                CGRect(x:0,y:0,width:6,height:410).fill()
+                CGRect(x:0,y:0,width:300,height:4).fill()
+            },size:1)
+        case .rinkaiGuides, .rinkaiStuds, .rinkaiPaidGuides, .rinkaiPaidStuds:
+            let guides = mat == .rinkaiGuides || mat == .rinkaiPaidGuides
+            let paid = mat == .rinkaiPaidGuides || mat == .rinkaiPaidStuds
+            let count = guides ? (paid ? 5 : 4) : (paid ? 7 : 5)
+            let pitch = CGFloat(300)/CGFloat(count)
+            tiled(bitmap(width:300,height:300) { rect in
+                rgb(0.94,0.8,0.48).setFill()
+                rect.fill()
+                for i in 0..<(guides ? 1 : count) {
+                    for j in 0..<count {
+                        let y = (CGFloat(j)+0.5)*pitch
+                        let r = guides ? CGRect(x:15,y:y-14.5,width:270,height:28) :
+                            CGRect(x:(CGFloat(i)+0.5)*pitch-10,y:y-10,width:20,height:20)
+                        func bump(_ box:CGRect) {
+                            if guides { NSBezierPath(roundedRect:box,xRadius:6,yRadius:6).fill() }
+                            else { NSBezierPath(ovalIn:box).fill() }
+                        }
+                        rgb(0.66,0.49,0.2).setFill()
+                        bump(r.offsetBy(dx:2,dy:-3))
+                        rgb(1,0.91,0.64).setFill()
+                        bump(r)
+                        rgb(0.91,0.74,0.39).setFill()
+                        bump(r.insetBy(dx:3,dy:3))
+                    }
+                }
+                rgb(0.56,0.46,0.32).setFill()
+                CGRect(x:0,y:0,width:2,height:300).fill()
+                CGRect(x:0,y:0,width:300,height:2).fill()
+            },size:1)
+        case .rinkaiAccent:
+            panel(rgb(0.826,0.815,0.797),.clear,size:0.4,lineWidth:0,noise:0.087,roughness:0.34)
+        case .rinkaiStripe:
+            m.diffuse.contents = rgb(0.13,0.72,0.65)
+        case .rinkaiStopPlate:
+            m.diffuse.contents = rinkaiStopNotice(top:true)
+            m.diffuse.mipFilter = .linear
+            m.diffuse.maxAnisotropy = 8
+        case .rinkaiBarrier:
+            m.diffuse.contents = rgb(0.99,0.975,0.93)
+            m.roughness.contents = 0.36
+        case .rinkaiBlue:
+            m.diffuse.contents = rgb(0.12,0.21,0.56)
+        case .rinkaiWall, .rinkaiWave:
+            let olive = mat == .rinkaiWave
+            tiled(bitmap(width:32,height:512) { rect in
+                for row in 0..<512 {
+                    let distance = abs(CGFloat(row)-255.5)*13.2/512
+                    let v = max(0.29,0.615-distance*0.115)
+                    let paint = olive ? rgb(v-0.089,v-0.078,v-0.141) : rgb(v,v+0.012,v+0.023)
+                    paint.setFill()
+                    CGRect(x:0,y:row,width:32,height:1).fill()
+                }
+            },size:13.2)
         case .southOfficeTile:
             panel(rgb(0.72,0.68,0.61),rgb(0.48,0.46,0.42),size:0.60,lineWidth:2,noise:0.024,roughness:0.46)
         case .southSeat:
@@ -9033,11 +9724,3064 @@ enum SceneBuilder {
 
     static let eastPosters = "Galleria event posters"
 
+    private static func rinkaiTicketHeader(_ multi:Bool) -> NSImage {
+        bitmap(width:900,height:440) { rect in
+            let blue = multi ? rgb(0.08,0.10,0.15) : rgb(0.04,0.16,0.34)
+            let side = multi ? rgb(0.19,0.22,0.27) : rgb(0.09,0.21,0.37)
+            let ink = rgb(0.95,0.95,0.97)
+            blue.setFill()
+            rect.fill()
+            side.setFill()
+            CGRect(x:0,y:0,width:264,height:440).fill()
+            rgb(1,1,1,0.09).setFill()
+            CGRect(x:0,y:0,width:264,height:181).fill()
+            let ctx = NSGraphicsContext.current!.cgContext
+            ctx.saveGState()
+            ctx.translateBy(x:31,y:multi ? 355 : 358)
+            ctx.scaleBy(x:0.286,y:0.26)
+            rinkaiOperatorMark(ctx,compact:true,ink:ink)
+            ctx.restoreGState()
+            signInk("りんかい線",45,329,101,19,ink,.semibold)
+            signInk(multi ? "定期券・きっぷ" : "きっぷ・チャージ",296,329,multi ? 540 : 570,79,ink,.medium)
+            if multi {
+                signInk("Commuter Pass",297,269,343,39,ink)
+                signInk("Tickets",298,214,157,37,ink)
+            } else {
+                signInk("Tickets, Charge",298,244,383,57,ink)
+            }
+            rgb(0.93,0.91,0.93).setFill()
+            NSBezierPath(roundedRect:CGRect(x:781,y:221,width:92,height:61),xRadius:6,yRadius:6).fill()
+            signInk("IC",801,230,53,33,rgb(0.70,0.35,0.46),.heavy)
+            NSGradient(starting:rgb(0.97,0.89,0.96),ending:rgb(0.92,0.75,0.89))?.draw(in:CGRect(x:264,y:179,width:636,height:18),angle:0)
+            signInk("防犯カメラ作動中",594,157,96,12,ink)
+            signInk("Security System is in Operation",594,146,110,8,ink)
+            rgb(0.02,0.03,0.06).setFill()
+            NSBezierPath(roundedRect:CGRect(x:593,y:30,width:105,height:109),xRadius:6,yRadius:6).fill()
+            for i in 0..<13 {
+                for j in 0..<8 {
+                    NSBezierPath(ovalIn:CGRect(x:31+i*13,y:34+j*13,width:5,height:5)).fill()
+                }
+            }
+            if multi {
+                rgb(0.31,0.34,0.39,0.89).setFill()
+                CGRect(x:0,y:28,width:250,height:101).fill()
+                signInk("チャージ",295,131,118,28,ink)
+                signInk("Charge",296,100,67,21,ink)
+                signInk("Suicaご購入",295,57,175,30,ink)
+                signInk("Purchase Suica",296,30,144,18,ink)
+                let mirror = NSBezierPath(roundedRect:CGRect(x:714,y:31,width:155,height:107),xRadius:8,yRadius:8)
+                NSGradient(colors:[rgb(0.65,0.66,0.68),rgb(0.29,0.30,0.33),.white,rgb(0.38,0.39,0.41)])?.draw(in:mirror,angle:32)
+                ink.setStroke()
+                mirror.lineWidth = 4
+                mirror.stroke()
+            } else {
+                signInk("车票  車票",296,105,240,55,ink)
+                signInk("승차권",296,32,162,55,ink)
+            }
+        }
+    }
+
+    private static func rinkaiTicketScreen(_ multi:Bool) -> NSImage {
+        bitmap(width:800,height:640) { rect in
+            let ink = rgb(0.09,0.10,0.16), blue = rgb(0.07,0.24,0.84)
+            let paper = rgb(0.86,0.88,0.95)
+            paper.setFill()
+            rect.fill()
+            func key(_ x:CGFloat,_ y:CGFloat,_ w:CGFloat,_ h:CGFloat,_ color:NSColor) {
+                let path = NSBezierPath(roundedRect:CGRect(x:x,y:y,width:w,height:h),xRadius:5,yRadius:5)
+                NSGradient(starting:color,ending:color.blended(withFraction:0.17,of:.white) ?? color)?.draw(in:path,angle:90)
+            }
+            ink.setFill()
+            CGRect(x:0,y:592,width:800,height:48).fill()
+            let ctx = NSGraphicsContext.current!.cgContext
+            ctx.saveGState()
+            ctx.translateBy(x:12,y:608)
+            ctx.scaleBy(x:0.13,y:0.125)
+            rinkaiOperatorMark(ctx,compact:true,ink:.white)
+            ctx.restoreGState()
+            signInk("りんかい線",18,596,49,9,.white)
+            for (i,unit) in ["IC","10","50","100","500","1000","2000","5000","10000"].enumerated() {
+                let coin = (1...4).contains(i)
+                let x = CGFloat(i)*41+422
+                let w:CGFloat = coin ? 28 : 38
+                key(x,604,w,23,paper)
+                signInk(unit,x+3,609,w-6,12,ink,.bold)
+            }
+            key(0,548,800,43,rgb(0.68,0.71,0.79))
+            signInk("おとな  1人",46,561,92,17,ink)
+            signInk("Language",257,562,84,19,ink)
+            for (i,language) in ["日本語","English","简体中文","繁體中文","한국어"].enumerated() {
+                let x = CGFloat(i)*84+376
+                key(x,549,81,40,i==0 ? ink : paper)
+                signInk(language,x+9,561,63,16,i==0 ? .white : ink)
+            }
+            signInk("ご希望のボタンを押してください",155,505,356,24,ink)
+            let tabs = ["りんかい線","連絡きっぷ","大崎経由ＪＲ線","回数券","おトクなきっぷ",multi ? "Suica購入" : "往復券",multi ? "定期券" : "チャージ","払いもどし"]
+            for (i,name) in tabs.enumerated() {
+                let y = CGFloat(7-i)*68+4
+                key(5,y,128,65,i==0 && !multi ? blue : i==7 ? rgb(1,0.65,0.15) : paper)
+                signInk(name,12,y+30,min(114,CGFloat(name.count)*16),15,i==0 && !multi ? .white : ink)
+            }
+            if multi {
+                let pink = rgb(0.83,0.10,0.42)
+                for (i,name) in ["きっぷ","定期券","チャージ（入金）","りんかいSuicaの購入"].enumerated() {
+                    let x = CGFloat(i%2)*307+150, y = CGFloat(1-i/2)*196+108
+                    key(x,y,294,160,[blue,ink,pink,ink][i])
+                    signInk(name,x+15,y+106,min(268,CGFloat(name.count)*29),27,.white,.medium)
+                    if i==1 {
+                        signInk("・新規     ・継続",x+21,y+68,138,18,.white)
+                    } else if i==2 {
+                        signInk("・残額表示    ・履歴印字",x+21,y+68,186,17,.white)
+                    }
+                    if i==3 {
+                        signInk("・記名式Suicaカード",x+17,y+70,169,16,.white)
+                        signInk("・無記名Suicaカード",x+17,y+47,169,16,.white)
+                    }
+                    key(x+188,y+18,84,44,rgb(0.42,0.8,0.94))
+                    signInk(i==0 ? "きっぷ" : "IC",x+204,y+30,50,16,ink)
+                }
+            } else {
+                let fares = [("新木場","280"),("東雲","210"),("東京テレポート","210"),("天王洲アイル","280"),
+                             ("品川シーサイド","280"),("大井町","340"),("大崎","340")]
+                for (i,fare) in fares.enumerated() {
+                    let x = CGFloat(i%4)*158+154, y = CGFloat(1-i/4)*112+247
+                    key(x,y,151,94,ink)
+                    let badge = NSBezierPath(ovalIn:CGRect(x:x+9,y:y+60,width:26,height:26))
+                    blue.setFill()
+                    badge.fill()
+                    rgb(0.51,0.92,1).setStroke()
+                    badge.lineWidth = 2
+                    badge.stroke()
+                    signInk("R",x+19,y+74,7,9,.white,.bold)
+                    signInk("0"+String(i<2 ? i+1 : i+2),x+15,y+64,15,9,.white,.bold)
+                    signInk("りんかい線",x+44,y+65,86,15,.white)
+                    let w = min(141,CGFloat(fare.0.count)*23)
+                    signInk(fare.0,x+76-w/2,y+34,w,20,.white,.semibold)
+                    signInk(fare.1,x+53,y+7,46,20,.white,.bold)
+                }
+                let transfers = [("目黒","500"),("渋谷","540"),("新宿","550"),("池袋","600")]
+                for (i,transfer) in transfers.enumerated() {
+                    let x = CGFloat(i)*158+154
+                    key(x,138,151,94,ink)
+                    signInk("大崎経由",x+40,202,72,18,.white)
+                    signInk("ＪＲ線 "+transfer.0,x+27,175,97,16,.white,.medium)
+                    signInk(transfer.1,x+52,145,49,21,.white,.bold)
+                }
+                key(154,24,151,94,ink)
+                signInk("りんかい線",185,78,89,15,.white)
+                signInk("１日乗車券",177,46,104,21,.white)
+                key(628,24,151,94,ink)
+                signInk("入場券",665,78,77,24,.white)
+                signInk("210",679,42,49,21,.white,.bold)
+            }
+        }
+    }
+
+    private static func rinkaiShopDisplay(_ title:String) -> NSImage {
+        let poster = title.hasSuffix("そば")
+        let navy = rgb(0.053,0.15,0.28), red = rgb(0.62,0.08,0.075), cream = rgb(1,0.95,0.81)
+        return bitmap(width:480,height:poster ? 580 : 320) { rect in
+            func block(_ x:CGFloat,_ y:CGFloat,_ w:CGFloat,_ h:CGFloat,_ color:NSColor) {
+                color.setFill()
+                CGRect(x:x,y:y,width:w,height:h).fill()
+            }
+            func label(_ name:String,_ x:CGFloat,_ y:CGFloat,_ size:CGFloat,_ color:NSColor) {
+                let attr:[NSAttributedString.Key:Any] = [.font:NSFont.boldSystemFont(ofSize:size),.foregroundColor:color]
+                let text = name as NSString
+                let bounds = text.size(withAttributes:attr)
+                text.draw(at:CGPoint(x:x-bounds.width/2,y:y-bounds.height/2),withAttributes:attr)
+            }
+            if poster {
+                let egg = title=="月見そば"
+                let ink = egg ? navy : cream
+                (egg ? cream : red).setFill()
+                rect.fill()
+                label("駅 そ ば",240,524,27,ink)
+                label(title,240,442,69,ink)
+                func oval(_ x:CGFloat,_ y:CGFloat,_ w:CGFloat,_ h:CGFloat,_ color:NSColor) {
+                    color.setFill()
+                    NSBezierPath(ovalIn:CGRect(x:x,y:y,width:w,height:h)).fill()
+                }
+                oval(43,44,394,277,navy)
+                oval(39,78,402,262,.white)
+                oval(54,91,372,234,rgb(0.34,0.16,0.06))
+                for i in 0..<16 {
+                    let angle = CGFloat(i)*0.39
+                    oval(179+85*cos(angle),166+63*sin(angle),103,55,rgb(0.79,0.57,0.33))
+                }
+                if egg {
+                    oval(146,144,186,129,.white)
+                    oval(188,184,94,75,rgb(1,0.57,0.015))
+                } else {
+                    let count = title=="天ぷらそば" ? 3 : 1
+                    for i in 0..<count {
+                        block(137,155+CGFloat(i)*37,202,count==1 ? 106 : 33,rgb(0.96,0.66,0.19))
+                    }
+                }
+                for i in 0..<12 {
+                    oval(108+CGFloat((i*43)%87),218+CGFloat((i*31)%52),17,11,rgb(0.17,0.48,0.18))
+                }
+            } else {
+                cream.setFill()
+                rect.fill()
+                block(0,246,480,74,red)
+                label(title,240,283,38,.white)
+                for (i,name) in ["かけそば","きつねそば","月見そば","天ぷらそば"].enumerated() {
+                    let x = CGFloat(i%2)*234+11, y = CGFloat(i/2)*113+12
+                    block(x,y,223,102,.white)
+                    label(name,x+112,y+51,30,navy)
+                }
+            }
+        }
+    }
+
+    private static func rinkaiDestination() -> NSImage {
+        bitmap(width:800,height:228) { bounds in
+            let bezel = NSBezierPath(roundedRect:bounds.insetBy(dx:2,dy:2),xRadius:60,yRadius:60)
+            rgb(0.60,0.60,0.60).setFill()
+            bounds.fill()
+            NSGradient(starting:rgb(0.15,0.14,0.15),ending:rgb(0.035,0.035,0.035))?.draw(in:bezel,angle:90)
+            let ctx = NSGraphicsContext.current!.cgContext
+            ctx.saveGState()
+            NSBezierPath(roundedRect:bounds.insetBy(dx:9,dy:10),xRadius:51,yRadius:51).addClip()
+            NSGradient(starting:rgb(0.26,0.26,0.28),ending:rgb(0.10,0.10,0.09))?.draw(in:bounds,angle:8)
+            NSGradient(starting:rgb(0.07,0.06,0.06,0.9),ending:rgb(0.07,0.06,0.06,0))?.draw(
+                from:CGPoint(x:0,y:218),to:CGPoint(x:0,y:156),options:[])
+            ctx.restoreGState()
+            let matrix = CGRect(x:84,y:36,width:632,height:160)
+            let pitch = matrix.width/128
+            NSGradient(starting:rgb(0.18,0.17,0.15),ending:rgb(0.10,0.09,0.07))?.draw(in:matrix,angle:0)
+            var lit = Set<Int>()
+            func glyph(_ x:Int,_ y:Int,_ width:Int,_ rows:[Int]) {
+                for (row,bits) in rows.enumerated() {
+                    for col in 0..<width where bits & (1 << (width-1-col)) != 0 {
+                        lit.insert((y+row)*128+x+col)
+                    }
+                }
+            }
+            glyph(16,1,24,[
+                0x060000,0x06003c,0x7fe7f8,0x7fe7c0,0x108600,0x198600,0x090600,0xfff7fc,
+                0xfff7fc,0x060630,0x060630,0x7fe630,0x7fe630,0x0e0630,0x0f0630,0x1f8630,
+                0x3fc630,0x76e630,0xe66430,0xc60c30,0x060c30,0x061830,0x061030])
+            glyph(52,1,24,[
+                0x001800,0x001800,0x001800,0x001800,0x3ffffc,0x3ffffc,0x001800,0x003c00,
+                0x003c00,0x007e00,0x007e00,0x00db00,0x00db00,0x019980,0x0399c0,0x0718e0,
+                0x0e1870,0x3c183c,0x38181c,0x30180c,0x001800,0x001800,0x001800])
+            glyph(88,1,24,[
+                0x061ff8,0x061ff8,0x061818,0x061818,0x061ff8,0x061ff8,0x3f9818,0x3f9818,
+                0x061ff8,0x061ff8,0x060000,0x067fff,0x061800,0x061ffe,0x063ffe,0x07b336,
+                0x3f6736,0x3cce76,0x319ce6,0x0079c6,0x00e386,0x00073e,0x001c3c])
+            glyph(28,25,5,[15,16,16,30,16,16,16])
+            glyph(34,25,5,[0,0,14,17,17,17,14])
+            glyph(40,25,5,[0,0,30,17,16,16,16])
+            glyph(52,25,5,[15,16,16,14,1,1,30])
+            glyph(58,25,5,[16,16,30,17,17,17,17])
+            for x in [64,85] { glyph(x,25,3,[2,0,6,2,2,2,7]) }
+            glyph(68,25,5,[0,0,30,17,17,17,17])
+            glyph(74,25,5,[0,0,0,0,31])
+            glyph(80,25,4,[8,8,9,10,12,10,9])
+            glyph(89,25,5,[16,16,30,17,17,17,30])
+            glyph(95,25,5,[0,0,14,1,15,17,15])
+            func cell(_ i:Int) -> CGRect {
+                CGRect(x:matrix.minX+pitch*CGFloat(i%128),y:matrix.maxY-5*CGFloat(1+i/128),width:pitch,height:5)
+            }
+            rgb(0.06,0.055,0.045).setFill()
+            for x in stride(from:16,to:128,by:16) {
+                CGRect(x:matrix.minX+CGFloat(x)*pitch-1,y:matrix.minY,width:2,height:matrix.height).fill()
+            }
+            CGRect(x:matrix.minX,y:matrix.midY-1,width:matrix.width,height:2).fill()
+            for i in 0..<4096 {
+                let level = 0.32-0.105*CGFloat(i%128)/127
+                rgb(level,level-0.012,level-0.04).setFill()
+                NSBezierPath(ovalIn:cell(i).insetBy(dx:i%16==0 || i%16==15 ? 0.55 : 0.25,dy:0.25)).fill()
+            }
+            let glow = CGGradient(colorsSpace:CGColorSpace(name:CGColorSpace.sRGB),
+                                  colors:[rgb(1,0.28,0.2,0.24).cgColor,rgb(1,0.28,0.2,0).cgColor] as CFArray,
+                                  locations:[0,1])!
+            ctx.saveGState()
+            ctx.clip(to:matrix)
+            let active = lit.sorted()
+            for i in active where i < 25*128 {
+                let dot = cell(i)
+                let center = CGPoint(x:dot.midX,y:dot.midY)
+                ctx.drawRadialGradient(glow,startCenter:center,startRadius:0,endCenter:center,endRadius:9,options:[])
+            }
+            for i in active {
+                let dot = cell(i)
+                let red = i<25*128
+                (red ? rgb(0.94,0.39,0.30) : rgb(0.46,0.49,0.18)).setFill()
+                NSBezierPath(ovalIn:dot.insetBy(dx:0.51,dy:0.51)).fill()
+                (red ? rgb(1,0.93,0.83) : rgb(0.88,0.94,0.50)).setFill()
+                NSBezierPath(ovalIn:dot.insetBy(dx:1.45,dy:1.45)).fill()
+            }
+            ctx.restoreGState()
+        }
+    }
+
+    private static let entranceName = "国際展示場駅  Kokusai-tenjijo Station"
+
+    private static func entranceOutlines() -> [NSBezierPath] {
+        let train = NSBezierPath(roundedRect:CGRect(x:122,y:39,width:75,height:84),xRadius:14,yRadius:14)
+        train.append(NSBezierPath(roundedRect:CGRect(x:130,y:77,width:59,height:30),xRadius:4,yRadius:4))
+        train.append(NSBezierPath(rect:CGRect(x:145,y:111,width:29,height:5)))
+        for x in [131,173] { train.append(NSBezierPath(ovalIn:CGRect(x:x,y:53,width:10,height:10))) }
+        let rails = NSBezierPath()
+        rails.move(to:CGPoint(x:136,y:39))
+        for (x,y) in [(114,14),(127,14),(140,30),(178,30),(191,14),(204,14),(182,39)] {
+            rails.line(to:CGPoint(x:x,y:y))
+        }
+        rails.close()
+        var paths = [train,rails]
+        func text(_ value:String,_ frame:CGRect,_ weight:NSFont.Weight) {
+            let attrs:[NSAttributedString.Key:Any] = [.font:NSFont.systemFont(ofSize:100,weight:weight)]
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string:value,attributes:attrs))
+            let box = CTLineGetBoundsWithOptions(line,.useGlyphPathBounds)
+            for run in CTLineGetGlyphRuns(line) as! [CTRun] {
+                let font = (CTRunGetAttributes(run) as NSDictionary)[kCTFontAttributeName] as! CTFont
+                for i in 0..<CTRunGetGlyphCount(run) {
+                    var glyph:CGGlyph = 0
+                    var origin = CGPoint.zero
+                    CTRunGetGlyphs(run,CFRange(location:i,length:1),&glyph)
+                    CTRunGetPositions(run,CFRange(location:i,length:1),&origin)
+                    var transform = CGAffineTransform(translationX:frame.minX,y:frame.minY)
+                        .scaledBy(x:frame.width/box.width,y:frame.height/box.height)
+                        .translatedBy(x:origin.x-box.minX,y:origin.y-box.minY)
+                    if let path = CTFontCreatePathForGlyph(font,glyph,&transform) {
+                        paths.append(NSBezierPath(cgPath:path))
+                    }
+                }
+            }
+        }
+        text("国際展示場駅",CGRect(x:233,y:60,width:427,height:62),.bold)
+        text("Kokusai-tenjijo Station",CGRect(x:233,y:5,width:438,height:40),.semibold)
+        return paths
+    }
+
+    private static func entranceLetters(_ sign:Sign,_ mesh:MeshBuilder) {
+        let scale = sign.width/792
+        func point(_ p:CGPoint,_ depth:Float) -> V3 {
+            sign.pos+V3((Float(p.x)-396)*scale,(Float(p.y)-62)*scale,depth)
+        }
+        let depth:Float = 0.08
+        for path in entranceOutlines() {
+            let outline = NSBezierPath(cgPath:path.cgPath.flattened(threshold:0.14))
+            var start = CGPoint.zero, last = CGPoint.zero
+            var edges = [(CGPoint,CGPoint)]()
+            var points = [CGPoint](repeating:.zero,count:3)
+            for i in 0..<outline.elementCount {
+                let kind = outline.element(at:i,associatedPoints:&points)
+                var p = points[0]
+                if kind == .moveTo { start = p; last = p; continue }
+                if kind == .closePath { p = start }
+                if last != p {
+                    mesh.quad(point(last,0),point(p,0),point(p,depth),point(last,depth))
+                    if last.y != p.y { edges.append(last.y < p.y ? (last,p) : (p,last)) }
+                }
+                last = p
+            }
+            // Pair contour crossings in each horizontal band so the counters remain open.
+            let levels = Set(edges.flatMap { [$0.0.y,$0.1.y] }).sorted()
+            for (low,high) in zip(levels,levels.dropFirst()) {
+                let middle = (low+high)/2
+                var spans = [(CGPoint,CGPoint)]()
+                for (a,b) in edges where a.y < middle && middle < b.y {
+                    let slope = (b.x-a.x)/(b.y-a.y)
+                    spans.append((CGPoint(x:a.x+slope*(low-a.y),y:low),CGPoint(x:a.x+slope*(high-a.y),y:high)))
+                }
+                spans.sort { $0.0.x+$0.1.x < $1.0.x+$1.1.x }
+                for i in stride(from:0,to:spans.count-1,by:2) {
+                    let l = spans[i], r = spans[i+1]
+                    mesh.quad(point(l.0,depth),point(r.0,depth),point(r.1,depth),point(l.1,depth))
+                }
+            }
+        }
+    }
+
+    private static func signInk(_ text:String,_ x:CGFloat,_ y:CGFloat,_ w:CGFloat,_ h:CGFloat,
+                                _ color:NSColor,_ weight:NSFont.Weight = .regular,font:NSFont? = nil) {
+        let attrs:[NSAttributedString.Key:Any] = [.font:font ?? NSFont.systemFont(ofSize:100,weight:weight),.foregroundColor:color]
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string:text,attributes:attrs))
+        let bounds = CTLineGetBoundsWithOptions(line,.useGlyphPathBounds)
+        guard !bounds.isEmpty, let ctx = NSGraphicsContext.current?.cgContext else { return }
+        ctx.saveGState()
+        ctx.translateBy(x:x,y:y)
+        ctx.scaleBy(x:w/bounds.width,y:h/bounds.height)
+        ctx.textPosition = CGPoint(x:-bounds.minX,y:-bounds.minY)
+        CTLineDraw(line,ctx)
+        ctx.restoreGState()
+    }
+
+    private static func rinkaiOperatorMark(_ ctx:CGContext,compact:Bool,ink:NSColor) {
+        ctx.saveGState()
+        defer { ctx.restoreGState() }
+        if !compact {
+            let spans:[(CGFloat,CGFloat,CGFloat,CGFloat,Int)] = [(168,46,0,66,7),(227,61,2,66,8),(298,61,3,65,8),(368,64,3,59,6),(434,64,0,71,9)]
+            for (letter,(x,w,y,h,weight)) in zip("りんかい線",spans) {
+                signInk(String(letter),x*1.32,3+y*1.30,w*1.32,h*1.30,ink,font:NSFont(name:"HiraginoSans-W\(weight)",size:100))
+            }
+        }
+        ctx.translateBy(x:2,y:compact ? 222 : 273)
+        ctx.scaleBy(x:compact ? 1.335 : 1.32,y:compact ? -1.59 : -1.30)
+        ink.setFill()
+        let path = NSBezierPath()
+        path.move(to:CGPoint(x:54,y:21))
+        for (x,y) in [(60,1),(149,1),(149,51),(169,1),(191,1),(191,51),(211,1),(247,1)] {
+            path.line(to:CGPoint(x:x,y:y))
+        }
+        path.curve(to:CGPoint(x:248,y:40),controlPoint1:CGPoint(x:274,y:1),controlPoint2:CGPoint(x:270,y:33))
+        for (x,y) in [(257,67),(237,69),(226,34),(236,34)] {
+            path.line(to:CGPoint(x:x,y:y))
+        }
+        path.curve(to:CGPoint(x:240,y:17),controlPoint1:CGPoint(x:248,y:34),controlPoint2:CGPoint(x:251,y:17))
+        for (x,y) in [(227,17),(203,75),(176,78),(176,29),(155,78),(129,81),(129,21),(106,21),(92,82),(68,84),(83,21)] {
+            path.line(to:CGPoint(x:x,y:y))
+        }
+        path.close()
+        path.move(to:CGPoint(x:14,y:103))
+        path.line(to:CGPoint(x:20,y:84))
+        path.line(to:CGPoint(x:275,y:64))
+        path.curve(to:CGPoint(x:277,y:19),controlPoint1:CGPoint(x:326,y:60),controlPoint2:CGPoint(x:318,y:28))
+        path.curve(to:CGPoint(x:273,y:74),controlPoint1:CGPoint(x:330,y:27),controlPoint2:CGPoint(x:331,y:68))
+        path.close()
+        path.move(to:CGPoint(x:0,y:139))
+        path.line(to:CGPoint(x:9,y:116))
+        path.line(to:CGPoint(x:278,y:80))
+        path.curve(to:CGPoint(x:277,y:19),controlPoint1:CGPoint(x:341,y:70),controlPoint2:CGPoint(x:337,y:34))
+        path.curve(to:CGPoint(x:280,y:90),controlPoint1:CGPoint(x:348,y:32),controlPoint2:CGPoint(x:353,y:77))
+        path.close()
+        path.fill()
+    }
+
+    private static func rinkaiStopNotice(top:Bool) -> NSImage {
+        bitmap(width:896,height:top ? 552 : 180) { rect in
+            let red = rgb(0.68,0.105,0.06), yellow = rgb(1,0.84,0.065)
+            NSColor.white.setFill()
+            rect.fill()
+            let ctx = NSGraphicsContext.current!.cgContext
+            ctx.scaleBy(x:2,y:2)
+            red.setStroke()
+            for x in stride(from:-216,through:448,by:36) {
+                let stripe = NSBezierPath()
+                stripe.move(to:CGPoint(x:x,y:0))
+                stripe.line(to:CGPoint(x:x+207,y:276))
+                stripe.lineWidth = 17
+                stripe.stroke()
+            }
+            func badge(_ x:CGFloat,_ y:CGFloat,_ size:CGFloat) {
+                ctx.saveGState()
+                ctx.translateBy(x:x,y:y)
+                ctx.scaleBy(x:size,y:size)
+                red.setFill()
+                CGRect(x:0,y:0,width:64,height:64).fill()
+                signInk("STOP",5,41,54,17,.white,.heavy)
+                NSColor.white.setFill()
+                NSBezierPath(roundedRect:CGRect(x:7,y:9,width:23,height:26),xRadius:4,yRadius:4).fill()
+                for u in [10,23] { CGRect(x:u,y:5,width:4,height:5).fill() }
+                red.setFill()
+                CGRect(x:10,y:18,width:17,height:11).fill()
+                for u in [11,22] { NSBezierPath(ovalIn:CGRect(x:u,y:11,width:4,height:4)).fill() }
+                NSColor.white.setFill()
+                for (i,h) in [12,29,18,16,14].enumerated() {
+                    NSBezierPath(roundedRect:CGRect(x:35+i*5,y:7,width:5,height:h),xRadius:2,yRadius:2).fill()
+                }
+                CGRect(x:40,y:5,width:18,height:12).fill()
+                ctx.restoreGState()
+            }
+            if top {
+                NSColor.white.setFill()
+                CGRect(x:26,y:54,width:188,height:175).fill()
+                badge(35,96,1.3)
+                yellow.setFill()
+                CGRect(x:122,y:60,width:86,height:163).fill()
+                CGRect(x:252,y:54,width:165,height:175).fill()
+                signInk("→",140,143,53,39,.black,.heavy)
+                signInk("非常停止",129,105,72,21,.black,.bold)
+                signInk("ボタン",138,78,54,20,.black,.bold)
+                red.setFill()
+                CGRect(x:261,y:180,width:99,height:38).fill()
+                signInk("STOP",268,186,85,25,.white,.heavy)
+                signInk("→",269,108,47,43,.black,.heavy)
+                signInk("非常停止ボタン",262,67,141,22,.black,.bold)
+                let ring = NSBezierPath(ovalIn:CGRect(x:325,y:95,width:76,height:76))
+                NSGradient(starting:rgb(0.96,0.93,0.86),ending:rgb(0.15,0.13,0.1))?.draw(in:ring,angle:90)
+                NSGradient(starting:red,ending:rgb(0.23,0.04,0.015))?.draw(in:NSBezierPath(ovalIn:CGRect(x:331,y:101,width:64,height:64)),angle:90)
+            } else {
+                NSColor.white.setFill()
+                CGRect(x:130,y:6,width:287,height:73).fill()
+                badge(134,11,1)
+                yellow.setFill()
+                CGRect(x:202,y:11,width:210,height:64).fill()
+                signInk("非常停止ボタン",215,49,109,16,.black,.bold)
+                signInk("Emergency Train Stop Button",210,33,123,11,.black,.medium)
+                signInk("紧急停车按钮   비상 정지 버튼",221,17,103,10,.black,.medium)
+                let arrow = NSBezierPath()
+                arrow.move(to:CGPoint(x:372,y:18))
+                arrow.line(to:CGPoint(x:372,y:63))
+                arrow.move(to:CGPoint(x:351,y:40))
+                arrow.line(to:CGPoint(x:372,y:64))
+                arrow.line(to:CGPoint(x:393,y:40))
+                arrow.lineWidth = 8
+                NSColor.black.setStroke()
+                arrow.stroke()
+            }
+        }
+    }
+
+    private static func rinkaiDoorDecal() {
+        let ink = rgb(0.09,0.11,0.10), green = rgb(0.02,0.26,0.12)
+        let paper = NSBezierPath(roundedRect:CGRect(x:72,y:421,width:164,height:134),xRadius:7,yRadius:7)
+        rgb(0.80,0.82,0.79).setFill()
+        paper.fill()
+        rgb(0.55,0.57,0.55).setStroke()
+        paper.lineWidth = 2
+        paper.stroke()
+        signInk("かけこみ乗車はキケンです",84,533,140,10,ink,.bold)
+        ink.setStroke()
+        for x:CGFloat in [112,154] {
+            let leaf = NSBezierPath(roundedRect:CGRect(x:x,y:438,width:42,height:86),xRadius:5,yRadius:5)
+            leaf.lineWidth = 3
+            leaf.stroke()
+            let pane = NSBezierPath(roundedRect:CGRect(x:x+9,y:487,width:24,height:28),xRadius:5,yRadius:5)
+            pane.lineWidth = 2
+            pane.stroke()
+        }
+        for d:CGFloat in [-1,1] {
+            let arrow = NSBezierPath()
+            arrow.move(to:CGPoint(x:154+d*14,y:471))
+            for (x,y) in [(26,480),(26,475),(39,475),(39,467),(26,467),(26,462)] {
+                arrow.line(to:CGPoint(x:154+d*CGFloat(x),y:CGFloat(y)))
+            }
+            arrow.close()
+            rgb(0.67,0.06,0.07).setFill()
+            arrow.fill()
+        }
+        green.setFill()
+        NSBezierPath(ovalIn:CGRect(x:145,y:499,width:15,height:15)).fill()
+        let runner = NSBezierPath()
+        runner.lineCapStyle = .round
+        runner.lineJoinStyle = .round
+        runner.move(to:CGPoint(x:125,y:487))
+        runner.line(to:CGPoint(x:137,y:494))
+        runner.line(to:CGPoint(x:165,y:490))
+        runner.line(to:CGPoint(x:177,y:498))
+        runner.move(to:CGPoint(x:150,y:492))
+        runner.line(to:CGPoint(x:142,y:473))
+        runner.line(to:CGPoint(x:130,y:460))
+        runner.line(to:CGPoint(x:119,y:460))
+        runner.move(to:CGPoint(x:142,y:473))
+        runner.line(to:CGPoint(x:161,y:462))
+        runner.line(to:CGPoint(x:172,y:446))
+        green.setStroke()
+        runner.lineWidth = 8
+        runner.stroke()
+    }
+
+    private static func rinkaiDoorNotice(_ s:Sign) -> NSImage {
+        let fields = s.text.components(separatedBy:" - ")
+        let car = fields[0], door = fields[1]
+        let height = Int(((s.height ?? 0)*1000).rounded())
+        return bitmap(width:632,height:height*2) { rect in
+            let ink = rgb(0.12,0.12,0.14), red = rgb(0.63,0.09,0.14)
+            let blue = s.pos.z < -545.25
+            let stripe = blue ? rgb(0.10,0.16,0.38) : rgb(0.02,0.57,0.45)
+            let ctx = NSGraphicsContext.current!.cgContext
+            ctx.scaleBy(x:2,y:2)
+            ctx.translateBy(x:0,y:CGFloat(height-550))
+            func plate(_ x:CGFloat,_ y:CGFloat,_ w:CGFloat,_ h:CGFloat,_ color:NSColor) {
+                color.setFill()
+                NSBezierPath(roundedRect:CGRect(x:x,y:y,width:w,height:h),xRadius:7,yRadius:7).fill()
+            }
+            ctx.saveGState()
+            let header = NSBezierPath(roundedRect:CGRect(x:0,y:370,width:316,height:180),xRadius:8,yRadius:8)
+            header.addClip()
+            NSColor.white.setFill()
+            header.fill()
+            for (x,color) in [(CGFloat(250),blue ? rgb(0.24,0.65,0.81) : rgb(0.55,0.87,0.71)),(268,stripe)] {
+                let curve = NSBezierPath()
+                curve.move(to:CGPoint(x:x,y:370))
+                curve.curve(to:CGPoint(x:x,y:550),controlPoint1:CGPoint(x:x+33,y:422),controlPoint2:CGPoint(x:x+33,y:498))
+                curve.line(to:CGPoint(x:316,y:550))
+                curve.line(to:CGPoint(x:316,y:370))
+                color.setFill()
+                curve.fill()
+            }
+            ctx.restoreGState()
+            signInk(car,car=="10" ? 14 : 29,457,car=="10" ? 81 : 45,67,ink)
+            let suffix:CGFloat = car=="10" ? 105 : 91
+            signInk("号",suffix,480,19,19,ink,.semibold)
+            signInk("車",suffix,458,19,19,ink,.semibold)
+            signInk(door,139,457,34,53,ink)
+            signInk("番ドア",196,458,61,19,ink,.medium)
+            signInk("Car No. "+car,17,423,car=="10" ? 127 : 114,20,ink)
+            signInk("Door No. "+door,car=="10" ? 152 : 140,423,car=="10" ? 98 : 102,17,ink)
+            let route = NSBezierPath()
+            route.move(to:CGPoint(x:15,y:395))
+            route.line(to:CGPoint(x:244,y:395))
+            route.line(to:CGPoint(x:251,y:402))
+            route.line(to:CGPoint(x:244,y:409))
+            route.line(to:CGPoint(x:15,y:409))
+            stripe.setFill()
+            route.fill()
+            for i in 0..<10 {
+                let x = 26+CGFloat(i)*23
+                let number = String(blue ? i+1 : 10-i)
+                let w:CGFloat = number=="10" ? 12 : 6
+                signInk(number,x-w/2,398,w,8,.white,.medium)
+                if number==car {
+                    let pointer = NSBezierPath()
+                    pointer.move(to:CGPoint(x:x-5,y:381))
+                    pointer.line(to:CGPoint(x:x,y:391))
+                    pointer.line(to:CGPoint(x:x+5,y:381))
+                    red.setFill()
+                    pointer.fill()
+                }
+            }
+            if height != 550 {
+                if car=="10" {
+                    plate(0,232,316,124,rgb(0.74,0.08,0.27))
+                    for (x,y,r): (CGFloat,CGFloat,CGFloat) in [(52,285,15),(79,340,7),(238,277,8),(274,322,12),(132,338,4)] {
+                        let star = NSBezierPath()
+                        for i in 0..<10 {
+                            let angle = CGFloat(i)*CGFloat.pi/5
+                            star.move(to:CGPoint(x:x,y:y))
+                            star.line(to:CGPoint(x:x+r*cos(angle),y:y+r*sin(angle)))
+                        }
+                        rgb(1,0.84,0.9,0.35).setStroke()
+                        star.stroke()
+                    }
+                    signInk("女性専用車",67,298,182,32,.white,.bold)
+                    signInk("Women-Only Car",94,277,128,13,.white)
+                    NSColor.white.setFill()
+                    CGRect(x:42,y:252,width:232,height:18).fill()
+                    signInk("指定時間帯のみ",94,256,128,10,ink)
+                } else if car=="9" {
+                    let color = rgb(0.18,0.49,0.66)
+                    plate(0,260,316,96,color)
+                    plate(4,264,308,88,.white)
+                    signInk("弱",77,303,36,39,ink,.bold)
+                    signInk("冷房車",118,303,123,39,color,.bold)
+                    signInk("Moderate air-conditioning",48,274,220,17,ink)
+                }
+                if (door=="1" && car != "1") || (door=="4" && car != "10") {
+                    let y:CGFloat = car=="10" ? 132 : (car=="9" ? 160 : 268)
+                    let green = rgb(0.37,0.58,0.24)
+                    plate(0,y,316,88,green)
+                    NSColor.white.setFill()
+                    CGRect(x:3,y:y+3,width:310,height:32).fill()
+                    signInk("優先席",34,y+39,123,36,.white,.bold)
+                    signInk("Priority Seat",169,y+41,113,18,.white)
+                    for i in 0..<5 {
+                        let x = CGFloat(101+i*27)
+                        ink.setFill()
+                        NSBezierPath(ovalIn:CGRect(x:x,y:y+24,width:6,height:6)).fill()
+                        let seat = NSBezierPath()
+                        seat.move(to:CGPoint(x:x+2,y:y+22))
+                        if i==1 { seat.line(to:CGPoint(x:x+8,y:y+20)) }
+                        if i==2 { seat.line(to:CGPoint(x:x+3,y:y+17)) }
+                        if i==3 { seat.line(to:CGPoint(x:x+6,y:y+18)) }
+                        seat.line(to:CGPoint(x:x+5,y:y+14))
+                        seat.line(to:CGPoint(x:x+13,y:y+14))
+                        seat.line(to:CGPoint(x:x+15,y:y+6))
+                        seat.lineWidth = 4
+                        ink.setStroke()
+                        seat.stroke()
+                    }
+                    if car=="1" || car=="10" {
+                        let navy = rgb(0.13,0.18,0.40)
+                        let bottom = y-103
+                        plate(0,bottom,91,91,navy)
+                        plate(106,bottom,91,91,navy)
+                        ctx.translateBy(x:0,y:bottom)
+                        NSColor.white.setFill()
+                        NSColor.white.setStroke()
+                        func dot(_ x:CGFloat,_ y:CGFloat,_ r:CGFloat) {
+                            NSBezierPath(ovalIn:CGRect(x:x-r,y:y-r,width:2*r,height:2*r)).fill()
+                        }
+                        func line(_ points:[CGPoint],_ width:CGFloat) {
+                            let path = NSBezierPath()
+                            path.move(to:points[0])
+                            for p in points.dropFirst() { path.line(to:p) }
+                            path.lineWidth = width
+                            path.lineCapStyle = .round
+                            path.stroke()
+                        }
+                        dot(35,73,7)
+                        let wheel = NSBezierPath()
+                        wheel.appendArc(withCenter:CGPoint(x:34,y:31),radius:21,startAngle:103,endAngle:350)
+                        wheel.lineWidth = 5
+                        wheel.stroke()
+                        line([CGPoint(x:35,y:62),CGPoint(x:39,y:40),CGPoint(x:59,y:40),CGPoint(x:68,y:20),CGPoint(x:77,y:24)],6)
+                        line([CGPoint(x:38,y:51),CGPoint(x:54,y:51)],5)
+                        dot(166,74,7)
+                        line([CGPoint(x:164,y:61),CGPoint(x:164,y:41)],13)
+                        line([CGPoint(x:153,y:12),CGPoint(x:164,y:42),CGPoint(x:175,y:12)],7)
+                        line([CGPoint(x:165,y:61),CGPoint(x:149,y:46),CGPoint(x:138,y:21),CGPoint(x:121,y:21)],5)
+                        dot(129,42,5)
+                        dot(119,14,5)
+                        dot(140,14,5)
+                        CGRect(x:119,y:25,width:23,height:10).fill()
+                    }
+                }
+                return
+            }
+            plate(0,0,316,365,.white)
+            let captions = [["ホームドアから","身を乗り出さない","でください"],["ホームドアに物を","立てかけないで","ください"],
+                            ["かけ込み乗車は","おやめください"],["線路内立入禁止"]]
+            let english = [["Do not lean over the","platform doors."],["Do not lean objects","on the platform doors."],
+                           ["Do not rush to board","the train."],["Stay off the tracks."]]
+            for i in 0..<4 {
+                let x = CGFloat(86+140*(i%2)), y = CGFloat(309-187*(i/2))
+                func stroke(_ width:CGFloat,_ points:CGPoint...) {
+                    let path = NSBezierPath()
+                    path.move(to:points[0])
+                    for point in points.dropFirst() { path.line(to:point) }
+                    path.lineWidth = width
+                    path.lineCapStyle = .round
+                    path.lineJoinStyle = .round
+                    ink.setStroke()
+                    path.stroke()
+                }
+                func p(_ a:CGFloat,_ b:CGFloat) -> CGPoint { CGPoint(x:x+a,y:y+b) }
+                if i<2 {
+                    stroke(3,p(-38,7),p(38,7))
+                    for dx:CGFloat in [-30,30] { stroke(3,p(dx,7),p(dx,-30)) }
+                }
+                if i==1 {
+                    for dx:CGFloat in [-6,6] { stroke(6,p(dx-10,-31),p(dx+10,31)) }
+                } else {
+                    let dx:CGFloat = i==3 ? 0 : 10
+                    ink.setFill()
+                    NSBezierPath(ovalIn:CGRect(x:x+dx-6,y:y+20,width:12,height:12)).fill()
+                    stroke(13,p(dx-3,13),p(-5,-5))
+                    if i==2 {
+                        stroke(6,p(-28,-4),p(-13,-12),p(-5,-5),p(9,-13),p(4,-29))
+                        stroke(5,p(-18,12),p(-6,17),p(19,4))
+                    } else {
+                        stroke(6,p(-12,-29),p(-5,-5),p(4,-29))
+                        stroke(5,p(-16,i==0 ? 9 : -5),p(-9,14),p(7,13),p(i==0 ? 22 : 12,i==0 ? 7 : -5))
+                    }
+                }
+                let ring = NSBezierPath(ovalIn:CGRect(x:x-43,y:y-43,width:86,height:86))
+                ring.move(to:p(-30,30))
+                ring.line(to:p(30,-30))
+                ring.lineWidth = 7
+                red.setStroke()
+                ring.stroke()
+                var baseline = y-67
+                for line in captions[i] {
+                    signInk(line,x-56,baseline,CGFloat(line.count)*13,12,ink,.bold)
+                    baseline -= 16
+                }
+                for line in english[i] {
+                    signInk(line,x-56,baseline,CGFloat(line.count)*5,9,ink)
+                    baseline -= 12
+                }
+            }
+        }
+    }
+
+    private static func rinkaiMural(_ sparks:Bool) -> NSImage {
+        bitmap(width:1000,height:1760) { rect in
+            let red = rgb(0.58,0.17,0.14), amber = rgb(0.88,0.55,0.13)
+            let ivory = rgb(0.93,0.85,0.64), navy = rgb(0.12,0.15,0.26), jade = rgb(0.08,0.38,0.33)
+            let ctx = NSGraphicsContext.current!.cgContext
+            ctx.saveGState()
+            ctx.translateBy(x:0,y:rect.height)
+            ctx.scaleBy(x:2,y:-2)
+            red.setFill()
+            CGRect(x:0,y:0,width:500,height:880).fill()
+            func line(_ color:NSColor,_ thickness:CGFloat,_ points:CGPoint...) {
+                let path = NSBezierPath()
+                path.move(to:points[0])
+                for pt in points.dropFirst() { path.line(to:pt) }
+                if thickness == 0 {
+                    path.close()
+                    color.setFill()
+                    path.fill()
+                } else {
+                    path.lineWidth = thickness
+                    color.setStroke()
+                    path.stroke()
+                }
+            }
+            func dot(_ x:CGFloat,_ y:CGFloat,_ r:CGFloat,_ color:NSColor) {
+                color.setFill()
+                NSBezierPath(ovalIn:CGRect(x:x-r,y:y-r,width:r*2,height:r*2)).fill()
+            }
+            func arc(_ x:CGFloat,_ y:CGFloat,_ radius:CGFloat,_ from:CGFloat,_ to:CGFloat,_ color:NSColor) {
+                let path = NSBezierPath()
+                path.appendArc(withCenter:CGPoint(x:x,y:y),radius:radius,startAngle:from,endAngle:to)
+                path.lineWidth = 11
+                color.setStroke()
+                path.stroke()
+            }
+            func p(_ x:CGFloat,_ y:CGFloat) -> CGPoint { CGPoint(x:x,y:y) }
+            ctx.translateBy(x:0,y:81.5)
+            if sparks {
+                line(navy,0,p(16,83),p(147,146),p(212,231))
+                line(amber,0,p(157,27),p(207,41),p(186,105))
+                line(jade,0,p(180,31),p(212,38),p(192,79))
+                line(ivory,0,p(275,16),p(359,60),p(298,68))
+                line(red,4,p(291,74),p(319,37))
+                dot(91,58,10,ivory)
+                dot(417,181,16,jade)
+                line(navy,0,p(409,68),p(451,76),p(443,104),p(400,98))
+                line(amber,0,p(173,277),p(255,100),p(282,108))
+                line(ivory,0,p(179,272),p(340,117),p(328,157),p(480,113),p(304,185),p(309,164))
+                line(amber,15,p(18,148),p(75,226),p(91,215),p(139,263))
+                line(ivory,6,p(25,144),p(80,222),p(96,210),p(145,260))
+                line(ivory,0,p(226,284),p(369,148),p(415,196))
+                arc(275,264,126,-55,0,jade)
+                arc(290,267,99,-61,1,amber)
+                line(jade,6,p(275,235),p(329,252))
+                dot(166,140,41,ivory)
+                line(jade,10,p(180,103),p(156,179))
+                dot(216,250,8,navy)
+                line(jade,0,p(48,251),p(78,227),p(86,260))
+                let below:CGFloat = 417
+                ctx.translateBy(x:0,y:below)
+                dot(62,52,14,amber)
+                dot(364,43,8,ivory)
+                dot(226,127,31,amber)
+                line(navy,0,p(261,13),p(288,18),p(282,43),p(257,39))
+                line(ivory,0,p(44,142),p(151,17),p(97,220))
+                line(navy,0,p(36,182),p(104,97),p(71,196))
+                line(amber,0,p(346,117),p(455,36),p(470,61))
+                line(ivory,0,p(239,65),p(328,65),p(470,157))
+                line(navy,11,p(333,78),p(355,141),p(282,162),p(300,223),p(205,260))
+                line(jade,10,p(184,55),p(211,106),p(244,151))
+                line(ivory,0,p(171,0),p(211,103),p(202,106))
+                line(ivory,0,p(233,154),p(249,145),p(339,254))
+                line(amber,0,p(157,61),p(180,298),p(125,242),p(168,323))
+                arc(170,187,152,26,118,ivory)
+                arc(165,188,172,56,131,jade)
+                line(jade,0,p(414,257),p(467,242),p(484,300),p(434,324))
+            } else {
+                for i in 0...1 {
+                    ctx.saveGState()
+                    if i==0 {
+                        ctx.translateBy(x:500,y:300)
+                        ctx.scaleBy(x:-1,y:-1)
+                    } else { ctx.translateBy(x:0,y:417) }
+                    line(jade,0,p(99,118),p(219,66),p(309,217),p(182,269))
+                    line(jade,9,p(33,44),p(72,30),p(86,65),p(120,54),p(142,95))
+                    arc(174,120,94,252,302,ivory)
+                    arc(174,120,81,270,340,navy)
+                    line(amber,0,p(198,130),p(308,24),p(299,57),p(427,13),p(282,80),p(286,60))
+                    line(ivory,0,p(204,147),p(423,77),p(466,95))
+                    line(ivory,0,p(18,143),p(69,78),p(81,130))
+                    line(red,5,p(37,102),p(81,130))
+                    line(amber,0,p(348,130),p(412,111),p(441,181),p(371,197))
+                    line(jade,0,p(356,159),p(382,123),p(427,145),p(397,186))
+                    line(navy,0,p(3,230),p(137,162),p(203,145))
+                    for j in 0..<33 {
+                        let angle = CGFloat(j)*2.4
+                        let r = 19+CGFloat(j)*2.58
+                        dot(187+r*cos(angle),144+r*sin(angle),CGFloat(3+j%8),j%4==1 ? amber : ivory)
+                    }
+                    ctx.restoreGState()
+                }
+            }
+            ctx.restoreGState()
+            let edge = rgb(0.055,0.047,0.045,0.76)
+            let upper = NSGradient(starting:rgb(0.26,0.135,0.20,0.31),ending:edge)
+            let lower = NSGradient(starting:rgb(0.49,0.115,0.14,0.25),ending:edge)
+            upper?.draw(in:CGRect(x:0,y:880,width:1000,height:880),angle:90)
+            lower?.draw(in:CGRect(x:0,y:0,width:1000,height:880),angle:-90)
+        }
+    }
+
+    private static func rinkaiOutline(_ ctx:CGContext,_ x:CGFloat,_ y:CGFloat,_ paths:[[Int]]) {
+        ctx.saveGState()
+        ctx.translateBy(x:x,y:y)
+        ctx.scaleBy(x:1/16,y:1/16)
+        for path in paths {
+            ctx.move(to:CGPoint(x:CGFloat(path[0]),y:CGFloat(path[1])))
+            for i in stride(from:2,to:path.count,by:2) {
+                ctx.addLine(to:CGPoint(x:CGFloat(path[i]),y:CGFloat(path[i+1])))
+            }
+            ctx.closePath()
+        }
+        ctx.fillPath(using:.evenOdd)
+        ctx.restoreGState()
+    }
+
+    private static func rinkaiStationLettering(_ ctx:CGContext,_ ink:NSColor,_ muted:NSColor,_ osaki:Bool, previous:Bool) {
+        ctx.saveGState()
+        ctx.scaleBy(x:0.5,y:-0.5)
+        ctx.translateBy(x:0,y:-500)
+        ctx.setFillColor(ink.cgColor)
+        if !previous && osaki {
+            // こくさいてんじじょう
+            rinkaiOutline(ctx,892,47,[
+                [219,393,213,415,201,429,185,471,185,537,201,565,209,571,213,583,251,609,271,617,279,625,
+                 297,621,313,633,343,631,355,637,381,633,417,641,493,641,503,637,587,639,615,635,625,627,
+                 623,599,627,585,617,577,575,575,557,581,451,579,443,583,425,583,405,577,389,583,375,577,
+                 337,579,297,567,283,559,257,535,249,511,249,473,259,443,283,405,283,389,275,377,259,369,
+                 249,369],
+                [597,213,593,203,595,179,587,169,541,169,507,163,487,167,419,169,237,167,209,175,201,193,
+                 205,213,217,225,229,229,303,231,319,225,347,227,357,223,369,227,377,235,377,253,373,259,
+                 379,281,395,293,409,291,443,271,483,261,501,247,525,245,539,233,581,227],
+                [1107,143,1087,153,1075,171,1053,185,1031,209,1019,215,981,251,941,275,891,323,847,381,849,423,
+                 875,451,887,453,905,471,919,475,927,483,995,519,1021,541,1043,549,1065,573,1119,601,1179,655,
+                 1195,657,1231,627,1229,605,1217,593,1065,491,1021,473,981,441,943,423,929,409,923,395,925,381,
+                 977,339,1005,311,1027,297,1041,281,1059,273,1083,251,1111,235,1157,187,1161,171,1153,159,1121,143],
+                [1489,251,1481,269,1481,291,1485,297,1503,305,1551,301,1563,305,1659,303,1737,307,1765,343,1773,369,
+                 1795,415,1811,431,1833,473,1841,479,1861,479,1893,455,1881,439,1877,425,1857,405,1837,365,1829,357,
+                 1823,313,1839,303,1859,303,1887,295,1907,295,1957,285,1961,279,1963,255,1959,237,1945,229,1891,239,
+                 1795,245,1787,237,1773,209,1769,177,1759,157,1747,149,1709,151,1703,161,1709,203,1721,227,1721,237,
+                 1717,241,1697,245,1657,243,1645,249,1537,249,1525,245,1499,245],
+                [1509,499,1509,539,1529,589,1555,613,1613,641,1641,645,1659,653,1881,653,1901,647,1911,625,1909,603,
+                 1893,593,1863,599,1777,597,1699,601,1677,593,1643,593,1601,579,1583,567,1565,533,1573,505,1573,489,
+                 1599,465,1609,449,1637,441,1665,419,1665,403,1653,383,1637,383,1621,391,1603,393,1565,417,1531,453,
+                 1521,483],
+                [2211,185,2199,201,2195,231,2197,293,2193,305,2193,339,2197,357,2197,411,2205,445,2205,487,2221,551,
+                 2231,569,2235,587,2265,625,2323,647,2347,647,2375,641,2389,633,2443,577,2451,549,2463,531,2469,513,
+                 2469,491,2449,471,2439,469,2427,473,2413,489,2395,533,2381,545,2373,561,2343,587,2331,587,2299,565,
+                 2281,533,2265,489,2267,453,2259,415,2257,367,2261,345,2259,265,2263,253,2265,197,2247,185],
+                [2581,195,2557,215,2553,227,2559,245,2597,297,2605,327,2619,349,2625,385,2635,407,2643,457,2647,567,
+                 2653,581,2663,587,2705,583,2711,577,2715,561,2711,537,2711,445,2705,413,2695,393,2693,361,2675,325,
+                 2663,285,2643,259,2635,241,2615,223,2599,199],
+                [3397,173,3369,169,3257,173,3247,177,3183,175,3163,181,3081,183,3071,187,2991,185,2919,191,2901,203,
+                 2901,237,2913,247,2983,249,3015,241,3065,243,3081,237,3105,237,3113,241,3133,239,3147,245,3147,253,
+                 3107,293,3081,309,3075,323,3051,351,3045,375,3033,393,3031,409,3021,427,3015,463,3021,515,3027,529,
+                 3045,549,3061,579,3103,613,3137,625,3161,639,3191,637,3293,655,3341,651,3349,645,3349,599,3339,591,
+                 3287,591,3277,587,3243,589,3165,573,3113,541,3083,503,3075,449,3101,381,3141,333,3175,305,3197,281,
+                 3227,265,3237,267,3263,249,3301,237,3345,231,3393,235,3401,231,3409,215,3407,185],
+                [3765,149,3745,173,3741,187,3743,201,3715,267,3713,291,3695,333,3681,401,3657,463,3649,501,3627,553,
+                 3625,583,3611,601,3611,637,3621,645,3639,647,3655,655,3669,649,3671,619,3683,593,3691,553,3707,505,
+                 3723,485,3721,475,3755,441,3797,419,3829,423,3847,431,3861,443,3863,551,3889,613,3905,631,3941,651,
+                 4003,651,4021,647,4055,631,4087,599,4089,587,4111,543,4113,523,4123,499,4127,475,4127,453,4115,429,
+                 4091,417,4077,423,4069,453,4067,485,4049,531,4031,563,4019,575,3991,589,3963,589,3949,585,3935,565,
+                 3923,511,3927,467,3919,443,3919,425,3907,407,3907,395,3877,369,3855,361,3817,361,3797,357,3777,367,
+                 3769,367,3761,355,3763,339,3799,243,3805,209,3817,179,3817,165,3811,157,3783,145],
+                [4395,157,4383,169,4381,237,4385,261,4383,445,4389,531,4399,553,4401,571,4415,601,4439,631,4463,645,
+                 4487,653,4505,651,4555,663,4615,657,4637,647,4661,645,4681,631,4705,625,4755,565,4779,515,4797,449,
+                 4793,437,4761,423,4743,425,4735,437,4737,453,4727,485,4713,509,4707,531,4695,549,4627,593,4585,601,
+                 4547,601,4505,595,4475,575,4451,533,4443,465,4443,367,4449,273,4447,231,4451,215,4447,169,4433,159,
+                 4419,155],
+                [4629,221,4615,235,4615,251,4629,265,4631,277,4649,309,4659,315,4671,315,4687,305,4693,295,4685,267,
+                 4671,245,4647,223],
+                [4697,193,4691,201,4691,215,4713,239,4725,269,4735,275,4753,271,4765,257,4757,225,4741,211,4739,203,
+                 4727,189,4709,187],
+                [5081,157,5073,175,5067,271,5069,363,5073,371,5067,407,5069,471,5073,487,5071,523,5079,537,5083,563,
+                 5101,585,5113,613,5129,631,5195,661,5293,661,5381,629,5423,595,5431,573,5451,549,5477,477,5477,437,
+                 5461,427,5439,429,5431,435,5419,459,5419,469,5407,491,5407,499,5393,521,5389,535,5361,565,5333,587,
+                 5297,599,5271,597,5233,607,5213,601,5187,585,5163,581,5153,567,5151,553,5137,527,5133,509,5133,389,
+                 5129,371,5135,349,5135,175,5127,163,5115,163,5099,153],
+                [5309,227,5301,239,5303,257,5317,271,5333,307,5345,315,5367,309,5375,301,5377,289,5353,241,5325,223],
+                [5385,189,5377,197,5377,207,5387,225,5401,237,5413,259,5425,271,5441,271,5449,259,5443,225,5429,213,
+                 5415,191,5405,187],
+                [6115,335,6079,331,6055,335,5979,333,5967,325,5961,299,5963,275,5957,259,5951,253,5935,253,5915,261,
+                 5901,281,5905,309,5905,373,5899,459,5891,469,5881,473,5849,473,5831,483,5819,481,5791,487,5757,519,
+                 5743,545,5739,597,5745,613,5765,641,5787,655,5839,669,5867,669,5889,661,5925,655,5941,645,5953,631,
+                 5961,607,5963,579,5977,563,6001,567,6013,581,6069,613,6091,637,6105,639,6137,603,6123,583,6121,573,
+                 6077,549,6063,535,6037,529,6023,517,5995,505,5967,487,5963,409,5977,395,5995,391,6111,391,6119,385,
+                 6125,367,6123,345],
+                [5807,541,5817,535,5839,531,5863,531,5893,541,5905,559,5905,575,5899,593,5877,613,5835,613,5807,599,
+                 5793,581,5795,561],
+                [6759,317,6735,311,6705,293,6695,293,6679,301,6661,291,6651,291,6633,299,6619,291,6611,291,6595,299,
+                 6487,307,6475,315,6421,319,6405,329,6403,345,6409,369,6425,379,6447,379,6491,365,6545,365,6585,353,
+                 6619,353,6633,349,6687,353,6699,357,6731,381,6739,411,6743,457,6737,503,6713,547,6661,585,6635,589,
+                 6621,597,6581,609,6507,613,6481,621,6473,627,6473,639,6487,669,6599,661,6625,649,6665,647,6695,633,
+                 6717,615,6755,593,6761,577,6781,559,6795,533,6809,465,6805,445,6805,395,6791,373,6785,347],
+                [6459,165,6459,187,6467,197,6495,205,6533,203,6599,221,6613,219,6695,237,6711,245,6725,241,6737,227,
+                 6739,199,6737,189,6729,181,6719,177,6697,177,6665,163,6585,147,6479,141,6463,155],
+            ])
+            // 国際展示場
+            rinkaiOutline(ctx,800,102,[
+                [193,231,185,247,185,1819,191,1895,201,1921,293,1927,355,1919,367,1897,367,1853,379,1841,409,1831,
+                 1455,1831,1483,1837,1629,1837,1647,1855,1657,1919,1669,1929,1825,1927,1833,1911,1837,1801,1837,301,1829,235,
+                 1813,229,283,223],
+                [375,413,405,395,585,393,725,399,1049,393,1527,393,1587,399,1607,393,1637,405,1651,441,1649,1035,
+                 1655,1067,1647,1307,1651,1587,1641,1649,1603,1665,1427,1659,393,1659,381,1653,371,1627,369,459],
+                [497,547,491,641,497,671,511,683,813,687,887,699,901,743,901,871,885,907,867,917,543,921,
+                 529,931,525,955,527,1027,543,1061,577,1067,811,1067,883,1077,897,1097,901,1303,895,1333,883,1347,
+                 847,1355,705,1351,461,1359,453,1371,451,1477,461,1507,993,1515,1505,1515,1559,1507,1567,1481,1565,1369,
+                 1539,1355,1421,1351,1393,1339,1405,1321,1455,1299,1463,1279,1429,1181,1395,1123,1389,1087,1407,1073,1479,1069,
+                 1493,1059,1499,1033,1499,943,1493,929,1473,919,1107,919,1093,913,1077,889,1077,719,1087,703,1143,691,
+                 1523,689,1535,675,1539,559,1529,541,1411,535,609,533,509,537],
+                [1093,1077,1135,1069,1241,1079,1241,1091,1211,1111,1207,1135,1255,1219,1289,1307,1293,1333,1281,1349,1251,1355,
+                 1099,1351,1081,1335,1077,1115],
+                [3925,249,3911,239,3877,237,3501,239,3475,227,3445,173,3383,173,3325,185,3315,205,3315,229,3291,243,
+                 3099,245,3075,229,3079,185,3073,173,2937,155,2919,175,2887,259,2775,429,2735,475,2663,537,2653,523,
+                 2653,505,2687,379,2691,333,2687,221,2679,201,2661,195,2203,201,2187,235,2191,1373,2185,1421,2191,1911,
+                 2201,1935,2343,1939,2357,1923,2357,1609,2367,1407,2359,1279,2359,391,2373,357,2417,347,2491,353,2511,365,
+                 2515,381,2481,561,2441,697,2395,813,2395,835,2437,907,2487,1017,2527,1147,2541,1243,2535,1339,2523,1363,
+                 2501,1381,2479,1387,2393,1393,2381,1411,2439,1557,2453,1563,2551,1561,2579,1553,2657,1495,2689,1429,2701,1345,
+                 2695,1195,2659,1037,2551,817,2583,701,2621,609,2639,609,2653,621,2673,661,2703,697,2771,703,2851,769,
+                 2887,809,2887,829,2849,869,2757,931,2699,955,2689,971,2711,1011,2741,1035,2791,1095,2829,1079,3009,937,
+                 3027,953,3031,1031,3053,1045,3651,1045,3669,1031,3673,959,3681,951,3697,951,3805,1045,3859,1073,3925,1011,
+                 3957,961,3959,943,3785,803,3739,751,3729,707,3823,593,3851,539,3893,483,3925,417,3931,363],
+                [3077,1523,3029,1497,2937,1467,2869,1571,2785,1657,2649,1757,2637,1773,2639,1781,2681,1817,2717,1861,2749,1881,
+                 2773,1877,2899,1781,2979,1699,3029,1635,3049,1595,3075,1573,3087,1547],
+                [2795,1249,2797,1365,2813,1377,2871,1383,3193,1379,3223,1385,3241,1403,3243,1699,3235,1737,3221,1751,3167,1759,
+                 3065,1759,3041,1773,3049,1847,3069,1919,3083,1933,3113,1941,3301,1939,3379,1905,3401,1879,3423,1801,3423,1409,
+                 3435,1389,3505,1381,3871,1379,3893,1369,3897,1351,3895,1233,3887,1225,3845,1219,2825,1217,2803,1227],
+                [2877,547,2889,541,2907,545,2997,599,3039,633,3043,645,3031,677,3001,711,2971,713,2845,611,2843,587],
+                [2995,377,3043,367,3145,369,3169,377,3165,423,3115,515,3099,517,2973,441,2971,417],
+                [3357,417,3369,429,3419,563,3471,661,3605,847,3609,877,3591,887,3209,891,3087,883,3079,873,3083,847,
+                 3187,721,3287,553,3335,427,3347,415],
+                [3749,373,3757,383,3757,401,3737,453,3669,545,3635,577,3621,579,3559,483,3529,417,3527,385,3539,375,
+                 3573,369],
+                [3713,1457,3595,1515,3577,1533,3579,1549,3659,1701,3729,1793,3809,1877,3839,1883,3861,1873,3945,1791,3947,1775,
+                 3849,1667,3731,1467],
+                [4331,217,4325,233,4327,1131,4319,1303,4287,1537,4247,1683,4209,1759,4201,1793,4189,1807,4191,1821,4285,1891,
+                 4333,1915,4345,1913,4405,1809,4453,1653,4489,1405,4503,1357,4521,1347,4717,1347,4739,1353,4749,1367,4749,1721,
+                 4739,1737,4723,1745,4557,1757,4541,1771,4555,1859,4581,1925,4745,1919,4805,1905,4919,1895,4951,1885,5139,1861,
+                 5251,1835,5269,1789,5265,1691,5253,1675,4983,1713,4955,1711,4937,1697,4937,1373,4945,1357,4961,1347,5067,1345,
+                 5111,1351,5127,1361,5173,1423,5195,1473,5289,1593,5427,1717,5627,1835,5857,1925,5877,1925,5941,1829,5963,1779,
+                 5959,1765,5805,1717,5665,1657,5653,1633,5691,1591,5763,1541,5849,1457,5847,1433,5793,1379,5799,1351,5927,1347,
+                 5955,1333,5961,1309,5955,1211,5941,1201,5701,1203,5611,1195,5591,1179,5583,1115,5587,1009,5609,987,5865,981,
+                 5875,969,5875,857,5859,843,5609,839,5587,817,5583,747,5589,693,5599,679,5615,673,5873,669,5885,661,
+                 5891,597,5885,221,5861,209,5125,205,4551,205,4523,213,4499,207,4363,207],
+                [4519,683,4669,671,4833,679,4849,691,4853,821,4843,837,4733,843,4603,839,4585,855,4587,957,4603,979,
+                 4813,983,4837,989,4853,1005,4857,1129,4853,1173,4839,1191,4539,1195,4513,1183,4505,1121,4513,885,4509,695],
+                [5705,375,5705,503,5695,521,5669,529,4639,531,4529,527,4511,517,4509,505,4511,381,4525,361,4539,357,
+                 5641,353,5695,361],
+                [5031,1005,5053,987,5091,983,5393,987,5411,1005,5413,1175,5399,1193,5383,1197,5045,1193,5031,1175],
+                [5413,697,5413,807,5397,837,5067,843,5049,839,5033,821,5029,703,5035,685,5053,675,5357,673,5399,681],
+                [5331,1375,5339,1351,5379,1345,5651,1347,5671,1361,5647,1401,5523,1515,5489,1535,5473,1535,5449,1521,5383,1457],
+                [6671,1101,6529,1073,6503,1083,6459,1253,6387,1423,6345,1483,6327,1523,6267,1605,6205,1669,6203,1691,6321,1799,
+                 6343,1801,6405,1743,6425,1707,6487,1635,6503,1591,6531,1557,6593,1431,6619,1341,6647,1283,6687,1129,6685,1115],
+                [6207,809,6211,867,6217,881,6231,887,6979,891,7003,907,7011,987,7007,1729,6977,1753,6691,1759,6675,1769,
+                 6681,1859,6703,1931,6801,1939,7073,1935,7109,1927,7169,1897,7191,1861,7199,1813,7201,1695,7199,921,7207,905,
+                 7233,891,7979,889,7991,883,7999,775,7991,729,7957,713,6279,715,6215,727],
+                [6327,235,6333,369,6349,377,6785,379,6829,387,6971,379,7297,383,7327,377,7407,385,7635,377,7719,383,
+                 7863,375,7877,355,7877,225,7861,211,7823,207,6357,207,6335,215],
+                [7533,1101,7525,1125,7547,1205,7661,1461,7777,1669,7873,1789,7887,1787,7941,1743,8005,1671,7989,1627,7877,1463,
+                 7781,1279,7759,1253,7731,1165,7689,1071,7665,1067],
+                [8413,155,8401,183,8399,517,8387,533,8371,539,8235,541,8221,547,8213,561,8211,649,8213,693,8221,711,
+                 8249,719,8387,727,8399,747,8407,1187,8403,1327,8387,1369,8219,1421,8203,1433,8205,1547,8217,1605,8267,1607,
+                 8321,1591,8637,1471,8659,1471,8699,1511,8725,1513,8777,1495,8961,1385,9017,1335,9083,1329,9145,1333,9155,1353,
+                 9141,1377,9027,1479,8851,1589,8701,1647,8639,1679,8637,1695,8679,1765,8705,1795,8723,1799,8891,1731,9097,1607,
+                 9245,1475,9365,1337,9401,1329,9475,1333,9493,1349,9477,1393,9381,1519,9299,1607,9181,1701,9005,1787,8979,1807,
+                 8987,1841,9049,1923,9069,1939,9085,1941,9157,1911,9223,1863,9267,1843,9365,1767,9491,1635,9601,1479,9673,1345,
+                 9689,1333,9747,1329,9763,1335,9777,1355,9773,1493,9753,1683,9733,1743,9697,1761,9453,1763,9435,1771,9433,1793,
+                 9461,1909,9497,1943,9771,1939,9813,1927,9845,1907,9891,1855,9919,1765,9929,1701,9957,1351,9955,1199,9937,1189,
+                 9877,1185,9209,1183,9191,1173,9191,1159,9227,1093,9243,1077,9273,1069,9953,1069,9999,1063,10013,1035,10007,937,
+                 9985,929,8759,925,8743,937,8739,959,8741,1039,8751,1061,8813,1069,9019,1071,9043,1083,9043,1097,9001,1157,
+                 8933,1225,8869,1273,8787,1321,8753,1327,8723,1273,8601,1299,8585,1281,8583,747,8589,731,8605,721,8697,719,
+                 8725,705,8729,575,8725,557,8705,543,8605,539,8587,521,8581,483,8577,161,8563,151,8445,149],
+                [9881,219,9865,209,9663,203,8857,207,8843,213,8831,235,8833,503,8827,629,8835,809,8851,821,8895,825,
+                 9823,825,9873,817,9885,805,9889,785],
+                [8999,377,9017,347,9043,341,9683,341,9699,347,9711,367,9713,435,9699,457,9679,461,9021,461,9003,443],
+                [9001,599,9019,579,9685,579,9709,597,9717,653,9713,677,9701,693,9661,701,9033,699,9013,695,9001,677],
+            ])
+            // Kokusai-tenjijo
+            rinkaiOutline(ctx,897,252,[
+                [149,215,137,245,135,381,137,969,141,977,195,987,229,981,235,859,233,689,297,619,315,617,
+                 371,685,401,731,411,761,457,813,477,851,503,879,569,979,585,987,661,985,665,969,657,945,
+                 633,915,621,889,587,849,563,805,513,743,389,545,395,523,423,479,485,421,535,351,629,247,
+                 637,219,589,209,557,211,537,219,469,305,427,345,385,407,329,467,297,519,257,561,245,565,
+                 235,553,231,235,223,221,209,213,167,209],
+                [1013,419,925,427,859,447,815,475,767,527,733,589,715,679,715,759,729,823,751,877,829,963,
+                 855,969,897,991,965,1003,1061,993,1093,983,1143,955,1203,899,1221,873,1257,769,1259,683,1251,617,
+                 1229,557,1207,521,1167,479,1139,461,1059,427],
+                [987,489,1029,495,1063,509,1115,555,1145,617,1159,715,1155,767,1137,819,1111,869,1079,901,1027,923,
+                 977,929,921,915,877,889,839,841,825,799,811,729,817,649,827,607,855,557,909,509,941,495],
+                [1393,177,1383,189,1385,393,1379,503,1383,637,1377,665,1383,865,1379,937,1385,983,1425,991,1461,989,
+                 1473,981,1481,785,1513,743,1535,735,1557,753,1589,803,1619,831,1673,919,1701,945,1727,983,1751,991,
+                 1829,989,1831,977,1813,939,1679,771,1643,713,1619,687,1611,667,1613,651,1635,629,1645,609,1785,467,
+                 1791,443,1777,435,1737,433,1687,443,1671,471,1637,503,1589,567,1535,619,1507,659,1495,669,1485,667,
+                 1479,631,1475,187,1465,177,1441,169],
+                [1921,441,1911,459,1915,673,1909,771,1923,863,1937,901,1961,941,2003,979,2023,983,2041,997,2073,1005,
+                 2127,1005,2197,987,2241,959,2279,925,2287,925,2295,939,2297,975,2309,989,2377,989,2385,981,2379,597,
+                 2383,513,2375,443,2363,437,2297,439,2285,453,2283,777,2275,833,2229,895,2181,921,2123,925,2077,911,
+                 2059,895,2029,853,2013,799,2009,453,1999,441,1969,435],
+                [2767,427,2683,423,2617,443,2589,459,2553,493,2523,551,2523,615,2553,667,2589,703,2721,763,2759,795,
+                 2775,831,2767,885,2733,919,2685,933,2623,931,2547,903,2531,903,2523,909,2513,965,2523,977,2603,1001,
+                 2645,1007,2741,997,2755,987,2787,981,2837,941,2853,919,2867,869,2869,835,2867,795,2853,761,2823,727,
+                 2761,685,2705,667,2649,635,2623,611,2613,585,2615,561,2631,527,2667,503,2693,495,2763,497,2809,515,
+                 2823,513,2841,471,2839,455],
+                [3003,463,2997,477,2999,495,3009,519,3019,527,3085,501,3129,495,3177,495,3219,505,3269,541,3285,585,
+                 3285,629,3273,643,3205,643,3195,649,3145,651,3067,675,3027,697,2987,731,2955,797,2951,861,2955,895,
+                 2983,945,3003,967,3041,989,3107,1005,3199,993,3255,965,3281,939,3295,947,3309,985,3321,991,3385,991,
+                 3391,979,3385,953,3383,605,3375,567,3349,505,3301,457,3255,435,3181,423,3113,427,3043,445],
+                [3285,715,3291,809,3273,867,3247,895,3205,925,3157,933,3117,933,3071,899,3051,867,3051,809,3063,781,
+                 3095,743,3131,723,3203,709],
+                [3581,217,3565,221,3541,239,3529,261,3529,279,3563,329,3593,335,3623,323,3639,309,3643,259,3637,243,
+                 3617,225],
+                [3561,437,3547,445,3541,465,3537,523,3539,981,3559,993,3621,991,3637,975,3637,477,3625,441],
+                [4031,683,4023,655,3999,647,3769,649,3755,663,3751,703,3769,717,4013,715,4025,711],
+                [4217,319,4181,331,4165,357,4167,389,4159,425,4149,435,4113,435,4091,443,4081,465,4081,485,4091,505,
+                 4111,511,4153,509,4167,529,4167,851,4175,901,4193,945,4221,975,4259,1001,4311,1007,4367,1005,4389,997,
+                 4401,983,4399,933,4387,923,4327,925,4295,913,4281,899,4263,853,4261,527,4273,515,4313,503,4337,509,
+                 4391,509,4401,503,4407,489,4407,457,4399,443,4379,437,4275,435,4261,407,4261,331,4249,317],
+                [4651,441,4585,473,4549,507,4525,541,4489,617,4477,677,4473,739,4489,823,4509,871,4553,935,4585,961,
+                 4623,975,4651,995,4717,1005,4813,1005,4869,997,4913,979,4931,959,4919,923,4907,909,4867,923,4791,933,
+                 4721,929,4653,905,4613,867,4591,835,4571,775,4571,747,4585,735,4663,729,4945,733,4965,715,4965,647,
+                 4949,573,4923,523,4885,475,4837,445,4791,427,4729,423],
+                [4577,639,4587,593,4631,527,4667,501,4711,491,4769,497,4821,521,4853,565,4867,615,4867,649,4849,663,
+                 4617,663,4587,657],
+                [5449,441,5431,433,5363,423,5295,431,5241,459,5225,477,5189,501,5173,495,5167,455,5157,439,5085,443,
+                 5081,451,5085,607,5083,967,5093,989,5143,993,5159,987,5175,989,5181,981,5181,671,5193,587,5229,543,
+                 5261,521,5315,505,5349,505,5395,519,5433,555,5453,605,5459,641,5461,977,5469,989,5481,993,5537,995,
+                 5555,983,5557,621,5541,551,5507,491],
+                [5809,439,5755,435,5737,441,5727,453,5729,985,5721,1009,5719,1051,5705,1093,5663,1141,5597,1163,5581,1175,
+                 5587,1223,5597,1237,5643,1235,5679,1225,5747,1191,5789,1139,5793,1119,5809,1095,5819,1049,5827,931,5821,765,
+                 5827,515,5817,447],
+                [5759,219,5739,229,5721,249,5715,263,5715,295,5721,307,5747,327,5787,331,5809,325,5833,297,5831,251,
+                 5795,219],
+                [5999,223,5971,265,5971,285,5979,301,6013,331,6067,325,6085,295,6087,261,6081,243,6055,217,6015,217],
+                [6015,433,5989,443,5981,457,5985,687,5981,971,5987,983,6005,993,6067,995,6081,979,6081,453,6071,437],
+                [6337,437,6269,435,6255,447,6251,1027,6241,1077,6215,1123,6173,1149,6127,1157,6115,1169,6107,1193,6113,1219,
+                 6125,1237,6199,1229,6263,1201,6303,1157,6339,1093,6353,999,6351,451],
+                [6281,219,6245,251,6249,297,6271,323,6297,333,6325,329,6357,305,6355,247,6333,221],
+                [6773,425,6693,429,6637,443,6591,465,6553,495,6525,525,6497,577,6475,651,6469,701,6477,795,6491,847,
+                 6527,909,6573,953,6645,995,6723,1009,6807,1001,6849,985,6911,949,6977,871,6993,835,7009,759,7007,645,
+                 6997,623,6993,591,6963,537,6913,475,6821,433],
+                [6765,497,6805,505,6851,545,6885,587,6907,649,6911,747,6905,791,6865,867,6831,901,6803,919,6737,935,
+                 6667,913,6613,871,6579,791,6571,751,6569,687,6587,605,6613,559,6633,539,6685,503],
+            ])
+        } else if !previous {
+            // こくさいてんじじょう
+            rinkaiOutline(ctx,857,47,[
+                [241,445,231,489,231,543,263,595,283,613,295,615,315,627,351,639,391,639,405,645,461,645,
+                 483,651,505,645,549,645,563,651,623,647,661,635,669,625,671,607,665,585,651,577,625,583,
+                 575,581,533,583,521,587,421,587,375,581,347,573,317,555,299,535,295,521,297,457,331,411,
+                 329,393,317,377,305,373,287,377,281,389,267,401,259,423],
+                [643,185,639,175,629,167,591,169,549,165,537,169,505,167,491,171,311,171,263,177,255,187,
+                 255,217,265,235,281,239,335,235,361,229,395,229,423,235,425,249,415,265,419,277,433,295,
+                 457,299,511,273,523,263,549,259,571,247,631,233,641,217],
+                [1157,137,1133,151,1105,181,1083,191,1057,225,1021,245,991,279,921,331,893,367,885,391,885,413,
+                 891,429,905,447,925,457,939,471,969,491,979,493,999,509,1023,519,1037,533,1065,551,1077,555,
+                 1147,611,1185,631,1197,649,1215,659,1235,659,1243,655,1253,637,1265,627,1269,615,1263,605,1189,547,
+                 1163,535,1141,515,1113,503,1069,473,1057,459,1019,447,979,419,965,401,969,381,987,369,1011,341,
+                 1041,327,1053,311,1105,275,1123,255,1137,247,1149,231,1169,223,1195,199,1209,167,1197,163,1187,151,
+                 1171,141],
+                [1517,253,1515,297,1527,307,1573,309,1595,303,1611,309,1687,307,1717,311,1735,305,1763,305,1777,311,
+                 1787,321,1795,355,1837,437,1873,483,1893,483,1901,479,1917,463,1923,451,1901,419,1891,391,1873,371,
+                 1873,363,1857,331,1859,313,1865,307,1895,305,1925,293,1977,293,1995,285,2001,275,1993,237,1987,229,
+                 1979,227,1927,231,1885,241,1833,241,1815,225,1805,175,1795,151,1785,143,1773,143,1739,159,1737,171,
+                 1745,199,1747,229,1737,241,1703,247,1623,245,1613,241,1591,247,1547,243,1531,245],
+                [1547,481,1539,507,1539,565,1561,599,1573,603,1627,643,1685,647,1719,655,1737,653,1751,659,1787,657,
+                 1797,661,1811,657,1847,659,1913,655,1927,651,1933,643,1941,605,1937,599,1921,591,1829,593,1819,597,
+                 1761,593,1725,595,1695,589,1673,591,1657,581,1631,577,1617,567,1605,543,1603,505,1623,475,1643,457,
+                 1687,439,1701,427,1703,417,1699,397,1693,387,1683,381,1671,381,1655,391,1643,391,1593,421,1573,441,
+                 1569,455],
+                [2239,185,2231,195,2231,229,2225,249,2221,371,2233,495,2241,537,2253,557,2255,581,2289,625,2317,645,
+                 2329,649,2375,649,2395,639,2405,641,2451,597,2459,579,2471,567,2503,503,2503,493,2487,475,2465,465,
+                 2455,467,2425,519,2415,529,2407,553,2383,573,2367,579,2345,577,2325,563,2305,521,2303,493,2295,471,
+                 2291,333,2299,193,2293,187,2271,181],
+                [2615,191,2583,213,2581,233,2605,267,2615,293,2631,315,2641,349,2655,377,2655,411,2667,487,2665,567,
+                 2679,583,2729,581,2737,575,2741,565,2737,505,2739,457,2735,443,2735,415,2723,385,2721,351,2703,311,
+                 2697,285,2673,253,2667,237,2631,195],
+                [3427,163,3405,159,3369,165,3351,163,3335,169,3317,165,3267,171,3187,169,3159,175,3105,173,3021,177,
+                 2987,183,2941,181,2929,189,2925,199,2925,233,2931,241,2951,249,2963,245,3013,247,3059,243,3101,233,
+                 3125,233,3139,239,3161,237,3167,241,3159,261,3097,313,3085,343,3055,385,3051,417,3039,439,3039,499,
+                 3043,515,3059,545,3099,597,3127,607,3149,623,3175,627,3191,637,3211,637,3239,645,3269,643,3289,651,
+                 3323,651,3331,647,3361,649,3369,643,3373,631,3373,599,3369,587,3363,583,3331,579,3269,581,3247,575,
+                 3225,577,3163,557,3149,541,3137,535,3111,505,3107,489,3109,437,3113,409,3131,389,3131,377,3161,341,
+                 3195,311,3201,299,3229,277,3271,259,3293,243,3317,239,3339,229,3375,231,3425,223,3439,207,3443,193,
+                 3439,175],
+                [3787,145,3769,173,3763,215,3747,237,3745,255,3735,273,3731,311,3715,343,3705,387,3691,415,3679,473,
+                 3667,489,3657,517,3659,535,3645,555,3639,583,3627,603,3627,631,3635,639,3655,647,3685,647,3703,597,
+                 3717,527,3735,493,3745,483,3753,459,3767,451,3781,435,3803,423,3823,417,3845,417,3863,421,3879,439,
+                 3887,485,3885,539,3897,597,3933,629,3967,645,4021,647,4057,639,4071,621,4087,611,4119,577,4125,555,
+                 4135,539,4135,517,4145,495,4149,459,4155,447,4153,431,4135,411,4101,411,4089,431,4089,473,4077,491,
+                 4075,513,4063,545,4037,571,4009,583,3983,581,3971,575,3961,565,3951,539,3953,497,3947,477,3949,433,
+                 3927,381,3913,367,3875,351,3849,351,3815,361,3805,361,3795,353,3793,335,3809,297,3811,273,3831,229,
+                 3835,203,3851,165,3851,153,3845,147,3813,143],
+                [4423,147,4415,161,4409,199,4409,245,4413,259,4405,309,4407,461,4411,479,4409,519,4421,559,4441,585,
+                 4447,613,4459,617,4479,633,4503,639,4521,653,4551,651,4563,655,4653,649,4711,623,4729,607,4745,599,
+                 4781,557,4801,515,4817,469,4821,443,4815,423,4809,419,4787,421,4781,417,4769,417,4761,423,4745,497,
+                 4733,509,4723,533,4711,547,4687,557,4677,573,4663,577,4659,583,4595,595,4563,587,4519,585,4483,547,
+                 4473,505,4469,393,4477,367,4475,313,4481,253,4481,155,4471,147,4451,147,4441,151],
+                [4655,211,4641,223,4641,241,4647,259,4663,277,4681,309,4697,309,4711,301,4719,291,4721,273,4699,239,
+                 4675,213,4665,209],
+                [4725,185,4719,191,4717,201,4729,225,4763,263,4771,267,4789,263,4797,249,4797,235,4775,197,4747,177],
+                [5113,151,5105,161,5099,193,5097,505,5119,585,5139,603,5159,629,5185,641,5239,653,5323,653,5351,641,
+                 5375,637,5401,617,5415,615,5427,607,5463,569,5465,557,5477,547,5485,509,5499,487,5509,441,5505,427,
+                 5491,419,5467,419,5453,429,5445,465,5427,505,5415,517,5409,535,5387,559,5347,581,5275,591,5243,591,
+                 5223,583,5207,583,5189,569,5165,523,5157,435,5163,377,5163,287,5169,241,5167,159,5153,149],
+                [5349,209,5329,227,5327,239,5375,307,5385,309,5399,303,5409,295,5413,285,5409,271,5379,227,5357,209],
+                [5429,173,5409,189,5409,207,5439,255,5457,267,5467,267,5477,259,5483,247,5471,205,5439,175],
+                [6151,325,6127,321,6013,323,6001,311,6001,267,5995,255,5975,241,5949,247,5937,265,5931,455,5919,463,
+                 5885,463,5839,473,5827,481,5805,487,5795,495,5785,517,5773,529,5767,553,5767,583,5779,615,5805,643,
+                 5827,649,5849,661,5911,657,5929,647,5959,641,5983,615,5999,561,6005,555,6015,553,6071,583,6117,627,
+                 6133,629,6141,625,6163,599,6165,585,6161,573,6135,551,6105,535,6085,517,6011,485,6001,467,5997,431,
+                 5999,399,6011,387,6041,379,6097,383,6151,379,6159,369,6159,335],
+                [5849,525,5877,519,5915,519,5923,523,5929,533,5925,585,5895,603,5865,603,5835,587,5825,571,5823,553],
+                [6805,309,6795,307,6773,291,6757,285,6647,281,6623,287,6579,287,6535,299,6457,305,6449,313,6447,353,
+                 6461,369,6517,365,6557,353,6603,351,6635,341,6725,339,6751,349,6767,365,6779,393,6779,463,6771,499,
+                 6759,523,6713,565,6653,591,6621,593,6599,601,6583,597,6567,603,6545,601,6517,607,6511,613,6515,645,
+                 6521,653,6535,657,6589,655,6607,649,6679,639,6725,623,6807,569,6821,549,6829,525,6841,505,6851,441,
+                 6851,415,6833,339],
+                [6505,135,6505,183,6513,187,6537,187,6545,191,6577,189,6603,201,6631,203,6659,213,6713,219,6751,231,
+                 6771,231,6779,215,6785,181,6781,173,6771,167,6735,161,6711,151,6695,151,6655,141,6631,141,6615,135,
+                 6603,137,6587,131,6533,133,6513,129],
+            ])
+            // 国際展示場
+            rinkaiOutline(ctx,765,102,[
+                [261,237,251,249,245,361,225,1603,229,1687,223,1737,223,1915,229,1931,265,1941,385,1939,403,1921,
+                 407,1863,429,1849,991,1841,1079,1847,1593,1839,1641,1843,1655,1853,1663,1917,1679,1935,1747,1939,1833,1931,
+                 1845,1909,1869,479,1869,249,1863,237,1847,231,455,231],
+                [441,413,519,405,1655,405,1675,417,1681,433,1667,1531,1663,1637,1649,1661,1545,1669,439,1671,411,1655,
+                 409,1365,425,489,431,427],
+                [1569,555,1545,541,739,547,601,541,549,553,541,573,543,679,557,697,895,699,917,705,933,719,
+                 941,771,937,887,925,921,863,931,675,927,587,933,573,951,571,1059,589,1079,891,1077,917,1085,
+                 931,1103,933,1261,925,1347,901,1363,507,1365,489,1389,493,1509,519,1525,655,1527,869,1521,1531,1523,
+                 1581,1511,1589,1429,1581,1371,1559,1359,1453,1359,1419,1349,1425,1335,1483,1301,1487,1271,1415,1095,1433,1081,
+                 1511,1075,1523,1063,1527,971,1519,941,1465,925,1143,925,1121,913,1115,869,1117,745,1131,707,1149,701,
+                 1559,697,1571,665],
+                [1125,1085,1231,1079,1257,1091,1257,1103,1237,1121,1233,1135,1301,1275,1317,1333,1309,1353,1289,1359,1161,1361,
+                 1115,1349,1113,1099],
+                [3943,245,3925,233,3513,235,3495,225,3479,179,3467,169,3353,181,3339,189,3333,225,3319,239,3145,245,
+                 3101,231,3107,181,3091,165,2957,153,2857,343,2761,469,2707,523,2679,535,2673,513,2715,349,2717,221,
+                 2707,201,2489,195,2251,201,2227,209,2219,217,2215,609,2205,823,2203,1385,2193,1793,2195,1917,2203,1939,
+                 2221,1945,2339,1945,2355,1935,2363,1869,2371,1441,2377,1425,2389,1423,2403,1439,2441,1555,2477,1569,2553,1565,
+                 2609,1543,2661,1493,2695,1429,2713,1331,2709,1199,2657,1001,2569,821,2587,749,2641,617,2657,617,2677,637,
+                 2717,697,2775,699,2823,731,2899,809,2895,835,2851,875,2705,971,2707,991,2733,1029,2797,1097,2817,1095,
+                 2847,1077,3017,937,3027,939,3035,953,3035,1021,3053,1047,3653,1043,3673,1033,3681,955,3693,949,3835,1067,
+                 3863,1075,3941,993,3965,953,3965,941,3941,915,3837,839,3759,759,3737,719,3753,687,3811,625,3833,585,
+                 3855,563,3937,419,3947,371],
+                [2519,355,2533,363,2537,381,2531,447,2467,679,2411,833,2473,955,2517,1071,2537,1149,2547,1309,2533,1363,
+                 2517,1379,2481,1391,2391,1395,2377,1389,2371,1365,2389,375,2413,355],
+                [3073,1521,2999,1481,2941,1469,2923,1485,2905,1525,2839,1607,2709,1721,2645,1757,2637,1781,2733,1879,2761,1883,
+                 2837,1833,2915,1765,2991,1685,3079,1563,3085,1535],
+                [3895,1227,3877,1217,3665,1213,3619,1219,3425,1219,3399,1213,2829,1217,2813,1223,2803,1241,2801,1353,2809,1375,
+                 2831,1383,3143,1381,3213,1383,3237,1393,3243,1413,3239,1713,3221,1751,3201,1757,3051,1759,3035,1769,3053,1903,
+                 3071,1939,3281,1941,3365,1911,3407,1843,3417,1797,3431,1395,3447,1383,3879,1379,3891,1373,3897,1359],
+                [2891,553,2903,547,2931,553,3049,633,3053,661,3011,713,2981,711,2867,613,2865,589],
+                [3019,377,3137,371,3175,375,3185,383,3187,401,3143,501,3129,515,3101,509,2999,447,2991,419],
+                [3375,423,3425,545,3445,573,3455,611,3551,773,3617,863,3613,873,3595,883,3221,889,3113,887,3097,881,
+                 3091,873,3097,851,3265,627,3359,427],
+                [3761,371,3771,393,3737,469,3653,567,3641,573,3625,569,3583,499,3545,407,3545,379,3561,371,3611,367],
+                [3707,1459,3649,1481,3581,1519,3575,1547,3595,1599,3709,1779,3789,1873,3827,1891,3939,1787,3941,1771,3833,1651,
+                 3773,1557,3733,1467],
+                [4347,213,4335,247,4325,1047,4309,1349,4287,1491,4253,1637,4177,1807,4185,1825,4203,1843,4317,1911,4337,1907,
+                 4389,1809,4433,1683,4471,1511,4489,1371,4509,1347,4593,1339,4721,1345,4741,1363,4743,1685,4737,1717,4721,1735,
+                 4551,1755,4529,1769,4533,1821,4547,1851,4553,1893,4571,1923,4627,1923,4997,1875,5239,1827,5255,1799,5251,1691,
+                 5239,1667,4943,1705,4921,1683,4921,1505,4931,1357,4957,1343,5093,1341,5121,1359,5249,1553,5379,1687,5499,1767,
+                 5643,1843,5821,1909,5871,1911,5953,1779,5951,1763,5923,1745,5819,1719,5693,1669,5653,1647,5641,1633,5641,1621,
+                 5657,1599,5763,1523,5845,1453,5845,1423,5793,1375,5789,1355,5797,1345,5937,1337,5949,1329,5955,1213,5945,1195,
+                 5927,1191,5687,1193,5599,1185,5585,1161,5585,1021,5603,987,5631,977,5861,971,5879,937,5877,849,5845,833,
+                 5611,829,5591,809,5589,743,5595,687,5615,673,5755,663,5857,665,5893,657,5907,237,5899,209,5847,201,
+                 4869,199,4699,205,4417,201],
+                [4837,675,4851,687,4857,711,4857,803,4843,825,4729,837,4605,837,4587,857,4589,967,4607,981,4837,983,
+                 4853,1007,4855,1099,4847,1177,4827,1191,4591,1195,4523,1189,4507,1167,4515,699,4521,685,4541,671,4789,669],
+                [4521,375,4543,355,4665,347,4729,353,5691,349,5709,361,5715,381,5715,469,5707,507,5685,521,4541,525,
+                 4521,501],
+                [5033,997,5047,983,5065,979,5327,977,5397,983,5411,1003,5413,1127,5405,1175,5385,1189,5349,1193,5047,1189,
+                 5029,1169,5027,1043],
+                [5037,685,5053,673,5217,665,5401,675,5419,695,5411,817,5397,833,5055,831,5039,817,5033,795],
+                [5321,1357,5337,1343,5603,1339,5651,1345,5659,1353,5659,1369,5523,1499,5477,1527,5465,1527,5439,1513,5369,1443,
+                 5327,1383],
+                [6677,1093,6569,1065,6515,1063,6505,1069,6451,1253,6381,1413,6313,1521,6199,1659,6197,1675,6207,1699,6317,1795,
+                 6335,1789,6439,1675,6455,1641,6497,1593,6507,1563,6559,1479,6657,1233,6683,1117],
+                [8009,713,7987,701,7929,699,7805,707,7599,699,6237,707,6219,715,6215,733,6215,865,6235,881,6829,877,
+                 6967,881,7003,895,7011,915,7009,1329,6997,1715,6981,1737,6947,1745,6681,1749,6665,1759,6661,1797,6677,1895,
+                 6701,1923,6813,1929,7067,1923,7143,1899,7175,1861,7189,1817,7205,951,7213,893,7243,881,7361,883,7461,875,
+                 7593,881,7993,875,8005,869,8011,845],
+                [6341,235,6343,359,6359,371,6411,375,7879,367,7899,353,7905,243,7893,199,7759,191,6819,197,6781,191,
+                 6745,197,6367,199,6347,209],
+                [7535,1091,7527,1107,7537,1157,7555,1189,7579,1269,7595,1291,7661,1445,7795,1683,7871,1775,7883,1775,8001,1663,
+                 8005,1645,7859,1415,7807,1319,7703,1067,7683,1055],
+                [8449,141,8433,181,8423,513,8411,523,8257,533,8247,539,8235,569,8235,681,8243,695,8303,709,8353,703,
+                 8401,711,8421,737,8411,1335,8403,1349,8371,1369,8209,1419,8203,1435,8207,1509,8223,1585,8235,1593,8341,1571,
+                 8657,1449,8675,1453,8717,1497,8749,1493,8901,1417,9039,1319,9169,1319,9175,1339,9159,1361,9029,1473,8825,1593,
+                 8647,1663,8645,1679,8681,1743,8715,1779,8737,1781,8931,1701,9067,1621,9223,1495,9327,1391,9385,1321,9405,1315,
+                 9509,1317,9515,1323,9509,1363,9483,1389,9465,1429,9331,1579,9269,1631,9163,1703,8989,1793,8987,1807,9001,1833,
+                 9073,1921,9095,1925,9267,1831,9395,1735,9531,1591,9625,1461,9699,1327,9727,1313,9779,1313,9797,1323,9803,1339,
+                 9799,1477,9783,1625,9761,1715,9735,1735,9693,1747,9465,1751,9455,1759,9453,1779,9479,1909,9495,1923,9775,1921,
+                 9813,1915,9873,1885,9923,1807,9949,1719,9985,1381,9989,1183,9937,1169,9889,1175,9845,1169,9261,1169,9225,1163,
+                 9217,1155,9217,1139,9257,1075,9279,1057,9303,1053,10021,1047,10039,1037,10049,1007,10045,927,10037,919,10005,913,
+                 9851,909,8773,917,8759,927,8759,1037,8767,1051,9023,1055,9061,1061,9065,1081,9013,1153,8963,1201,8819,1301,
+                 8763,1315,8741,1259,8695,1263,8643,1283,8615,1281,8599,1259,8609,733,8627,709,8711,709,8741,703,8751,693,
+                 8753,551,8737,531,8631,525,8615,513,8609,419,8615,187,8609,151,8593,139],
+                [8873,201,8867,223,8857,771,8867,803,8953,809,9901,805,9921,789,9935,483,9935,285,9925,203,9859,193,
+                 9415,189,9375,195,9283,189,8895,193],
+                [9757,583,9751,667,9741,679,9717,683,9065,685,9051,681,9033,659,9033,587,9049,567,9075,561,9699,561,
+                 9745,567],
+                [9035,353,9047,331,9065,325,9733,327,9759,349,9759,421,9749,437,9735,443,9667,449,9081,447,9051,443,
+                 9037,427],
+            ])
+            // Kokusai-tenjijo
+            rinkaiOutline(ctx,862,252,[
+                [627,217,553,211,529,223,463,307,443,323,437,341,413,361,303,503,243,569,235,567,227,553,
+                 231,235,217,221,189,217,155,219,139,227,135,509,129,531,133,607,127,979,133,989,195,991,
+                 219,981,227,701,247,667,263,655,279,629,293,621,305,621,325,637,337,665,355,683,395,753,
+                 423,785,449,837,493,893,503,921,541,971,561,987,587,993,643,989,651,983,651,967,635,951,
+                 625,923,583,873,553,815,507,755,465,681,391,581,377,545,381,531,425,483,449,445,505,389,
+                 517,367,575,307,599,269,631,231],
+                [995,421,931,423,891,431,827,459,803,485,785,495,759,523,723,585,703,639,697,705,697,767,
+                 725,865,747,901,801,955,841,979,889,995,921,995,935,1003,959,1005,1065,981,1149,931,1189,881,
+                 1215,835,1227,803,1237,737,1231,623,1199,539,1157,489,1093,445,1043,427],
+                [991,491,1031,499,1051,519,1077,533,1107,571,1135,655,1135,749,1127,789,1109,835,1089,867,1047,907,
+                 985,929,935,927,875,905,827,853,799,771,795,713,801,647,827,571,875,521,921,497],
+                [1375,177,1367,195,1359,467,1363,547,1353,821,1357,979,1369,989,1415,991,1439,989,1449,979,1455,791,
+                 1479,747,1497,733,1511,731,1553,779,1561,805,1591,827,1601,855,1679,969,1703,985,1799,987,1801,973,
+                 1781,939,1673,799,1657,765,1619,727,1589,675,1595,639,1655,581,1687,539,1717,515,1721,503,1765,457,
+                 1771,441,1765,435,1727,431,1673,439,1481,661,1465,669,1457,659,1459,185,1447,175,1421,169],
+                [2347,433,2273,433,2259,443,2249,807,2231,851,2193,889,2167,907,2123,921,2057,913,2017,881,1997,851,
+                 1981,797,1983,757,1977,727,1977,661,1983,647,1981,455,1971,439,1959,435,1905,433,1893,441,1883,519,
+                 1887,573,1881,703,1889,845,1913,917,1935,945,1979,981,2041,1001,2119,999,2197,963,2245,917,2259,923,
+                 2263,967,2271,983,2295,989,2345,981,2353,667,2353,443],
+                [2791,437,2711,417,2643,419,2585,437,2567,455,2539,469,2507,509,2491,561,2493,615,2505,641,2529,675,
+                 2555,697,2601,723,2613,723,2663,747,2705,773,2727,799,2737,847,2727,881,2707,903,2675,919,2637,927,
+                 2597,925,2499,899,2487,907,2477,929,2473,963,2477,969,2573,999,2681,995,2755,969,2805,925,2825,887,
+                 2835,823,2821,763,2807,743,2755,697,2693,663,2635,645,2601,615,2585,579,2589,537,2633,497,2665,489,
+                 2725,491,2765,507,2795,507,2809,477,2805,445],
+                [2971,457,2963,467,2963,481,2983,517,3031,499,3117,485,3155,489,3191,501,3221,523,3241,547,3249,579,
+                 3249,623,3241,633,3173,633,3087,649,3045,669,3017,675,2979,699,2927,763,2911,817,2913,867,2927,919,
+                 2965,967,3017,989,3055,997,3141,991,3199,963,3235,935,3253,939,3263,975,3273,985,3341,983,3349,963,
+                 3347,589,3313,491,3295,469,3247,437,3179,419,3113,417,3061,423],
+                [3239,703,3249,715,3253,759,3249,823,3225,869,3199,897,3135,923,3109,927,3069,921,3033,895,3013,859,
+                 3011,811,3021,779,3049,743,3069,729,3091,727,3119,711,3197,701],
+                [3591,427,3525,431,3513,439,3507,457,3499,965,3513,985,3587,983,3599,961,3603,877,3599,769,3605,701,
+                 3601,581,3609,475,3603,445],
+                [3543,209,3511,233,3501,259,3505,285,3515,309,3533,321,3587,319,3613,295,3617,251,3607,231,3571,211],
+                [3711,663,3719,699,3737,709,3977,709,3993,699,3997,687,3993,649,3971,635,3941,641,3913,635,3877,641,
+                 3835,635,3753,637,3723,643],
+                [4207,305,4153,319,4141,329,4129,417,4121,425,4059,429,4051,441,4049,475,4059,497,4121,503,4137,545,
+                 4129,571,4133,603,4127,839,4137,903,4157,945,4193,981,4221,983,4251,995,4305,997,4341,989,4361,975,
+                 4365,933,4355,917,4291,915,4267,907,4231,863,4225,783,4229,519,4237,507,4257,497,4359,497,4375,483,
+                 4377,447,4369,431,4345,425,4265,429,4245,425,4231,405,4231,315,4225,305],
+                [4605,433,4555,461,4513,501,4483,545,4453,621,4439,681,4439,761,4459,837,4481,883,4509,919,4565,963,
+                 4603,983,4663,995,4747,999,4777,989,4819,989,4885,963,4893,943,4883,907,4873,897,4775,917,4717,919,
+                 4649,907,4607,887,4573,855,4553,823,4537,773,4539,733,4553,723,4917,721,4927,711,4931,693,4931,615,
+                 4913,555,4899,535,4889,505,4853,463,4799,429,4765,415,4665,415],
+                [4539,627,4543,603,4581,541,4615,507,4665,485,4709,481,4755,489,4799,521,4809,545,4829,569,4831,637,
+                 4821,651,4557,651,4541,643],
+                [5463,459,5429,435,5393,419,5365,413,5275,417,5211,441,5189,467,5159,493,5151,493,5141,477,5139,443,
+                 5129,431,5111,425,5083,429,5063,425,5055,431,5049,465,5047,923,5041,947,5043,967,5053,981,5129,981,
+                 5145,967,5149,651,5157,601,5177,555,5231,509,5261,497,5295,493,5335,495,5383,521,5399,539,5419,581,
+                 5425,715,5421,967,5433,981,5507,981,5517,973,5523,945,5523,579,5499,509],
+                [5783,427,5715,425,5707,433,5697,491,5687,1015,5675,1059,5655,1097,5621,1127,5545,1157,5539,1171,5541,1205,
+                 5551,1219,5565,1225,5623,1217,5665,1201,5713,1171,5751,1129,5775,1073,5791,959,5795,811,5793,619,5799,445],
+                [5727,207,5697,247,5697,287,5723,317,5775,317,5807,289,5809,245,5795,219,5781,209],
+                [6041,423,5971,423,5961,429,5957,441,5949,961,5963,977,6037,977,6049,965,6059,459,6053,433],
+                [6003,205,5963,225,5951,255,5951,279,5967,307,5995,319,6019,321,6043,311,6061,291,6069,253,6065,235,
+                 6051,217,6023,205],
+                [6315,425,6243,425,6231,439,6217,1013,6201,1075,6177,1105,6151,1127,6089,1143,6075,1153,6075,1207,6089,1223,
+                 6149,1217,6231,1179,6289,1111,6311,1059,6321,987,6323,747,6329,681,6325,521,6331,439],
+                [6297,201,6267,205,6237,221,6227,235,6225,279,6251,313,6275,317,6311,311,6329,295,6339,275,6339,253,
+                 6325,213],
+                [6773,409,6655,415,6587,441,6565,461,6535,477,6511,501,6473,555,6449,633,6443,685,6447,769,6469,845,
+                 6519,915,6569,959,6609,969,6635,983,6727,991,6837,965,6845,953,6861,949,6883,933,6929,885,6981,793,
+                 6991,727,6991,667,6981,589,6963,543,6935,501,6897,463,6855,435],
+                [6753,479,6807,501,6855,553,6871,587,6889,665,6881,769,6871,807,6821,873,6785,899,6741,911,6689,915,
+                 6621,889,6601,861,6583,849,6577,831,6565,819,6547,741,6549,657,6561,603,6583,555,6621,515,6653,493,
+                 6673,491,6695,479],
+            ])
+        }
+        if previous && osaki {
+            ctx.setFillColor(muted.cgColor)
+            rinkaiOutline(ctx,22,148,[
+                [533,161,529,165,527,225,515,245,513,259,529,283,527,299,517,313,517,327,529,347,529,425,
+                 541,441,545,457,599,495,657,493,683,479,715,479,727,475,735,467,745,463,783,425,785,413,
+                 799,393,797,355,789,351,779,351,769,359,767,371,757,383,749,407,711,449,595,449,585,445,
+                 563,423,559,415,559,347,553,331,559,313,559,167,549,159],
+                [1029,211,993,247,993,275,977,297,977,311,981,321,981,335,977,345,977,381,981,387,981,397,
+                 977,405,977,425,997,445,1013,447,1033,463,1067,461,1103,425,1107,415,1115,407,1121,381,1135,359,
+                 1135,327,1151,301,1153,271,1165,251,1167,229,1185,209,1197,209,1211,219,1225,217,1243,223,1255,223,
+                 1265,233,1265,249,1279,269,1281,293,1287,309,1281,327,1281,391,1243,431,1223,433,1203,447,1179,449,
+                 1153,473,1185,495,1195,493,1211,479,1257,477,1279,455,1283,441,1311,409,1311,393,1327,377,1327,265,
+                 1311,249,1311,231,1289,209,1267,195,1255,193,1241,179,1223,177,1207,165,1193,161,1133,161,1109,177,
+                 1083,177,1051,207],
+                [1099,209,1121,233,1121,325,1105,343,1105,361,1089,377,1089,395,1085,407,1069,417,1031,417,1003,393,
+                 1007,371,1007,341,1003,333,1003,321,1007,311,1007,281,1063,223,1075,221,1091,209],
+                [1581,179,1559,193,1547,207,1527,211,1489,263,1489,301,1473,327,1473,345,1485,361,1485,395,1499,409,
+                 1503,429,1529,447,1539,449,1551,457,1563,457,1579,447,1597,447,1611,439,1619,409,1627,395,1621,385,
+                 1621,377,1627,371,1637,369,1647,359,1661,321,1663,247,1667,239,1701,209,1719,207,1731,209,1743,219,
+                 1761,227,1773,239,1779,251,1779,259,1793,279,1793,295,1803,309,1803,321,1793,341,1795,371,1793,377,
+                 1779,389,1773,401,1761,413,1749,419,1721,449,1703,449,1671,461,1657,463,1651,467,1649,475,1663,491,
+                 1671,495,1701,495,1721,479,1749,479,1765,465,1785,461,1791,453,1793,439,1823,409,1823,373,1829,359,
+                 1825,325,1835,311,1835,297,1823,281,1821,253,1807,231,1769,193,1753,193,1737,177,1701,177,1677,171,
+                 1649,175,1633,167,1621,167,1607,177],
+                [1623,217,1633,229,1633,251,1639,263,1633,281,1633,307,1629,327,1615,347,1613,361,1601,369,1599,375,
+                 1561,413,1531,415,1517,399,1509,395,1503,373,1503,339,1519,313,1521,285,1535,263,1573,225,1593,223,
+                 1607,217],
+                [2035,195,2017,219,2019,249,2027,261,2027,267,2019,277,2013,295,2001,311,2001,327,1987,349,1987,369,
+                 1995,387,1995,409,2003,435,2009,443,2027,449,2039,463,2089,463,2119,431,2135,427,2141,419,2143,409,
+                 2159,391,2159,375,2175,357,2175,331,2191,309,2191,279,2213,261,2219,261,2235,271,2249,271,2265,287,
+                 2275,289,2285,297,2289,309,2289,331,2295,343,2289,363,2289,407,2263,429,2245,435,2229,449,2189,449,
+                 2169,453,2151,469,2151,475,2161,489,2169,495,2221,495,2231,491,2245,479,2261,479,2277,465,2289,459,
+                 2335,407,2335,357,2325,335,2329,309,2319,295,2319,279,2279,241,2269,239,2247,225,2235,211,2217,209,
+                 2207,199,2205,173,2197,163,2183,161,2165,185,2161,201,2153,209,2133,211,2119,225,2071,225,2043,195],
+                [2037,337,2045,335,2055,339,2063,347,2065,359,2081,375,2085,391,2093,405,2091,411,2081,419,2071,423,
+                 2055,423,2039,417,2033,411,2031,391,2019,375,2019,361],
+                [2139,261,2151,279,2145,297,2145,313,2127,335,2107,335,2097,323,2089,297,2091,287,2101,273,2121,271,
+                 2133,261],
+            ])
+            rinkaiOutline(ctx,22,190,[
+                [1247,247,1239,241,1187,239,859,241,841,227,823,225,801,203,799,167,771,147,759,147,745,159,
+                 723,165,721,185,697,225,673,227,629,241,601,241,585,235,503,235,471,241,455,239,441,231,
+                 411,227,299,225,281,229,259,259,259,267,269,283,267,297,279,319,679,319,707,347,705,377,
+                 679,401,357,401,341,415,337,423,337,763,341,775,379,799,407,793,471,799,523,789,535,797,
+                 587,799,597,805,601,817,593,841,569,863,549,867,519,897,501,899,489,913,471,915,427,959,
+                 407,961,387,975,365,979,353,989,333,995,311,1009,293,1009,275,1025,271,1043,291,1083,315,1105,
+                 357,1103,377,1087,395,1085,409,1071,423,1071,441,1055,457,1055,501,1009,523,1005,535,991,547,989,
+                 571,973,615,927,651,903,661,881,677,879,689,867,699,865,717,889,721,909,719,1125,727,1135,
+                 793,1135,799,1129,801,1107,811,1093,811,1083,801,1067,799,943,805,923,801,899,811,887,815,871,
+                 823,863,831,863,857,879,889,907,907,913,953,961,971,975,987,977,1031,1021,1051,1025,1061,1037,
+                 1079,1043,1113,1071,1129,1071,1181,1101,1211,1101,1247,1065,1247,1047,1253,1031,1239,1013,1223,1009,1207,993,
+                 1183,991,1159,977,1133,975,1095,949,1079,945,1065,931,1047,929,1017,899,999,897,967,869,947,861,
+                 911,827,911,821,935,799,1151,797,1175,785,1197,763,1199,747,1183,727,1183,423,1159,405,1145,401,
+                 825,401,803,375,799,357,811,337,839,319,1161,319,1175,325,1225,319,1245,303,1253,281,1253,263],
+                [421,517,431,505,431,489,441,479,681,479,703,497,707,531,697,545,665,561,471,561,457,547,
+                 439,545,423,527],
+                [721,667,719,685,703,703,679,707,663,721,473,721,451,707,439,705,431,697,431,663,447,643,
+                 475,627,485,627,501,637,513,637,535,625,651,623,677,637,697,639],
+                [799,665,825,637,849,629,863,629,889,639,1061,637,1089,643,1105,663,1105,679,1091,693,1089,711,
+                 1077,721,843,721,801,687],
+                [1105,505,1103,531,1077,561,823,561,815,553,813,493,825,479,1075,477,1085,481],
+                [1617,839,1617,871,1643,895,1831,895,1841,903,1847,917,1841,935,1841,965,1825,983,1825,999,1803,1023,
+                 1763,1041,1679,1039,1665,1047,1665,1085,1689,1119,2051,1119,2075,1103,2099,1109,2119,1103,2311,1103,2333,1089,
+                 2371,1087,2399,1101,2427,1103,2471,1149,2487,1151,2505,1135,2521,1135,2543,1113,2543,1089,2525,1061,2427,963,
+                 2385,927,2383,917,2407,895,2597,895,2607,887,2607,855,2597,835,2571,827,2541,833,2511,819,2425,817,
+                 2409,823,2375,823,2361,817,2215,817,2201,823,2189,819,2151,823,2107,817,1637,817],
+                [1647,331,1649,387,1639,405,1639,417,1649,439,1643,489,1649,501,1649,537,1655,543,1719,543,1727,535,
+                 1727,513,1733,491,1729,477,1729,405,1751,383,1799,383,1819,367,1863,367,1885,381,1897,381,1915,367,
+                 2027,367,2057,383,2065,391,2067,403,2081,425,2081,599,2087,611,2103,623,2121,623,2139,609,2145,595,
+                 2145,565,2157,547,2159,509,2147,485,2147,475,2159,441,2159,393,2169,383,2203,381,2221,369,2261,367,
+                 2283,377,2299,367,2427,367,2455,383,2473,383,2497,407,2497,425,2511,445,2507,471,2511,495,2507,505,
+                 2513,521,2533,541,2551,543,2575,509,2575,329,2567,321,2199,321,2185,317,2159,293,2159,279,2177,257,
+                 2225,253,2243,241,2253,241,2271,253,2375,255,2419,245,2435,249,2463,245,2479,253,2501,255,2527,231,
+                 2529,205,2525,195,2515,191,2443,183,2389,183,2337,193,2301,193,2277,181,2267,181,2243,193,2203,187,
+                 2181,187,2159,193,2137,187,2103,187,2087,193,2039,193,2025,187,1983,191,1967,183,1957,183,1947,191,
+                 1925,187,1907,193,1849,193,1835,187,1819,191,1767,191,1745,179,1725,179,1697,199,1695,225,1703,239,
+                 1721,239,1741,253,1845,255,1865,253,1877,245,1893,249,1949,249,1963,243,2041,249,2065,263,2065,297,
+                 2057,305,2039,307,2023,321,1815,321,1787,315,1739,321,1721,315,1701,315,1677,321,1659,319],
+                [1697,695,1699,713,1719,735,2509,735,2523,727,2527,709,2527,681,2515,671,2469,667,2451,661,2419,669,
+                 2389,663,2379,671,2361,667,2327,671,2307,657,2225,659,2195,673,2171,673,2151,657,2113,659,2085,669,
+                 2075,669,2055,657,2011,663,1957,657,1735,659,1713,675],
+                [1809,457,1809,469,1817,479,1831,479,1851,495,1887,493,1909,481,1947,489,1957,481,1977,479,1985,469,
+                 1985,455,1977,447,1957,443,1945,449,1913,449,1895,433,1869,433,1845,449,1815,449],
+                [1823,567,1823,579,1829,589,1855,593,1877,605,1889,605,1907,597,1979,591,1985,583,1985,571,1973,559,
+                 1915,551,1879,551,1857,545,1833,549],
+                [1917,1007,1919,999,1935,981,1935,967,1951,953,1969,917,1977,911,1995,909,2009,895,2105,895,2117,885,
+                 2141,895,2315,895,2327,899,2343,919,2337,935,2321,951,2321,983,2327,1005,2321,1019,2313,1025,2249,1025,
+                 2205,1035,2177,1031,2155,1041,2139,1041,2115,1025,2101,1027,2087,1041,2055,1041,2041,1035,1947,1041,1919,1017],
+                [2231,453,2231,465,2241,477,2253,481,2279,479,2293,485,2311,479,2393,479,2401,467,2399,455,2393,449,
+                 2377,449,2363,443,2345,449,2303,449,2275,443],
+                [2239,573,2241,585,2251,593,2275,601,2303,603,2333,591,2393,591,2401,581,2395,561,2373,549,2359,551,
+                 2343,545,2283,545,2261,561,2251,559,2243,563],
+            ])
+            rinkaiOutline(ctx,22,274,[
+                [439,177,415,179,397,187,343,193,327,205,309,211,273,247,273,277,261,299,261,325,273,345,
+                 275,379,299,385,327,413,347,417,357,429,389,431,425,459,439,463,465,487,467,511,475,527,
+                 475,537,465,553,463,579,435,607,371,611,263,609,259,619,297,655,393,657,451,653,473,639,
+                 493,619,499,601,527,567,527,507,511,489,511,471,499,455,495,439,467,419,441,417,425,401,
+                 409,401,393,385,377,381,359,369,329,337,313,337,303,327,303,315,317,291,321,269,343,241,
+                 373,239,393,223,419,223,443,235,457,233,465,237,483,237,493,229,493,211,473,193,459,193],
+                [637,163,627,171,623,195,609,215,609,323,619,341,619,353,609,375,609,499,615,517,609,535,
+                 609,629,629,653,647,655,669,627,671,561,665,519,671,505,671,425,685,411,689,391,697,383,
+                 711,383,729,367,807,367,833,393,833,409,839,423,837,437,847,453,839,495,847,513,849,635,
+                 859,647,875,649,879,643,879,619,891,599,885,561,895,537,895,427,879,407,877,381,863,359,
+                 843,339,825,333,809,321,745,321,725,337,677,337,669,325,671,265,655,245,655,207,661,183,
+                 653,165],
+                [1019,335,1009,341,1003,373,1009,395,1009,469,993,491,993,515,999,535,997,549,1009,571,997,613,
+                 1011,637,1033,655,1049,635,1039,587,1045,569,1043,553,1055,533,1053,517,1045,507,1045,495,1055,473,
+                 1055,453,1041,429,1041,413,1055,393,1055,363,1037,339],
+                [1007,211,1003,219,1009,231,1009,247,1019,255,1037,251,1041,239,1039,215,1033,209],
+                [1387,339,1367,337,1349,325,1311,323,1285,337,1257,337,1237,353,1209,353,1193,337,1175,337,1169,343,
+                 1169,379,1159,401,1165,439,1155,453,1153,469,1169,489,1169,585,1163,603,1169,615,1169,635,1183,651,
+                 1195,653,1199,649,1201,625,1211,595,1205,573,1211,539,1199,521,1199,475,1215,453,1217,413,1239,383,
+                 1255,379,1269,367,1335,367,1373,399,1377,423,1393,439,1395,627,1415,645,1435,631,1439,619,1439,555,
+                 1427,535,1427,521,1439,503,1433,475,1439,455,1439,427,1423,407,1421,375],
+                [1609,337,1537,409,1537,439,1521,459,1523,475,1531,485,1523,525,1535,543,1539,579,1553,601,1593,639,
+                 1609,639,1623,655,1717,657,1747,653,1771,637,1819,583,1825,557,1839,537,1839,455,1821,437,1817,423,
+                 1819,409,1781,355,1753,337,1735,335,1717,321,1659,321,1639,337],
+                [1701,355,1719,367,1751,371,1759,381,1765,407,1793,439,1793,541,1773,577,1723,623,1653,625,1623,609,
+                 1583,569,1583,509,1579,489,1567,473,1567,455,1581,435,1583,407,1607,383,1635,367,1665,367,1691,355],
+                [1943,337,1935,349,1937,475,1923,499,1923,509,1933,523,1927,559,1937,579,1931,599,1931,617,1937,633,
+                 1955,645,1965,643,1973,633,1967,617,1967,517,1973,505,1971,491,1983,467,1983,425,1999,407,1999,391,
+                 2035,367,2121,367,2141,383,2145,393,2161,409,2161,649,2167,655,2201,655,2207,649,2207,443,2191,409,
+                 2175,391,2175,375,2153,353,2127,337,2037,337,2023,349,2007,353,1995,367,1989,367,1961,337],
+                [2423,321,2409,325,2375,349,2359,353,2321,391,2319,403,2305,423,2303,467,2291,485,2293,533,2305,551,
+                 2307,587,2375,655,2387,657,2409,671,2485,671,2507,655,2521,655,2607,569,2607,537,2613,521,2613,503,
+                 2607,489,2607,423,2591,409,2587,393,2565,371,2559,359,2537,339,2497,335,2459,321],
+                [2409,367,2489,367,2529,393,2559,445,2561,549,2545,569,2541,593,2499,623,2427,625,2409,609,2391,609,
+                 2351,569,2349,525,2335,501,2337,461,2351,441,2351,423],
+                [3165,391,3153,379,3147,361,3127,353,3111,337,3087,337,3065,331,3015,337,2977,381,2969,381,2953,369,
+                 2935,369,2919,353,2905,349,2889,337,2805,337,2777,353,2751,355,2743,353,2733,339,2723,337,2705,359,
+                 2705,499,2699,519,2699,537,2705,551,2705,633,2715,641,2727,641,2749,611,2749,597,2737,579,2737,563,
+                 2747,551,2751,537,2751,511,2745,491,2751,473,2751,409,2777,387,2795,381,2809,367,2873,367,2897,391,
+                 2913,421,2913,613,2929,631,2933,643,2941,645,2955,639,2961,625,2957,555,2959,441,2975,425,2975,391,
+                 2979,383,3015,383,3031,369,3041,367,3097,383,3119,413,3121,439,3133,459,3131,473,3137,493,3137,521,
+                 3131,535,3131,553,3137,565,3135,643,3143,655,3161,655,3167,649,3167,523,3179,503,3183,483,3183,459,
+                 3167,437],
+                [3367,337,3351,349,3337,353,3319,369,3305,369,3283,397,3281,423,3265,443,3265,565,3281,583,3281,599,
+                 3297,617,3321,635,3337,639,3349,653,3367,655,3387,671,3401,671,3415,665,3433,665,3445,671,3477,671,
+                 3503,649,3503,639,3495,629,3471,627,3449,641,3403,641,3385,625,3371,625,3349,609,3335,609,3311,583,
+                 3311,521,3321,511,3415,511,3431,505,3453,511,3481,511,3541,497,3551,489,3549,429,3523,391,3519,377,
+                 3495,353,3479,351,3465,337,3423,337,3403,331],
+                [3313,429,3329,405,3371,367,3445,367,3489,407,3489,425,3495,443,3481,465,3467,465,3445,481,3433,481,
+                 3413,465,3335,465,3315,445],
+            ])
+        } else if osaki {
+            ctx.setFillColor(rgb(1,0.98,0.96).cgColor)
+            rinkaiOutline(ctx,1660,148,[
+                [391,225,385,231,381,263,369,281,367,339,351,363,309,403,291,429,289,489,293,503,309,525,
+                 327,527,343,541,393,545,405,553,411,553,423,545,459,545,469,547,485,557,491,557,511,545,
+                 581,541,589,531,589,517,563,499,457,497,433,483,389,481,369,463,367,439,371,431,407,399,
+                 421,399,441,383,455,383,473,367,503,367,525,351,563,349,573,341,577,331,577,315,573,307,
+                 565,303,529,303,509,295,471,295,455,289,431,265,429,245,409,225],
+                [791,209,785,217,785,231,805,253,835,257,863,279,835,303,789,307,781,317,769,325,769,347,
+                 793,367,833,365,859,351,913,353,945,375,949,391,959,405,959,427,949,441,945,457,907,495,
+                 887,497,869,513,829,515,807,533,807,539,823,549,843,549,869,543,917,543,937,527,955,525,
+                 1003,481,1009,469,1009,461,1023,441,1021,365,1011,353,1003,335,959,297,959,245,945,229,933,223,
+                 921,211,871,207],
+                [1201,259,1187,273,1185,281,1197,297,1203,313,1213,301,1223,297,1323,299,1333,309,1333,317,1325,325,
+                 1213,327,1205,335,1191,337,1185,343,1185,377,1191,383,1207,383,1217,393,1217,421,1201,439,1203,505,
+                 1225,527,1237,527,1257,543,1289,543,1303,549,1321,549,1335,557,1353,559,1417,557,1439,539,1445,525,
+                 1443,513,1433,499,1415,497,1397,481,1369,481,1355,487,1331,481,1287,481,1265,463,1263,435,1267,425,
+                 1281,413,1273,395,1275,385,1281,379,1333,377,1345,381,1349,387,1349,401,1345,411,1359,421,1363,447,
+                 1375,457,1385,457,1407,441,1409,405,1431,383,1451,381,1487,345,1485,337,1475,327,1471,313,1459,301,
+                 1455,283,1455,249,1445,241,1389,239,1373,227,1351,223,1335,209,1321,209,1307,223,1283,239,1241,241,
+                 1221,257],
+                [1445,289,1445,303,1433,311,1379,309,1371,301,1373,289,1381,283,1429,281],
+                [1851,323,1801,321,1767,289,1743,287,1731,293,1729,379,1725,391,1707,415,1687,417,1673,427,1655,433,
+                 1633,455,1633,505,1657,539,1687,547,1699,557,1717,559,1737,553,1753,543,1765,529,1783,523,1799,511,
+                 1863,513,1871,507,1871,487,1791,409,1791,401,1801,387,1825,381,1849,367,1865,367,1871,361,1877,343,
+                 1863,335],
+                [1699,443,1709,443,1715,453,1733,467,1733,477,1721,485,1709,501,1699,501,1691,489,1675,477,1675,467,
+                 1687,459],
+                [2113,209,2105,213,2097,223,2099,237,2121,241,2153,267,2165,271,2171,277,2171,283,2165,289,2137,289,
+                 2119,305,2093,307,2073,319,2063,331,2063,341,2067,349,2075,353,2101,355,2131,365,2159,365,2187,351,
+                 2231,351,2255,373,2263,391,2257,457,2233,481,2211,495,2195,499,2179,511,2137,513,2119,533,2119,539,
+                 2125,543,2211,541,2223,531,2243,525,2265,511,2303,473,2303,459,2319,439,2319,361,2303,343,2303,327,
+                 2283,307,2263,293,2251,291,2241,283,2241,275,2255,263,2255,231,2249,225,2233,225,2215,209],
+            ])
+            rinkaiOutline(ctx,1660,190,[
+                [163,199,161,279,189,303,323,303,343,309,417,305,433,315,459,323,517,307,535,317,579,319,
+                 593,327,585,335,565,339,491,339,459,333,405,349,393,349,377,337,363,337,345,353,281,353,
+                 267,367,249,369,241,379,241,441,231,465,231,479,239,499,241,551,229,591,239,627,241,793,
+                 257,813,279,815,299,831,439,831,477,857,477,871,439,913,411,927,379,959,359,961,347,975,
+                 329,977,315,991,293,995,265,1025,249,1025,235,1039,219,1041,201,1057,187,1057,179,1063,175,1081,
+                 177,1113,195,1131,215,1165,235,1169,295,1167,309,1153,327,1151,341,1137,361,1133,391,1105,411,1101,
+                 423,1087,441,1085,473,1059,489,1055,535,1009,555,1005,585,975,613,973,629,977,641,997,641,1113,
+                 655,1175,679,1199,759,1199,767,1191,769,1175,783,1159,783,1111,797,1091,799,985,805,973,821,963,
+                 837,973,857,975,869,989,905,1009,953,1051,971,1057,985,1071,999,1071,1033,1103,1047,1103,1065,1119,
+                 1079,1119,1093,1133,1111,1135,1129,1151,1159,1151,1177,1167,1193,1167,1207,1153,1221,1151,1231,1143,1235,1129,
+                 1263,1095,1263,1063,1259,1055,1223,1025,1207,1023,1193,1009,1177,1009,1159,993,1129,993,1115,979,1099,977,
+                 1081,961,1069,959,1039,941,1015,917,997,911,943,855,949,847,967,843,985,831,1121,829,1145,815,
+                 1161,815,1183,793,1187,777,1199,761,1189,709,1199,691,1199,489,1193,473,1197,437,1183,407,1185,379,
+                 1157,353,1093,353,1067,339,1019,337,999,353,941,351,919,337,869,339,859,331,859,325,883,313,
+                 899,317,919,313,947,315,985,303,1017,303,1031,309,1049,309,1063,303,1217,301,1247,281,1247,267,
+                 1263,247,1263,203,1243,179,1111,175,1099,167,1047,171,1033,163,997,163,965,171,953,163,823,161,
+                 783,137,781,117,761,97,729,83,701,81,677,97,663,97,657,103,655,121,615,161,435,163,
+                 415,171,395,167,355,171,333,165,303,175,247,171,231,177,187,177],
+                [405,677,425,659,437,655,457,655,479,669,497,669,521,655,593,657,609,671,607,685,589,697,
+                 547,705,507,705,483,689,457,695,423,695,411,689],
+                [415,503,443,479,567,479,577,487,583,501,573,515,551,529,519,529,497,519,485,519,477,527,
+                 467,527,451,515,431,513],
+                [829,495,841,479,907,479,939,493,949,493,967,483,989,505,981,513,953,509,923,513,841,513,
+                 831,505],
+                [831,671,847,657,1015,655,1027,667,1031,681,1011,703,997,703,981,689,939,689,913,703,871,705,
+                 835,687],
+                [1377,201,1377,281,1393,301,1431,317,1549,313,1569,305,1611,305,1627,315,1657,319,1705,317,1721,305,
+                 1761,303,1791,317,1807,319,1817,317,1831,305,1893,317,1913,317,1925,309,1935,309,1955,317,2007,319,
+                 2027,307,2059,303,2441,303,2457,297,2473,281,2479,263,2481,223,2479,215,2439,177,2057,177,2039,161,
+                 2023,161,2001,139,1999,107,1975,81,1895,81,1861,111,1855,139,1831,161,1771,161,1751,175,1701,175,
+                 1685,171,1677,175,1417,177,1399,183],
+                [1703,853,1677,847,1657,833,1639,833,1623,849,1607,851,1571,887,1555,917,1467,1007,1447,1021,1433,1025,
+                 1395,1061,1391,1085,1395,1115,1433,1151,1459,1153,1511,1151,1545,1119,1559,1119,1677,1001,1681,981,1709,953,
+                 1713,933,1727,921,1725,877],
+                [2329,385,2057,385,2041,375,2015,383,1953,375,1941,381,1913,385,1545,385,1507,405,1499,489,1491,503,
+                 1489,527,1491,545,1503,565,1495,593,1499,611,1495,629,1499,671,1489,697,1489,725,1505,745,1507,779,
+                 1545,799,1831,799,1859,829,1859,891,1871,911,1873,951,1859,995,1857,1047,1847,1057,1817,1063,1787,1061,
+                 1767,1073,1709,1073,1689,1087,1679,1101,1681,1173,1703,1199,1719,1201,1737,1215,1909,1215,1929,1199,1943,1199,
+                 1997,1145,1999,1015,2015,983,2015,921,2001,897,1999,855,2017,819,2039,799,2183,799,2195,803,2217,799,
+                 2295,799,2311,785,2343,783,2351,777,2353,753,2367,725,2367,475,2353,431,2351,407],
+                [1647,537,1657,527,1677,525,1695,513,2199,511,2227,539,2231,565,2227,581,2227,645,2221,655,2199,659,
+                 2185,671,2103,667,2083,673,2021,667,1995,673,1967,659,1927,663,1913,671,1895,671,1883,663,1855,671,
+                 1743,671,1719,657,1657,657,1647,647],
+                [2165,835,2113,889,2115,907,2127,917,2133,935,2147,955,2207,1015,2221,1033,2225,1047,2263,1085,2281,1089,
+                 2309,1115,2327,1119,2343,1135,2371,1149,2407,1151,2445,1115,2449,1095,2463,1081,2461,1061,2395,995,2363,975,
+                 2333,933,2233,833,2197,821],
+                [2675,1115,2713,1151,2805,1151,2825,1135,2851,1135,2871,1119,2887,1117,2905,1103,2923,1101,2937,1087,2955,1085,
+                 2969,1071,2983,1071,3087,967,3089,951,3119,919,3119,905,3133,891,3135,873,3151,855,3151,839,3167,807,
+                 3167,763,3181,745,3183,653,3195,635,3209,621,3221,619,3241,607,3543,605,3569,579,3569,523,3563,489,
+                 3547,481,3411,479,3391,471,3369,479,3313,479,3289,467,3241,479,3143,479,3113,467,3029,471,3021,475,
+                 2987,467,2931,467,2893,475,2861,469,2841,479,2823,479,2809,467,2775,467,2751,479,2635,481,2627,485,
+                 2595,519,2593,549,2609,585,2633,607,2953,609,2965,617,2997,611,3025,627,3041,647,3039,713,3027,735,
+                 3025,791,3011,807,3009,825,2993,841,2991,859,2965,889,2959,907,2919,945,2905,945,2869,977,2851,977,
+                 2825,993,2807,995,2795,1007,2775,1011,2759,1025,2729,1025,2705,1039,2681,1045,2671,1067],
+                [2689,239,2691,257,2703,279,2729,303,3445,303,3471,279,3471,199,3449,177,2731,177,2705,199,2703,217],
+                [3871,145,3851,157,3825,189,3825,1095,3841,1127,3853,1135,3975,1133,3995,1119,4055,1119,4073,1105,4117,1103,
+                 4137,1089,4181,1087,4201,1071,4215,1071,4231,1057,4249,1055,4269,1041,4283,1037,4297,1023,4311,1023,4329,1007,
+                 4343,1007,4359,991,4395,973,4425,943,4441,941,4509,873,4513,855,4561,805,4577,773,4591,759,4591,745,
+                 4605,731,4607,713,4621,699,4625,677,4651,647,4655,631,4685,577,4687,541,4703,519,4705,477,4695,453,
+                 4667,449,4645,433,4611,433,4601,437,4593,455,4577,473,4575,491,4561,505,4559,523,4547,535,4543,563,
+                 4529,583,4527,603,4513,617,4511,635,4501,643,4479,683,4467,693,4463,713,4419,757,4417,773,4409,783,
+                 4373,803,4311,865,4301,867,4281,881,4267,881,4247,897,4233,897,4217,913,4199,915,4185,929,4167,931,
+                 4151,945,4119,947,4101,961,4053,961,4029,975,4007,975,3981,951,3983,921,3969,889,3967,181,3959,165,
+                 3945,161,3925,145],
+                [5065,563,5035,561,4993,599,4993,615,4979,639,4975,721,4961,743,4959,769,4947,787,4945,807,4929,825,
+                 4929,855,4915,869,4913,887,4899,901,4895,923,4865,953,4865,965,4847,989,4849,1017,4905,1071,4921,1071,
+                 4933,1077,4945,1075,4991,1031,5003,1015,5007,1001,5023,985,5037,957,5039,937,5055,919,5055,889,5069,873,
+                 5071,855,5087,835,5087,809,5103,777,5105,707,5119,677,5119,601,5103,579],
+                [5781,81,5671,81,5633,119,5633,133,5617,153,5617,231,5633,265,5649,283,5649,297,5623,321,5431,319,
+                 5407,301,5391,281,5389,239,5377,217,5375,167,5351,145,5273,145,5249,169,5249,265,5235,291,5233,311,
+                 5223,321,4955,321,4917,337,4879,335,4865,343,4863,369,4851,395,4867,429,4889,447,5195,449,5211,459,
+                 5237,465,5243,471,5249,489,5251,1063,5263,1081,5265,1117,5277,1133,5347,1137,5375,1113,5375,1049,5389,1025,
+                 5385,995,5389,985,5391,905,5385,867,5389,859,5391,713,5385,675,5391,647,5391,471,5399,463,5415,463,
+                 5433,447,5683,447,5701,443,5721,431,5735,431,5743,423,5743,329,5805,267,5811,249,5823,233,5823,137,
+                 5809,123,5807,105],
+                [5565,561,5535,587,5537,615,5531,631,5531,649,5537,665,5537,711,5553,747,5555,781,5567,799,5569,839,
+                 5585,857,5587,889,5601,903,5603,915,5631,951,5633,983,5647,997,5651,1017,5685,1053,5715,1071,5737,1055,
+                 5751,1055,5767,1041,5783,1039,5807,1015,5805,989,5775,951,5775,937,5761,923,5759,905,5729,867,5727,841,
+                 5713,827,5711,809,5695,791,5695,761,5679,743,5679,697,5663,679,5663,635,5649,617,5645,581,5625,561],
+                [5687,143,5721,133,5737,143,5749,143,5759,151,5767,203,5753,225,5707,227,5683,215,5673,181,5679,151],
+                [6943,585,6917,559,6599,559,6569,547,6551,547,6527,559,6487,559,6477,555,6423,561,6231,559,6219,555,
+                 6131,559,6113,553,6093,559,5961,561,5951,571,5953,597,5947,615,5947,649,5953,677,5963,687,6901,687,
+                 6933,669,6941,659],
+                [7441,113,7415,115,7395,129,7367,129,7361,135,7359,153,7345,171,7345,823,7351,839,7351,857,7359,871,
+                 7361,999,7355,1015,7355,1033,7361,1049,7361,1113,7389,1137,7449,1135,7471,1113,7473,631,7485,617,7485,589,
+                 7495,575,7571,575,7593,591,7609,591,7629,607,7641,607,7663,621,7685,623,7705,639,7719,639,7737,655,
+                 7751,655,7765,669,7783,671,7799,687,7815,687,7833,703,7851,705,7863,719,7879,719,7893,733,7909,735,
+                 7925,749,7943,751,7959,761,7969,761,7997,747,7999,715,8015,693,8011,671,7987,653,7987,647,8001,635,
+                 7999,627,7993,623,7975,623,7947,593,7927,591,7899,561,7881,561,7869,545,7859,545,7843,561,7819,561,
+                 7783,529,7769,529,7747,513,7725,513,7703,497,7685,495,7671,481,7641,481,7619,465,7593,465,7575,449,
+                 7545,449,7531,435,7511,431,7487,409,7485,391,7471,373,7471,135,7449,115],
+            ])
+            rinkaiOutline(ctx,1660,274,[
+                [4073,193,4035,213,4033,247,4043,255,4101,255,4121,271,4135,271,4161,301,4161,645,4171,655,4203,655,
+                 4223,635,4229,587,4227,571,4239,551,4237,485,4225,465,4229,443,4225,407,4239,389,4237,367,4229,351,
+                 4237,283,4247,271,4265,269,4281,255,4321,253,4343,241,4351,233,4351,217,4343,209,4329,209,4309,193],
+                [4459,337,4387,403,4383,433,4369,455,4369,535,4385,553,4383,581,4399,599,4401,615,4425,639,4437,639,
+                 4455,655,4471,657,4489,671,4585,669,4597,657,4615,655,4649,627,4665,621,4687,599,4689,587,4697,579,
+                 4697,405,4679,385,4651,371,4617,337,4601,335,4581,321,4521,321,4503,335],
+                [4507,383,4557,385,4569,395,4587,401,4609,427,4609,485,4615,501,4609,555,4591,587,4567,609,4521,609,
+                 4503,597,4487,593,4449,529,4449,511,4461,491,4463,425],
+                [4777,191,4753,215,4753,259,4737,281,4737,293,4753,313,4753,359,4735,385,4743,405,4741,575,4721,589,
+                 4737,599,4737,613,4751,629,4757,653,4777,657,4805,655,4815,645,4817,629,4831,615,4831,551,4841,543,
+                 4855,543,4863,549,4879,581,4927,635,4957,655,4989,653,5005,639,5009,621,4993,603,4989,583,4945,539,
+                 4943,491,4927,461,4943,437,4943,423,4967,399,4977,395,4985,381,4985,339,4981,333,4937,335,4889,383,
+                 4871,387,4849,405,4837,405,4831,395,4831,347,4815,327,4817,291,4825,269,4829,231,4817,219,4811,195,
+                 4803,191],
+                [5301,337,5257,337,5235,357,5233,377,5219,397,5217,423,5201,441,5201,473,5177,497,5167,491,5139,455,
+                 5135,439,5121,419,5119,379,5101,357,5075,335,5023,335,5019,339,5013,369,5023,395,5023,407,5055,437,
+                 5057,471,5073,489,5073,517,5087,533,5089,551,5105,567,5107,585,5121,601,5121,669,5105,697,5071,731,
+                 5057,753,5055,773,5065,785,5083,789,5115,781,5181,715,5185,695,5199,681,5201,663,5215,647,5215,633,
+                 5231,615,5231,589,5247,567,5249,541,5275,503,5277,491,5293,467,5295,439,5311,423,5311,347],
+                [5449,321,5431,337,5415,337,5399,349,5381,355,5345,391,5345,405,5329,427,5329,533,5345,553,5347,571,
+                 5361,585,5363,603,5415,653,5463,655,5479,669,5511,669,5531,655,5559,655,5579,639,5593,639,5631,599,
+                 5631,585,5647,567,5649,545,5647,421,5631,393,5631,377,5609,355,5591,351,5577,337,5559,335,5545,321],
+                [5543,383,5567,407,5571,429,5583,445,5585,549,5547,591,5523,595,5505,607,5485,609,5463,593,5445,591,
+                 5425,563,5417,525,5423,501,5423,441,5439,423,5441,405,5465,383],
+                [6115,195,6045,191,5837,193,5825,201,5823,225,5829,237,5879,239,5897,255,5919,257,5937,281,5939,601,
+                 5951,613,5953,633,5961,639,5977,639,5997,617,6001,269,6013,257,6049,253,6071,241,6121,237,6127,229,
+                 6127,209],
+                [6253,323,6229,339,6179,389,6163,413,6159,457,6151,469,6155,493,6149,517,6161,539,6161,567,6195,603,
+                 6211,633,6219,639,6249,641,6265,655,6377,653,6401,629,6399,617,6393,611,6283,609,6225,553,6225,541,
+                 6247,511,6273,509,6297,495,6425,495,6431,489,6433,469,6431,393,6381,341,6361,337,6343,321],
+                [6241,389,6279,367,6313,367,6329,379,6343,383,6353,393,6353,409,6359,421,6355,437,6343,449,6247,449,
+                 6237,437],
+                [6521,177,6497,203,6497,617,6505,635,6535,641,6559,617,6559,521,6571,483,6559,443,6569,389,6559,371,
+                 6559,233,6545,217,6543,185,6533,177],
+                [6715,321,6683,351,6663,355,6645,377,6641,393,6625,409,6625,567,6657,601,6657,613,6663,621,6679,623,
+                 6697,639,6715,641,6729,655,6853,655,6877,635,6879,617,6875,611,6775,609,6729,589,6703,553,6703,519,
+                 6713,511,6729,511,6751,497,6889,495,6911,469,6911,441,6897,411,6895,389,6883,375,6879,361,6855,337,
+                 6841,337,6823,321],
+                [6709,407,6729,381,6737,381,6761,367,6791,367,6829,399,6833,425,6807,449,6729,449,6717,437],
+                [7175,321,7097,321,7077,337,6985,337,6977,343,6975,363,6961,377,6961,645,6977,667,6977,759,6987,769,
+                 7009,767,7021,755,7025,669,7047,645,7061,643,7083,655,7145,653,7159,641,7191,639,7243,593,7261,571,
+                 7265,549,7279,535,7279,441,7265,419,7263,391,7207,337,7195,337],
+                [7097,367,7145,367,7159,371,7183,389,7185,407,7201,429,7201,551,7185,569,7181,583,7157,595,7143,609,
+                 7105,607,7081,595,7041,555,7039,521,7023,499,7025,471,7037,457,7039,425,7055,407,7057,389,7065,383,
+                 7081,381],
+                [7415,323,7401,337,7383,339,7361,365,7349,371,7315,405,7313,421,7299,439,7299,457,7307,469,7301,501,
+                 7313,519,7315,553,7345,585,7353,603,7367,607,7383,623,7411,637,7469,641,7527,639,7541,625,7563,621,
+                 7597,579,7603,553,7629,515,7629,493,7615,471,7615,393,7579,355,7565,351,7545,337,7531,337,7511,321,
+                 7459,319],
+                [7471,357,7515,369,7551,405,7555,441,7569,457,7569,521,7555,549,7551,571,7529,591,7511,595,7495,609,
+                 7443,609,7415,593,7391,567,7391,553,7375,519,7375,441,7391,407,7429,369,7455,365],
+                [7959,273,7929,271,7899,303,7881,309,7865,321,7801,321,7781,337,7719,337,7699,353,7687,373,7695,397,
+                 7681,425,7683,497,7697,521,7697,613,7715,637,7725,637,7741,611,7743,445,7759,423,7759,409,7783,383,
+                 7807,369,7831,367,7853,349,7865,351,7877,365,7895,371,7921,413,7919,551,7923,603,7959,639,8007,639,
+                 8013,635,8013,613,7967,567,7967,505,7955,485,7957,455,7951,429,7967,403,7969,373,7977,367,7993,367,
+                 8009,361,8025,347,8025,341,8011,323,7967,297,7967,285],
+            ])
+            ctx.setFillColor(rgb(0.89,0.90,0.93).cgColor)
+            rinkaiOutline(ctx,54,396,[
+                [279,435,261,447,231,451,195,487,189,507,177,521,175,751,179,791,213,831,253,863,305,867,
+                 367,863,407,839,447,789,449,527,447,519,433,505,429,487,391,451,361,447,343,435],
+                [299,523,329,527,353,553,353,757,327,785,297,785,271,759,269,557,287,531],
+                [391,35,367,57,367,129,363,143,365,179,355,201,355,215,363,231,369,341,377,349,425,349,
+                 431,343,433,327,445,311,447,263,455,255,465,253,495,279,497,295,511,313,513,327,535,349,
+                 587,349,605,331,605,325,591,309,587,283,561,247,559,219,591,183,591,173,603,147,605,121,
+                 593,105,591,87,555,51,545,47,523,47,503,35],
+                [447,121,459,109,503,111,513,119,515,147,503,161,459,163,447,151],
+                [615,435,599,447,567,451,513,503,511,551,521,561,581,561,617,527,663,527,673,537,673,599,
+                 625,651,623,659,595,685,585,703,531,759,529,773,513,791,499,827,509,843,511,855,525,865,
+                 581,865,607,875,655,875,695,869,727,877,749,863,759,861,785,837,779,819,759,799,727,797,
+                 707,787,661,785,653,775,653,765,683,731,687,713,765,631,767,617,781,599,779,523,765,493,
+                 743,467,729,465,711,449,697,449,677,435],
+            ])
+            rinkaiOutline(ctx,1072,378,[
+                [471,675,447,687,425,689,409,703,391,707,323,775,321,791,307,809,303,859,305,1205,317,1227,
+                 323,1257,345,1283,407,1341,439,1345,461,1359,563,1359,583,1345,601,1343,617,1329,631,1327,687,1273,
+                 701,1247,705,1209,717,1193,717,855,705,837,703,795,687,771,687,761,647,721,633,719,601,691,
+                 585,689,567,675],
+                [491,799,537,801,577,841,579,871,587,887,587,909,591,921,591,983,585,1003,591,1033,585,1067,
+                 591,1097,589,1155,579,1175,575,1209,551,1233,535,1235,521,1247,505,1247,485,1233,473,1233,449,1209,
+                 447,1195,431,1171,433,871,445,857,447,839,471,813],
+                [613,51,595,71,593,105,595,503,607,533,619,543,679,543,697,527,703,515,703,379,725,355,
+                 745,353,783,391,785,407,799,423,803,441,817,457,817,471,833,491,833,503,857,535,871,543,
+                 941,541,957,523,959,509,943,485,943,473,927,455,925,439,911,423,911,409,897,393,893,373,
+                 879,355,883,339,927,295,929,281,943,265,947,237,957,215,957,183,945,165,943,135,929,119,
+                 925,103,885,69,855,63,841,51,833,49],
+                [705,167,713,159,729,157,747,145,777,145,793,157,825,161,833,169,847,197,849,211,839,227,
+                 807,257,719,259,703,245],
+                [969,675,947,689,925,689,891,717,873,721,819,777,815,857,821,871,833,877,901,879,917,869,
+                 971,811,989,799,1033,801,1047,813,1061,815,1071,823,1073,837,1087,855,1085,901,1073,921,1049,945,
+                 1031,947,1017,959,1001,961,993,969,991,1043,1003,1065,1013,1071,1033,1073,1053,1087,1063,1087,1089,1113,
+                 1095,1137,1089,1205,1061,1233,975,1235,965,1231,929,1193,927,1179,919,1169,903,1167,885,1155,827,1155,
+                 801,1177,803,1225,815,1241,817,1257,833,1277,833,1287,855,1309,871,1313,909,1343,931,1343,955,1357,
+                 979,1359,1079,1357,1095,1345,1113,1343,1129,1329,1149,1323,1199,1273,1211,1253,1217,1209,1229,1187,1229,1129,
+                 1217,1113,1215,1083,1165,1011,1169,997,1197,967,1199,953,1213,933,1213,807,1201,793,1197,775,1131,707,
+                 1111,703,1095,689,1067,687,1047,675],
+            ])
+            rinkaiOutline(ctx,2089,397,[
+                [251,433,233,447,213,453,197,475,193,487,177,505,173,579,175,767,179,779,191,793,193,807,
+                 235,849,249,849,263,861,327,861,345,849,357,849,391,831,409,813,417,789,429,775,429,519,
+                 417,503,413,485,377,449,357,437,327,431],
+                [295,513,315,515,337,537,339,559,337,753,325,769,315,771,279,769,257,741,257,551],
+                [373,35,353,57,351,257,355,329,363,337,385,347,395,347,409,337,429,311,429,251,437,241,
+                 443,241,479,279,483,297,507,329,537,349,565,337,575,321,571,309,559,295,555,275,545,263,
+                 541,209,543,201,575,163,575,105,571,85,537,49,521,47,499,33],
+                [433,115,449,105,489,111,499,127,495,153,483,161,441,161,431,149,429,123],
+                [621,433,593,459,593,469,577,489,577,501,561,521,561,533,545,555,545,567,533,581,529,599,
+                 515,617,511,645,485,677,479,699,467,711,467,775,487,797,493,799,613,799,637,821,639,839,
+                 655,855,671,863,693,853,715,831,723,811,749,779,751,733,719,691,717,661,701,643,691,639,
+                 645,643,631,669,627,695,621,703,603,707,591,697,591,669,607,647,609,631,623,615,623,601,
+                 637,583,641,555,655,535,655,521,669,505,671,489,687,465,685,447,675,435],
+            ])
+        } else if previous {
+            ctx.setFillColor(muted.cgColor)
+            rinkaiOutline(ctx,22,148,[
+                [405,163,385,183,383,189,385,215,381,225,373,233,369,247,369,297,305,359,305,377,291,397,
+                 289,441,301,457,305,473,331,495,379,495,391,501,413,501,435,509,457,511,535,511,557,497,
+                 581,493,587,487,587,473,575,455,567,449,407,449,391,443,381,435,359,433,351,425,351,391,
+                 389,353,409,349,423,335,439,335,459,319,501,319,521,303,551,303,577,277,575,263,569,257,
+                 553,257,539,251,507,257,455,257,431,233,431,183,411,163],
+                [819,155,811,159,779,163,769,177,771,189,793,207,825,207,845,221,875,223,887,233,887,245,
+                 855,257,791,259,777,271,759,273,737,295,735,305,737,313,743,319,825,319,839,313,853,315,
+                 875,303,903,303,929,327,929,407,887,445,875,447,851,463,791,465,769,487,771,495,791,511,
+                 859,511,871,507,887,495,905,495,919,491,939,477,959,455,961,449,987,423,991,409,991,311,
+                 961,283,957,269,951,261,933,257,921,247,943,219,943,185,935,177,919,177,899,163,841,161,
+                 827,155],
+                [1173,211,1155,227,1151,243,1159,255,1175,255,1191,265,1239,269,1255,253,1355,253,1365,261,1365,269,
+                 1357,275,1257,275,1243,291,1145,293,1137,305,1137,329,1143,335,1155,337,1167,347,1181,353,1187,365,
+                 1185,375,1169,391,1167,437,1171,459,1183,469,1189,481,1199,491,1207,495,1239,495,1259,511,1361,511,
+                 1379,505,1397,489,1395,477,1385,465,1369,465,1355,455,1343,455,1321,465,1289,465,1239,449,1215,423,
+                 1215,405,1221,389,1211,365,1211,357,1229,343,1249,337,1271,339,1283,349,1303,351,1313,363,1313,377,
+                 1335,399,1349,409,1355,409,1375,389,1375,345,1387,335,1419,333,1439,313,1441,307,1439,295,1419,275,
+                 1401,273,1383,279,1373,269,1373,263,1379,255,1399,251,1411,237,1413,229,1407,213,1401,209,1367,209,
+                 1353,195,1333,191,1321,177,1307,171,1289,177,1273,177,1261,193,1241,209],
+                [1807,291,1755,289,1721,257,1699,257,1681,279,1679,367,1657,385,1637,385,1625,389,1617,397,1607,401,
+                 1585,423,1585,473,1625,511,1689,511,1737,461,1767,463,1783,479,1807,477,1815,469,1819,459,1805,437,
+                 1785,429,1777,421,1767,417,1727,375,1727,359,1743,339,1753,335,1797,335,1807,327,1819,309,1815,299],
+                [1635,433,1651,429,1663,435,1667,443,1667,453,1657,465,1641,465,1633,459,1629,447],
+                [2009,277,2001,287,1999,309,2011,321,2105,319,2121,307,2149,303,2169,319,2185,319,2193,327,2193,425,
+                 2167,449,2153,449,2135,465,2087,465,2071,477,2055,481,2033,501,2033,507,2053,517,2071,511,2135,511,
+                 2149,497,2165,495,2187,479,2199,479,2207,471,2211,457,2225,437,2239,425,2241,413,2249,403,2255,387,
+                 2251,361,2239,341,2237,309,2199,273,2075,271,2023,273],
+                [2033,183,2033,201,2039,207,2055,207,2075,223,2159,223,2185,229,2205,219,2205,213,2185,193,2175,189,
+                 2167,181,2155,177,2119,177,2099,163,2059,161,2045,167],
+            ])
+            rinkaiOutline(ctx,22,190,[
+                [181,131,167,151,167,161,175,179,177,219,199,239,481,239,517,243,529,249,543,249,561,241,
+                 587,241,601,251,617,255,625,263,627,291,599,321,319,319,301,307,291,307,263,321,243,343,
+                 241,617,227,639,227,657,241,681,241,711,235,725,239,743,265,767,489,767,497,775,499,787,
+                 483,807,481,825,373,899,361,913,343,915,315,943,297,945,281,961,265,961,251,975,233,977,
+                 215,993,201,993,185,1009,165,1011,161,1017,161,1049,173,1065,179,1083,203,1103,261,1103,279,1087,
+                 321,1067,333,1057,359,1055,425,991,443,989,463,963,481,955,535,897,555,893,581,865,595,861,
+                 607,867,611,877,609,901,625,919,625,1113,639,1131,663,1149,697,1149,719,1125,719,969,735,937,
+                 733,857,741,847,749,847,761,859,779,865,903,989,921,991,951,1021,971,1025,1017,1067,1051,1073,
+                 1081,1103,1147,1101,1165,1081,1171,1065,1191,1037,1191,1019,1161,993,1149,991,1129,977,1111,977,1095,961,
+                 1063,959,1029,927,1017,925,983,901,967,897,953,883,935,879,865,815,841,779,853,767,1111,767,
+                 1117,761,1119,681,1125,665,1123,651,1135,625,1135,601,1129,585,1129,567,1135,553,1135,361,1121,345,
+                 1119,329,1111,321,921,321,895,305,885,307,871,321,777,321,739,295,737,277,757,255,781,239,
+                 801,241,827,255,875,253,885,249,937,253,953,239,995,239,1015,253,1035,253,1071,243,1115,253,
+                 1137,241,1191,239,1199,229,1199,163,1195,153,1187,147,1159,143,1059,143,1051,139,1025,143,1005,135,
+                 947,135,911,145,889,131,865,143,849,143,829,135,763,131,751,121,751,107,735,89,735,71,
+                 713,49,679,33,663,33,641,55,639,97,617,129],
+                [335,619,357,593,385,591,405,581,423,589,501,591,517,585,535,589,615,591,625,601,625,647,
+                 597,673,379,673,361,659,345,657,337,651],
+                [345,439,359,415,615,415,625,425,627,465,625,473,599,497,379,497,351,473],
+                [735,601,745,591,763,589,779,575,793,577,809,591,835,591,857,575,881,589,955,585,971,591,
+                 1017,591,1025,601,1025,649,999,673,759,673,735,649],
+                [733,445,761,415,999,415,1025,439,1025,469,999,497,757,497,745,493,737,483],
+                [1609,817,1559,817,1489,893,1475,901,1447,941,1429,947,1367,1009,1347,1019,1329,1047,1349,1073,1379,1101,
+                 1387,1105,1433,1101,1535,999,1539,985,1583,951,1595,935,1599,919,1613,905,1617,885,1641,859,1631,839],
+                [1343,169,1345,247,1353,255,1371,257,2181,255,2203,261,2219,255,2361,255,2373,233,2371,219,2383,201,
+                 2361,161,2335,159,2309,145,2259,147,2237,155,2203,159,2097,161,2087,159,2073,147,1957,147,1941,151,
+                 1919,137,1917,119,1909,107,1913,85,1905,73,1903,55,1895,49,1831,51,1809,73,1809,119,1783,145,
+                 1385,145,1369,159,1351,161],
+                [2249,371,2187,363,2165,363,2157,367,2051,363,2031,355,1901,353,1881,359,1821,353,1751,355,1739,363,
+                 1713,353,1481,353,1457,375,1457,485,1447,539,1457,557,1457,585,1451,599,1457,639,1455,665,1443,679,
+                 1441,693,1457,715,1455,725,1459,733,1477,741,1511,735,1557,735,1573,741,1611,735,1783,735,1809,761,
+                 1809,951,1793,987,1793,1033,1783,1041,1637,1043,1617,1063,1617,1105,1621,1125,1639,1151,1737,1153,1749,1161,
+                 1765,1157,1803,1161,1815,1153,1833,1151,1845,1137,1863,1131,1885,1115,1887,1081,1893,1065,1887,985,1901,961,
+                 1903,905,1893,881,1893,869,1903,855,1903,759,1911,751,1957,745,2013,749,2059,735,2103,735,2125,751,
+                 2145,749,2175,737,2185,737,2199,749,2231,751,2255,729,2255,377],
+                [1551,489,1555,479,1573,463,2135,463,2161,489,2161,617,2137,641,1577,641,1551,615],
+                [2069,819,2047,843,2051,875,2079,903,2081,921,2127,967,2131,987,2187,1041,2219,1057,2229,1069,2249,1083,
+                 2263,1087,2285,1105,2297,1103,2323,1075,2347,1057,2351,1047,2349,1029,2293,975,2275,963,2263,961,2225,921,
+                 2221,903,2201,883,2183,879,2161,857,2159,839,2121,803,2105,801,2091,815],
+                [2595,1083,2617,1105,2649,1113,2665,1103,2681,1103,2725,1089,2749,1073,2777,1071,2789,1057,2807,1055,2825,1039,
+                 2841,1039,2855,1023,2891,1005,2915,975,2943,953,2959,933,2959,919,2991,889,2993,869,3009,837,3023,825,
+                 3023,807,3031,789,3033,759,3039,747,3039,727,3051,711,3055,693,3055,617,3069,601,3071,583,3077,577,
+                 3153,575,3173,565,3185,565,3209,575,3385,573,3409,561,3431,561,3441,549,3437,469,3431,465,3269,463,
+                 2869,465,2787,463,2765,455,2739,455,2697,465,2677,453,2661,455,2639,449,2571,449,2531,467,2527,473,
+                 2527,531,2531,543,2549,559,2567,559,2581,565,2595,561,2635,565,2649,559,2677,559,2701,565,2727,559,
+                 2753,573,2781,573,2801,565,2815,565,2835,573,2951,575,2961,587,2961,663,2957,679,2945,697,2945,745,
+                 2915,797,2913,825,2899,837,2895,857,2827,927,2807,931,2779,959,2761,961,2743,977,2713,977,2695,993,
+                 2667,993,2647,1009,2617,1009,2599,1025,2587,1027,2577,1045,2593,1065],
+                [3359,181,3337,161,3067,161,3039,151,3025,151,2997,161,2821,159,2813,155,2789,161,2745,161,2717,155,
+                 2693,161,2637,159,2625,167,2625,247,2633,255,2681,255,2707,261,2731,255,2783,255,2843,265,2853,257,
+                 2865,255,2891,265,2909,255,2951,255,2967,261,3005,261,3037,271,3055,269,3073,261,3093,265,3129,261,
+                 3147,271,3205,271,3223,265,3241,265,3255,271,3323,271,3341,261,3347,233,3359,215],
+                [4559,455,4523,433,4489,433,4483,437,4481,469,4465,491,4465,505,4453,521,4447,539,4433,555,4433,569,
+                 4421,585,4417,601,4401,619,4401,633,4369,663,4351,699,4337,713,4337,729,4305,759,4305,775,4295,785,
+                 4281,785,4267,799,4249,805,4241,823,4215,849,4201,849,4185,865,4167,867,4135,897,4119,897,4101,913,
+                 4077,915,4057,929,4041,929,4021,945,3993,945,3961,961,3929,961,3905,975,3875,975,3863,965,3847,961,
+                 3823,933,3823,887,3833,865,3833,853,3823,841,3823,781,3837,753,3837,739,3825,723,3823,701,3827,681,
+                 3837,667,3833,631,3839,617,3839,153,3831,145,3751,145,3745,151,3745,201,3739,215,3745,257,3745,425,
+                 3729,443,3731,495,3743,527,3743,541,3729,565,3739,593,3729,653,3729,729,3735,743,3729,765,3731,1093,
+                 3749,1103,3815,1103,3849,1087,3909,1087,3929,1071,3991,1071,4005,1057,4025,1055,4045,1041,4087,1039,4101,1025,
+                 4119,1023,4133,1009,4151,1003,4185,975,4199,975,4217,959,4233,959,4247,945,4265,943,4297,909,4347,871,
+                 4351,857,4383,823,4383,809,4415,777,4419,761,4447,729,4451,713,4479,681,4481,669,4497,643,4525,617,
+                 4527,583,4541,563,4543,539,4559,509],
+                [4949,561,4903,561,4883,581,4881,651,4865,681,4865,725,4849,755,4849,791,4833,807,4831,819,4817,839,
+                 4815,859,4773,905,4769,919,4737,953,4737,969,4727,981,4727,987,4737,999,4737,1015,4777,1055,4809,1055,
+                 4847,1017,4849,1005,4875,967,4879,951,4895,937,4897,925,4909,909,4911,873,4927,853,4927,825,4943,809,
+                 4943,793,4957,771,4959,693,4973,667,4975,583],
+                [5239,145,5161,145,5153,153,5153,165,5139,181,5139,195,5153,219,5153,281,5141,297,5137,313,5121,325,
+                 5049,321,5031,333,5005,337,4975,323,4919,321,4883,337,4849,321,4793,321,4769,339,4753,361,4753,409,
+                 4795,431,5111,431,5139,457,5143,471,5141,485,5153,507,5147,535,5153,555,5153,617,5141,633,5141,647,
+                 5151,661,5153,675,5151,691,5137,711,5137,759,5151,781,5151,801,5143,817,5151,861,5137,883,5137,903,
+                 5151,917,5151,925,5141,939,5139,977,5143,983,5141,997,5147,1023,5137,1045,5137,1067,5143,1081,5141,1095,
+                 5159,1119,5175,1125,5233,1119,5243,1111,5247,1089,5245,1069,5231,1049,5231,1033,5245,1017,5245,1005,5233,987,
+                 5231,923,5243,901,5241,887,5247,871,5247,859,5231,837,5231,743,5245,723,5247,683,5233,667,5231,651,
+                 5243,629,5235,587,5247,565,5247,455,5271,431,5609,431,5615,425,5617,405,5615,343,5609,337,5589,335,
+                 5571,323,5557,323,5541,333,5495,331,5471,337,5289,337,5247,297,5247,153],
+                [5447,561,5427,577,5419,619,5425,633,5425,677,5439,701,5441,727,5455,751,5459,787,5473,807,5473,823,
+                 5485,841,5483,857,5491,899,5503,927,5507,949,5521,965,5521,983,5533,1001,5537,1017,5553,1027,5575,1055,
+                 5591,1055,5611,1041,5629,1035,5661,1005,5663,985,5631,953,5617,931,5615,919,5599,903,5597,877,5587,865,
+                 5581,845,5551,793,5551,757,5535,729,5535,667,5519,645,5519,585,5497,561],
+                [5609,75,5593,81,5577,81,5547,99,5525,139,5531,147,5543,149,5563,129,5591,111,5625,111,5665,151,
+                 5665,217,5627,255,5617,257,5579,241,5561,241,5533,211,5533,199,5529,195,5523,197,5517,215,5521,235,
+                 5547,269,5589,285,5603,297,5611,297,5629,279,5665,267,5695,233,5711,203,5709,157,5699,145,5691,121,
+                 5673,113,5643,83],
+                [5827,589,5827,603,5841,617,5839,661,5843,669,5851,673,5889,673,5909,685,5945,681,5961,687,6137,687,
+                 6171,675,6221,685,6241,671,6251,673,6267,687,6507,687,6527,677,6539,677,6555,687,6583,687,6605,673,
+                 6621,671,6647,677,6679,675,6699,687,6807,687,6815,679,6817,587,6791,565,6777,561,6637,561,6619,571,
+                 6567,567,6551,561,6467,563,6459,567,6431,561,6355,563,6347,567,6329,561,5893,561,5881,567,5853,569,
+                 5837,577],
+                [7335,129,7301,131,7287,151,7273,157,7265,181,7265,407,7259,421,7265,439,7265,459,7255,481,7255,495,
+                 7265,517,7265,651,7255,671,7255,683,7265,697,7265,711,7259,729,7261,757,7251,783,7251,797,7263,813,
+                 7265,853,7255,869,7261,903,7249,923,7249,935,7261,953,7253,969,7255,999,7249,1011,7249,1031,7261,1051,
+                 7249,1081,7255,1097,7255,1133,7259,1143,7269,1151,7335,1151,7341,1147,7353,1119,7349,1091,7355,1067,7343,1049,
+                 7343,1015,7357,995,7359,887,7347,871,7349,851,7359,827,7359,811,7353,795,7359,779,7359,663,7353,633,
+                 7359,619,7359,579,7369,563,7435,555,7451,573,7475,577,7523,605,7559,607,7593,639,7625,655,7641,655,
+                 7655,671,7673,671,7687,687,7709,701,7729,707,7741,717,7777,723,7785,731,7799,735,7815,751,7843,753,
+                 7861,771,7869,771,7903,743,7903,729,7919,709,7917,693,7875,653,7869,625,7847,623,7833,607,7801,607,
+                 7789,593,7769,591,7753,575,7721,575,7707,559,7689,559,7675,543,7657,543,7641,527,7609,527,7595,511,
+                 7577,511,7565,495,7553,495,7541,509,7511,485,7495,481,7475,467,7437,463,7417,449,7399,447,7383,433,
+                 7367,433,7359,423,7359,331,7365,315,7359,297,7359,153],
+            ])
+            rinkaiOutline(ctx,22,274,[
+                [411,147,375,151,361,145,149,147,133,157,121,175,129,199,139,207,209,209,241,231,241,249,
+                 247,263,247,281,241,293,241,521,227,541,231,571,225,597,233,607,247,611,263,623,279,619,
+                 303,585,303,265,311,235,321,225,343,219,361,207,427,205,431,199,431,167],
+                [679,289,637,287,617,273,585,273,565,289,535,289,523,303,505,305,497,313,493,327,465,359,
+                 463,371,451,389,451,521,465,539,465,553,495,587,499,597,509,605,521,607,537,623,629,623,
+                 647,609,683,605,733,555,765,491,767,419,751,393,751,375,737,361,735,343],
+                [567,335,633,335,689,391,689,451,699,469,689,489,689,505,659,533,655,555,617,577,589,575,
+                 569,561,549,559,527,537,527,519,511,501,513,403,523,391,529,373],
+                [853,135,837,145,817,169,817,357,801,389,801,423,807,439,805,455,817,475,815,489,803,501,
+                 803,515,817,535,817,599,839,623,859,621,879,599,879,505,889,495,921,495,929,503,931,515,
+                 945,537,973,569,977,583,997,605,1015,611,1025,621,1035,621,1053,603,1055,593,1039,569,1037,549,
+                 993,507,979,487,975,457,961,441,959,425,961,413,977,389,1037,331,1039,295,1033,289,999,291,
+                 979,311,977,327,971,335,953,341,935,365,917,371,907,385,901,385,893,377,879,347,879,151,
+                 859,135],
+                [1353,305,1325,303,1311,309,1283,341,1281,407,1267,421,1265,439,1249,455,1245,471,1227,491,1221,491,
+                 1201,467,1199,441,1183,425,1183,409,1169,387,1167,363,1151,343,1151,327,1129,305,1099,303,1091,307,
+                 1089,343,1105,363,1105,391,1119,405,1121,425,1135,445,1137,485,1153,507,1155,523,1169,537,1169,571,
+                 1185,601,1185,613,1169,633,1169,649,1153,665,1149,679,1125,691,1105,711,1095,735,1095,747,1121,765,
+                 1133,767,1161,751,1197,715,1203,697,1227,663,1233,645,1247,633,1249,621,1263,599,1263,583,1279,569,
+                 1279,537,1295,517,1295,491,1311,471,1311,455,1325,435,1327,409,1343,391,1345,349,1357,335,1361,323,
+                 1359,311],
+                [1497,289,1463,317,1445,323,1409,359,1409,375,1393,393,1393,533,1421,569,1427,587,1461,621,1479,623,
+                 1499,639,1575,639,1591,625,1609,623,1625,607,1641,607,1665,581,1679,553,1695,533,1695,379,1645,325,
+                 1603,291],
+                [1535,335,1559,335,1577,351,1601,355,1633,393,1633,473,1619,495,1615,531,1595,559,1565,577,1509,575,
+                 1471,535,1469,511,1455,475,1455,453,1465,429,1471,375,1493,353],
+                [1887,163,1865,175,1855,189,1857,201,1879,223,1957,221,1967,225,1985,247,1985,377,1975,401,1975,415,
+                 1985,447,1975,511,1985,537,1985,609,1991,617,2005,619,2031,597,2031,283,2047,261,2047,231,2055,223,
+                 2135,223,2157,205,2161,189,2157,179,2149,175,2123,177,2105,163],
+                [2313,289,2299,303,2279,305,2265,319,2251,323,2227,353,2221,375,2195,405,2193,517,2209,539,2213,567,
+                 2247,607,2275,609,2295,623,2313,625,2329,639,2367,637,2393,623,2423,619,2431,607,2429,597,2423,593,
+                 2389,591,2311,593,2283,563,2267,561,2255,551,2241,531,2239,507,2269,477,2359,479,2375,469,2403,477,
+                 2437,475,2463,453,2463,407,2449,387,2447,361,2393,305,2363,305,2345,289],
+                [2255,377,2279,351,2297,351,2319,337,2343,335,2363,351,2377,351,2401,375,2401,411,2377,433,2281,433,
+                 2253,405],
+                [2565,159,2551,161,2545,167,2545,281,2529,313,2529,599,2547,621,2557,625,2569,623,2577,611,2575,541,
+                 2589,513,2589,495,2581,479,2581,469,2591,451,2591,409,2585,393,2585,375,2575,355,2575,301,2585,283,
+                 2581,257,2589,241,2591,217,2585,201,2587,187,2573,163],
+                [2743,305,2727,321,2713,325,2705,345,2675,373,2673,405,2657,425,2657,503,2671,525,2673,567,2727,623,
+                 2743,623,2761,639,2851,637,2885,617,2883,611,2855,607,2839,593,2779,593,2761,577,2745,573,2719,553,
+                 2719,499,2729,483,2743,479,2907,479,2919,475,2929,457,2927,393,2911,375,2911,361,2855,305],
+                [2879,401,2879,411,2857,433,2739,433,2729,429,2721,419,2719,377,2729,367,2743,363,2759,351,2811,345,
+                 2825,351,2841,351],
+                [3203,307,3143,305,3123,319,3093,321,3067,333,3039,319,3019,319,3009,327,3009,345,3003,357,3009,387,
+                 2993,411,3007,491,2993,519,2995,543,3007,565,3007,591,2995,613,3005,679,2995,691,2993,711,2997,727,
+                 3017,753,3029,753,3039,745,3039,663,3043,649,3063,623,3097,623,3115,639,3175,639,3195,623,3227,621,
+                 3263,585,3263,571,3279,551,3281,525,3295,505,3295,457,3279,437,3279,379,3233,325],
+                [3097,351,3177,351,3193,363,3207,367,3217,377,3221,391,3233,407,3233,535,3219,549,3213,567,3189,593,
+                 3095,593,3055,551,3055,409,3071,393,3071,375],
+                [3465,305,3443,319,3431,321,3413,337,3399,337,3379,359,3377,375,3361,391,3361,405,3345,425,3347,545,
+                 3361,569,3391,599,3397,615,3419,625,3433,639,3543,639,3557,625,3579,621,3629,571,3633,541,3647,515,
+                 3647,439,3633,419,3629,373,3591,337,3577,333,3539,307],
+                [3465,351,3529,351,3541,365,3559,371,3571,395,3585,407,3585,535,3571,549,3567,569,3543,593,3527,593,
+                 3509,609,3479,609,3467,595,3449,589,3423,567,3419,553,3407,537,3405,509,3391,487,3393,447,3407,425,
+                 3407,407,3439,371],
+                [3865,321,3815,321,3795,339,3771,339,3747,319,3735,321,3727,331,3729,373,3715,399,3715,417,3727,447,
+                 3727,465,3713,491,3713,601,3717,615,3733,637,3739,637,3759,617,3759,545,3769,511,3761,469,3773,451,
+                 3777,413,3791,391,3815,367,3831,367,3847,353,3867,351,3875,345,3877,333],
+                [3965,255,3953,263,3953,281,3915,319,3895,321,3887,327,3887,333,3937,375,3937,581,3953,601,3955,619,
+                 3975,639,4005,639,4021,649,4033,649,4047,637,4053,615,4025,593,4007,593,3999,585,3997,567,3983,549,
+                 3983,441,3989,425,3991,395,4001,371,4027,351,4057,351,4063,345,4065,333,4057,321,4009,317,4001,307,
+                 3999,295,3983,279,3983,263,3973,255],
+            ])
+        } else {
+            ctx.setFillColor(rgb(0.92,0.94,0.94).cgColor)
+            // Ticket Gate
+        rinkaiOutline(ctx,1900,148,[
+                [2139,143,2129,153,2127,171,2125,387,2129,423,2141,439,2145,455,2165,475,2173,479,2183,479,2205,493,
+                 2295,493,2313,481,2341,477,2371,453,2413,407,2417,377,2429,361,2431,353,2427,341,2407,323,2393,323,
+                 2369,345,2367,359,2355,375,2353,389,2327,417,2313,419,2295,433,2241,435,2215,431,2189,405,2187,357,
+                 2179,337,2179,327,2187,313,2189,295,2191,157,2189,151,2179,143],
+                [2681,161,2661,177,2653,177,2639,187,2595,231,2593,245,2579,265,2573,311,2573,353,2579,407,2613,445,
+                 2631,449,2651,461,2667,459,2681,449,2713,445,2735,423,2735,411,2749,393,2753,375,2765,361,2767,331,
+                 2781,309,2785,233,2805,209,2821,207,2839,221,2853,223,2865,235,2867,247,2881,265,2885,301,2881,359,
+                 2867,375,2863,391,2839,415,2825,417,2807,431,2763,433,2739,453,2737,465,2741,475,2751,481,2767,485,
+                 2787,485,2837,479,2857,465,2873,463,2919,419,2943,387,2945,351,2957,325,2957,281,2945,263,2943,237,
+                 2939,229,2921,207,2871,161,2855,159,2839,147,2743,145,2727,147,2693,161],
+                [2709,221,2721,231,2719,311,2707,329,2705,345,2689,363,2689,373,2685,379,2671,387,2647,387,2639,379,
+                 2625,343,2625,331,2637,311,2639,283,2669,243,2683,235,2695,223],
+                [3177,163,3149,185,3113,221,3089,251,3087,277,3075,297,3075,375,3087,395,3087,405,3091,413,3119,441,
+                 3131,449,3175,451,3203,447,3223,433,3247,407,3247,397,3263,375,3263,363,3275,339,3279,323,3281,281,
+                 3293,265,3295,257,3295,231,3315,211,3333,209,3349,219,3379,249,3389,269,3391,339,3379,359,3377,375,
+                 3337,415,3323,417,3303,431,3255,435,3249,441,3249,471,3259,481,3295,483,3333,479,3355,465,3383,461,
+                 3427,421,3439,403,3439,393,3453,375,3457,327,3455,253,3439,227,3439,217,3387,165,3379,161,3355,159,
+                 3335,147,3229,145,3205,159],
+                [3205,221,3211,223,3229,245,3229,255,3219,279,3217,307,3203,333,3203,349,3199,363,3175,387,3157,387,
+                 3147,383,3137,367,3135,303,3149,281,3151,265,3187,227],
+                [3819,133,3795,129,3783,131,3775,141,3775,151,3761,171,3759,185,3747,193,3689,195,3679,185,3671,169,
+                 3645,149,3633,151,3619,165,3619,255,3617,263,3603,279,3597,299,3585,315,3583,389,3585,407,3621,445,
+                 3657,457,3677,449,3703,447,3727,433,3739,431,3759,407,3759,395,3773,377,3777,359,3791,343,3791,331,
+                 3805,311,3809,277,3831,255,3847,255,3889,297,3889,373,3881,385,3845,417,3833,417,3811,429,3795,433,
+                 3747,435,3745,455,3763,477,3779,481,3825,479,3853,467,3877,463,3907,439,3949,391,3951,287,3935,263,
+                 3935,253,3931,245,3911,225,3895,221,3867,197,3843,189,3825,165,3825,145],
+                [3667,333,3675,333,3685,347,3699,359,3699,377,3677,403,3667,403,3643,379,3643,357],
+                [3743,253,3749,261,3749,283,3745,291,3735,299,3731,319,3725,323,3715,323,3707,313,3707,287,3719,273,
+                 3721,263,3729,253],
+            ])
+            // Ticket Gate
+        rinkaiOutline(ctx,1900,190,[
+                [1857,231,1855,295,1859,313,1869,319,2239,319,2277,323,2291,341,2291,357,2279,369,2201,373,1999,373,
+                 1973,383,1945,383,1925,403,1921,411,1919,771,1923,779,1933,785,2131,787,2157,799,2163,807,2163,819,
+                 2139,845,2121,851,2087,881,2059,895,2039,913,2023,917,1995,941,1977,945,1963,957,1943,961,1925,973,
+                 1901,977,1877,993,1867,993,1843,1013,1841,1031,1855,1049,1857,1063,1891,1099,1899,1103,1923,1103,1945,1089,
+                 1965,1085,1979,1075,2019,1059,2043,1039,2061,1033,2089,1009,2103,1007,2121,991,2135,989,2201,929,2215,925,
+                 2269,877,2283,881,2289,891,2289,1109,2299,1121,2311,1121,2327,1131,2359,1133,2379,1121,2391,1119,2399,1111,
+                 2403,999,2411,977,2413,891,2427,877,2443,881,2471,909,2505,929,2537,959,2567,975,2599,1005,2617,1009,
+                 2677,1051,2695,1055,2715,1071,2725,1071,2747,1087,2803,1091,2837,1057,2847,1041,2849,1001,2825,977,2809,975,
+                 2791,961,2775,959,2757,945,2745,945,2725,931,2699,925,2681,913,2663,909,2631,881,2613,877,2585,851,
+                 2563,843,2541,819,2541,805,2571,785,2771,783,2783,775,2785,761,2797,743,2799,431,2795,391,2759,371,
+                 2595,373,2441,369,2429,357,2429,343,2461,319,2839,317,2861,299,2865,279,2865,237,2845,213,2835,209,
+                 2443,209,2429,197,2429,187,2417,169,2415,139,2411,133,2403,129,2329,129,2307,149,2305,181,2279,209,
+                 1901,211,1879,223,1867,223],
+                [2031,655,2041,639,2055,637,2073,625,2265,625,2291,653,2289,677,2281,687,2219,691,2057,691,2037,673],
+                [2041,497,2047,485,2059,477,2273,477,2283,481,2291,491,2291,515,2283,527,2265,531,2059,531,2045,519],
+                [2415,649,2421,641,2439,637,2457,625,2663,625,2675,639,2675,669,2663,687,2439,689,2419,673],
+                [2417,503,2441,477,2501,477,2519,467,2625,465,2649,477,2663,477,2675,489,2675,517,2667,527,2655,531,
+                 2441,529],
+                [3187,831,3201,871,3209,877,3399,879,3411,889,3411,917,3395,937,3393,951,3353,993,3285,997,3265,1005,
+                 3239,1007,3221,1029,3219,1043,3233,1095,3245,1103,3547,1101,3629,1089,3845,1085,3883,1073,3989,1071,4041,1121,
+                 4085,1119,4103,1105,4119,1101,4137,1085,4143,1069,4127,1047,4125,1033,4001,907,3997,889,4013,877,4169,875,
+                 4205,839,4205,809,4181,783,3213,785,3201,793,3199,807],
+                [3281,169,3281,229,3293,239,3617,239,3633,249,3635,261,3619,275,3305,275,3285,287,3241,289,3231,299,
+                 3229,321,3219,347,3219,503,3237,527,3261,531,3315,529,3331,517,3341,503,3343,393,3361,373,3373,367,
+                 3623,367,3647,391,3647,611,3641,619,3617,625,3293,627,3281,635,3267,669,3285,717,3407,721,3731,717,
+                 4081,719,4107,715,4127,695,4127,645,4103,625,3773,625,3759,615,3757,593,3761,551,3761,409,3773,389,
+                 3775,375,3785,367,4055,367,4067,381,4067,485,4079,507,4081,521,4089,527,4163,527,4173,521,4179,487,
+                 4177,463,4189,439,4189,313,4169,287,4135,275,3787,275,3777,267,3779,257,3805,239,4105,237,4135,223,
+                 4141,215,4143,177,4133,161,4103,157,4089,149,4039,147,3415,149,3401,157,3301,159],
+                [3391,543,3393,569,3417,589,3567,589,3589,577,3599,565,3599,533,3591,521,3577,513,3417,513,3399,527],
+                [3391,425,3391,453,3415,477,3573,477,3599,455,3601,447,3597,419,3577,403,3415,403],
+                [3525,971,3531,957,3551,935,3557,915,3593,879,3851,877,3879,879,3889,889,3873,917,3873,937,3887,963,
+                 3887,969,3879,977,3803,979,3781,991,3545,993],
+                [3805,541,3807,567,3819,577,3895,577,3933,589,3945,587,3961,577,3999,575,4011,565,4015,551,4013,533,
+                 3991,513,3819,515,3809,523],
+                [3807,425,3807,455,3833,477,3971,477,3993,465,4007,463,4015,453,4017,433,4015,423,3991,401,3833,403],
+            ])
+            // Ticket Gate
+        rinkaiOutline(ctx,1900,274,[
+                [1125,163,1081,159,1003,161,983,175,965,179,949,193,937,195,915,217,911,233,897,251,895,321,
+                 901,347,953,399,965,403,1001,429,1027,431,1051,447,1061,447,1089,475,1089,485,1103,505,1103,519,
+                 1081,561,1063,577,1049,579,1033,591,967,591,951,579,919,575,895,579,885,591,881,609,885,619,
+                 905,637,935,641,953,651,1031,653,1055,643,1089,639,1135,603,1169,565,1169,553,1181,531,1181,489,
+                 1169,457,1151,435,1151,427,1125,401,1095,383,1013,351,973,309,973,269,1013,227,1049,221,1101,225,
+                 1145,223,1153,213,1153,185],
+                [1255,147,1249,157,1245,427,1237,447,1235,529,1237,593,1247,617,1247,629,1259,639,1289,639,1311,617,
+                 1313,447,1325,423,1331,391,1353,369,1367,367,1385,353,1415,353,1459,393,1471,421,1473,631,1483,639,
+                 1527,639,1537,627,1547,593,1549,407,1539,393,1535,361,1521,343,1519,329,1501,311,1479,303,1463,291,
+                 1389,289,1361,305,1339,307,1331,303,1325,293,1325,169,1301,143],
+                [1657,301,1637,307,1631,327,1629,443,1621,463,1619,599,1631,617,1635,635,1641,639,1675,639,1691,629,
+                 1697,605,1699,465,1709,437,1709,329,1691,305,1683,301],
+                [1639,177,1631,191,1633,231,1641,239,1685,241,1707,221,1711,213,1709,197,1679,167,1665,165],
+                [2041,307,2025,303,2005,289,1941,287,1913,291,1893,305,1867,307,1839,299,1801,303,1793,309,1789,323,
+                 1789,449,1779,475,1779,611,1795,635,1801,639,1831,639,1855,617,1857,427,1869,409,1871,393,1893,369,
+                 1911,365,1931,351,1957,351,1987,369,1997,379,2003,407,2015,425,2013,533,2017,619,2029,631,2047,639,
+                 2061,635,2081,617,2093,551,2093,393,2081,375,2075,341],
+                [2389,289,2345,285,2265,289,2251,301,2225,311,2161,379,2159,407,2145,427,2143,475,2147,519,2159,537,
+                 2163,565,2183,591,2213,619,2229,623,2249,637,2301,643,2375,637,2397,623,2405,623,2433,599,2465,565,
+                 2477,545,2481,507,2493,489,2493,425,2481,407,2479,377,2465,359,2463,345,2419,305,2407,303],
+                [2315,337,2331,339,2345,349,2357,349,2373,361,2399,389,2403,407,2415,425,2415,487,2403,507,2399,537,
+                 2363,573,2347,577,2323,591,2313,591,2295,579,2279,577,2239,539,2223,513,2225,423,2237,407,2241,389,
+                 2277,353,2295,349],
+                [2793,293,2755,285,2683,289,2639,307,2617,305,2599,291,2571,291,2561,299,2559,311,2547,329,2547,615,
+                 2563,633,2571,637,2597,637,2621,615,2625,445,2637,423,2637,399,2641,389,2669,359,2681,351,2695,349,
+                 2741,351,2769,377,2771,421,2781,439,2781,457,2773,479,2779,503,2775,523,2781,545,2781,611,2795,629,
+                 2809,637,2823,637,2843,621,2849,597,2849,507,2859,483,2861,425,2851,403,2845,345],
+                [3157,289,3119,285,3091,275,3061,287,3021,289,2983,319,2967,323,2947,343,2941,363,2929,377,2925,395,
+                 2913,409,2915,535,2927,551,2931,567,2969,607,2999,623,3015,625,3035,639,3127,637,3147,623,3157,623,
+                 3205,593,3245,535,3249,505,3261,487,3261,423,3247,387,3247,377,3233,359,3231,345,3193,307,3179,305],
+                [3065,337,3111,337,3131,351,3167,391,3171,423,3183,443,3183,471,3171,493,3169,519,3149,547,3111,577,
+                 3049,577,3003,533,2993,517,2989,487,2991,411,3007,389,3007,379,3035,351,3045,351],
+                [3319,307,3315,315,3313,609,3321,623,3339,627,3367,625,3389,599,3393,393,3409,371,3431,351,3445,349,
+                 3459,339,3471,339,3495,349,3521,379,3525,417,3523,597,3543,623,3575,625,3597,607,3601,577,3603,423,
+                 3613,407,3615,379,3641,351,3655,349,3673,337,3695,341,3743,393,3745,613,3757,623,3797,623,3805,617,
+                 3821,517,3821,393,3809,375,3805,339,3791,313,3781,305,3773,305,3753,289,3737,287,3717,275,3673,275,
+                 3589,319,3573,305,3561,303,3543,289,3527,287,3505,275,3463,277,3447,287,3431,289,3413,303,3389,305,
+                 3367,289,3339,289],
+                [4009,275,3993,287,3977,289,3959,303,3947,305,3905,345,3903,357,3891,373,3887,393,3875,413,3875,519,
+                 3887,535,3889,551,3961,621,3999,625,4027,637,4135,621,4147,603,4147,585,4139,575,4025,575,4007,563,
+                 3991,561,3953,519,3951,491,3961,479,3987,477,4013,465,4161,465,4175,457,4187,431,4187,413,4177,393,
+                 4175,361,4161,343,4159,329,4131,299,4087,275],
+                [3963,405,3963,389,3969,373,4001,341,4011,335,4029,333,4073,337,4095,357,4099,375,4111,391,4085,417,
+                 3975,417],
+            ])
+            ctx.setFillColor(rgb(0.89,0.90,0.93).cgColor)
+            rinkaiOutline(ctx,41,396,[
+                [221,417,211,423,205,443,161,491,161,759,175,777,177,791,199,813,213,815,233,831,339,831,
+                 365,811,397,777,399,761,415,741,415,493,405,477,385,457,381,445,343,417,313,413],
+                [283,495,301,499,321,519,321,725,293,753,277,751,255,731,253,695,249,685,253,663,249,639,
+                 253,615,253,525,255,519],
+                [357,25,339,65,337,295,349,315,367,323,409,317,415,309,417,257,421,247,435,237,441,239,
+                 463,263,465,279,499,317,523,323,553,319,559,311,559,283,543,261,541,239,529,221,527,203,
+                 561,151,561,137,573,119,573,105,561,89,559,71,543,51,543,41,533,33,519,31,501,17,
+                 393,15],
+                [459,81,481,101,483,119,459,143,445,145,429,133,425,113,437,95,453,81],
+                [601,417,563,455,561,471,547,489,543,507,529,521,529,535,515,551,513,567,497,585,497,597,
+                 481,619,481,633,469,651,465,665,449,683,449,759,473,781,581,783,609,809,609,821,615,829,
+                 641,835,679,833,703,805,705,789,731,763,733,727,721,713,717,695,701,677,701,647,679,625,
+                 615,627,609,639,609,661,587,687,579,687,573,679,575,649,587,637,591,617,607,597,609,569,
+                 621,555,623,541,639,519,639,507,655,487,655,477,671,455,669,429,659,419],
+            ])
+            rinkaiOutline(ctx,1032,377,[
+                [583,689,461,689,439,703,423,705,411,717,393,721,339,775,337,789,321,811,319,919,307,953,
+                 307,1191,319,1207,321,1251,351,1287,355,1303,361,1309,375,1313,407,1341,423,1343,445,1359,507,1363,
+                 581,1359,603,1343,615,1343,669,1299,671,1291,701,1257,703,1241,717,1221,721,1067,721,859,717,817,
+                 687,759,647,719,629,705,603,701],
+                [491,813,557,815,575,829,593,859,593,1171,579,1193,577,1209,533,1249,491,1249,449,1211,445,1175,
+                 433,1145,433,1079,437,1069,437,1047,445,1027,447,857,463,837,465,829,477,817],
+                [649,51,623,73,623,87,611,107,611,229,619,247,611,279,609,459,613,523,631,545,651,557,
+                 663,557,681,545,697,545,711,539,719,517,721,377,731,367,771,365,783,373,797,395,801,409,
+                 813,421,817,441,831,457,833,473,845,491,849,515,871,541,889,545,955,545,965,541,971,533,
+                 973,521,961,505,959,487,943,467,943,443,929,427,927,411,913,395,909,377,897,361,897,345,
+                 957,283,961,263,973,249,973,169,959,149,957,133,943,117,941,103,933,97,919,95,889,67,
+                 865,63,841,51],
+                [721,185,747,157,835,159,847,167,851,183,865,201,865,227,839,257,807,259,789,269,771,269,
+                 741,257,721,233],
+                [955,689,937,703,919,705,901,721,889,721,851,757,835,787,833,805,819,825,817,853,841,879,
+                 919,879,983,815,999,813,1015,801,1033,801,1051,815,1063,815,1089,841,1089,917,1065,945,1049,947,
+                 1031,961,1017,961,993,985,993,1049,1007,1067,1015,1071,1031,1071,1065,1087,1089,1111,1091,1129,1103,1145,
+                 1101,1171,1091,1189,1089,1207,1073,1225,1059,1235,1049,1235,1029,1249,983,1247,943,1209,939,1195,925,1173,
+                 913,1167,827,1167,803,1191,803,1209,813,1227,817,1255,833,1273,837,1291,871,1325,887,1327,905,1343,
+                 917,1343,937,1357,1003,1361,1079,1359,1101,1343,1121,1343,1131,1339,1197,1275,1201,1257,1213,1243,1215,1227,
+                 1231,1201,1229,1127,1217,1109,1215,1081,1201,1065,1197,1047,1169,1015,1183,997,1183,985,1213,951,1217,905,
+                 1225,889,1225,871,1217,851,1213,793,1201,779,1197,761,1177,739,1159,735,1127,705,1115,705,1093,689],
+            ])
+            rinkaiOutline(ctx,2094,394,[
+                [281,419,265,431,245,437,195,489,189,529,189,569,183,583,187,601,181,615,181,739,193,763,
+                 197,789,207,805,235,831,245,831,267,847,357,847,377,833,397,827,447,775,449,735,461,707,
+                 461,507,447,487,447,475,421,449,413,447,375,419],
+                [315,497,327,497,343,507,369,539,367,711,351,749,325,769,307,767,297,761,273,727,273,571,
+                 285,547,287,519],
+                [393,33,387,43,385,313,407,335,439,335,445,331,449,313,461,295,463,233,475,223,485,223,
+                 511,247,513,263,525,277,529,295,553,327,573,335,603,333,611,321,609,289,605,277,593,263,
+                 589,233,577,213,589,199,591,185,607,167,609,153,623,133,621,89,607,71,605,57,579,35,
+                 553,31,537,19,431,17,419,21,407,31],
+                [465,103,477,93,487,93,497,85,507,83,537,105,543,115,543,129,531,143,521,147,479,147,
+                 465,135],
+                [709,421,675,415,619,417,583,433,569,445,555,449,531,473,525,519,527,535,539,545,581,545,
+                 589,541,619,509,635,499,655,495,673,503,691,525,687,569,641,619,627,643,515,763,511,817,
+                 513,825,535,845,745,845,763,833,781,809,779,789,759,769,675,767,661,761,655,753,655,743,
+                 669,727,671,713,749,633,753,617,781,583,785,545,783,493,767,471,763,459,751,447],
+            ])
+        }
+        ctx.restoreGState()
+    }
+
+    private static func rinkaiNameplate(_ osaki:Bool) -> NSImage {
+        bitmap(width:2200,height:500) { _ in
+            let ink = rgb(0.50,0.53,0.57), muted = osaki ? rgb(0.60,0.62,0.65) : rgb(0.595,0.615,0.635)
+            let blue = rgb(0.14,0.21,0.40)
+            let ctx = NSGraphicsContext.current!.cgContext
+            ctx.scaleBy(x:2,y:2)
+            func wash(_ stops:[(CGFloat,NSColor)],_ start:CGPoint,_ end:CGPoint) {
+                let gradient = CGGradient(colorsSpace:CGColorSpace(name:CGColorSpace.sRGB),
+                                          colors:stops.map { $0.1.cgColor } as CFArray,
+                                          locations:stops.map { $0.0 })!
+                ctx.drawLinearGradient(gradient,start:start,end:end,options:[.drawsBeforeStartLocation,.drawsAfterEndLocation])
+            }
+            let paper:[(CGFloat,CGFloat)] = osaki
+                ? [(0,0.87),(0.06,0.90),(0.14,0.944),(0.25,0.96),(0.6,0.95),(1,0.92)]
+                : [(0,0.78),(0.035,0.795),(0.10,0.895),(0.21,0.943),(0.65,0.94),(1,0.92)]
+            wash(paper.map { ($0.0,rgb($0.1,$0.1,$0.1)) },.zero,CGPoint(x:1100,y:0))
+            let inner:CGFloat = osaki ? 735 : 762
+            let outer:CGFloat = osaki ? 784 : 818
+            for x in [inner,outer] {
+                ctx.saveGState()
+                let trim:CGFloat = osaki ? 81 : 82
+                ctx.move(to:CGPoint(x:x,y:trim))
+                ctx.addCurve(to:CGPoint(x:x+(osaki ? -2 : 2),y:250),control1:CGPoint(x:x+29,y:132),control2:CGPoint(x:x+(osaki ? 28 : 30),y:199))
+                ctx.addLine(to:CGPoint(x:1100,y:250))
+                ctx.addLine(to:CGPoint(x:1100,y:osaki ? 82 : 84))
+                ctx.clip()
+                if x == inner {
+                    ctx.setFillColor((osaki ? rgb(0.82,0.91,0.88) : rgb(0.59,0.87,0.90)).cgColor)
+                    ctx.fill(CGRect(x:x,y:81,width:1100-x,height:169))
+                } else {
+                    let field = osaki ? [rgb(0.54,0.88,0.81),rgb(0.48,0.83,0.75),rgb(0.42,0.77,0.68)]
+                                      : [rgb(0.17,0.29,0.59),rgb(0.09,0.205,0.52),rgb(0.07,0.17,0.46)]
+                    wash([(0,field[0]),(0.56,field[1]),(1,field[2])],CGPoint(x:x,y:0),CGPoint(x:1100,y:0))
+                }
+                ctx.restoreGState()
+            }
+            ctx.saveGState()
+            ctx.move(to:.zero)
+            ctx.addLine(to:CGPoint(x:1100,y:0))
+            ctx.addLine(to:CGPoint(x:1100,y:osaki ? 79.5 : 81.5))
+            ctx.addQuadCurve(to:CGPoint(x:0,y:osaki ? 79.5 : 80.5),control:CGPoint(x:550,y:osaki ? 77.5 : 76))
+            ctx.closePath()
+            ctx.clip()
+            let start = osaki ? rgb(0.11,0.17,0.36) : rgb(0.08,0.12,0.29)
+            wash([(0,start),(0.12,rgb(0.14,0.23,osaki ? 0.53 : 0.50)),(0.28,rgb(0.20,0.28,osaki ? 0.58 : 0.56)),
+                  (0.45,rgb(0.22,0.30,osaki ? 0.6 : 0.57)),(0.64,rgb(0.18,0.28,0.55)),(0.8,rgb(0.12,0.23,0.54)),
+                  (1,rgb(0.07,0.15,0.41))],.zero,CGPoint(x:1100,y:0))
+            let glow = CGGradient(colorsSpace:CGColorSpace(name:CGColorSpace.sRGB),
+                                  colors:[rgb(0.92,0.96,1,0.17).cgColor,rgb(0.92,0.96,1,0).cgColor] as CFArray,
+                                  locations:[0,1])!
+            ctx.saveGState()
+            ctx.scaleBy(x:1,y:0.135)
+            let light = CGPoint(x:500,y:644)
+            ctx.drawRadialGradient(glow,startCenter:light,startRadius:0,endCenter:light,endRadius:485,options:[])
+            ctx.restoreGState()
+            wash([(0,rgb(0.87,0.94,1,0.13)),(0.25,rgb(0.87,0.94,1,0.045)),(1,rgb(0.87,0.94,1,0))],CGPoint(x:0,y:80),CGPoint(x:0,y:59))
+            wash([(0,rgb(0,0,0,0.08)),(1,rgb(0,0,0,0))],.zero,CGPoint(x:0,y:33))
+            ctx.restoreGState()
+            let badges:[(CGFloat,CGFloat,CGFloat)] = osaki
+                ? [(42,37,23),(560,37,36),(1059,37,22)]
+                : [(35,37,22),(540,37.5,36),(1062,38,23)]
+            for (cx,cy,radius) in badges {
+                let k = radius/36
+                let shaded = !osaki && cx<100
+                let core = radius == 36 ? rgb(0.31,0.38,0.56) : blue
+                let rim = radius == 36 ? rgb(0.60,0.81,0.84) : shaded ? rgb(0.46,0.63,0.65) : rgb(0.52,0.74,0.78)
+                let border = shaded ? rgb(0.68,0.76,0.78) : rgb(0.86,0.90,0.92)
+                let outline = radius == 36 ? rgb(0.79,0.88,0.9) : rim
+                for (r,c) in [(CGFloat(36),outline),(34.5,rim),(29,border),(26,core)] {
+                    c.setFill()
+                    NSBezierPath(ovalIn:CGRect(x:cx-r*k,y:cy-r*k,width:2*r*k,height:2*r*k)).fill()
+                }
+            }
+            rinkaiStationLettering(ctx,ink,muted,osaki,previous:false)
+            let groups:[(CGFloat,CGFloat)] = osaki ? [(670,13),(770,13),(869,14)] : [(663,14),(765,15),(868,15)]
+            let chevrons = osaki
+                ? [rgb(0.26,0.40,0.53),rgb(0.32,0.51,0.54),rgb(0.39,0.61,0.59),rgb(0.47,0.82,0.75)]
+                : [rgb(0.28,0.40,0.54),rgb(0.36,0.51,0.61),rgb(0.42,0.64,0.70),rgb(0.53,0.83,0.86)]
+            for (start,base) in groups {
+                for (i,color) in chevrons.enumerated() {
+                    let x = start+CGFloat(i)*18.5-(i==3 ? 1 : 1.5)
+                    let w:CGFloat = i==3 ? 17 : 12
+                    let arrow = NSBezierPath()
+                    arrow.move(to:CGPoint(x:x,y:base))
+                    for (dx,y) in [(w,0),(w+21,22),(w+1,44),(1,44),(21,22)] {
+                        arrow.line(to:CGPoint(x:x+dx,y:base+CGFloat(y)))
+                    }
+                    arrow.close()
+                    color.setFill()
+                    arrow.fill()
+                }
+            }
+            let edge = [(CGFloat(0),rgb(0,0,0,0.25)),(0.38,rgb(0,0,0,0.065)),(1,rgb(0,0,0,0))]
+            let side:[(CGFloat,NSColor)] = osaki
+                ? [(0,rgb(0,0,0,0.19)),(0.36,rgb(0,0,0,0.04)),(1,rgb(0,0,0,0))]
+                : [(0,rgb(0,0,0,0.1)),(0.3,rgb(0,0,0,0.025)),(1,rgb(0,0,0,0))]
+            wash(side,.zero,CGPoint(x:35,y:0))
+            wash([(0,rgb(0,0,0,osaki ? 0.13 : 0.22)),(1,rgb(0,0,0,0))],CGPoint(x:0,y:250),CGPoint(x:26,y:224))
+            wash(edge,CGPoint(x:1100,y:0),CGPoint(x:1061,y:0))
+            wash(edge,.zero,CGPoint(x:0,y:28))
+            let top:[(CGFloat,NSColor)] = [(0,rgb(0,0,0,0.17)),(0.12,rgb(0,0,0,0.10)),(0.42,rgb(0,0,0,0.053)),(1,rgb(0,0,0,0))]
+            wash(top,CGPoint(x:0,y:250),CGPoint(x:0,y:osaki ? 219 : 213))
+            // Diffuse the backlight before printing the fine previous-station lettering.
+            if let pixels = ctx.data {
+                var panel = vImage_Buffer(data:pixels,height:vImagePixelCount(ctx.height),width:vImagePixelCount(ctx.width),rowBytes:ctx.bytesPerRow)
+                let kernel:[Int16] = [1,4,1,4,20,4,1,4,1]
+                let count = ctx.bytesPerRow*ctx.height
+                withUnsafeTemporaryAllocation(of:UInt8.self,capacity:count) { buffer in
+                    var source = panel
+                    source.data = memcpy(buffer.baseAddress!,pixels,count)
+                    vImageConvolve_ARGB8888(&source,&panel,nil,0,0,kernel,3,3,40,nil,vImage_Flags(kvImageEdgeExtend))
+                }
+            }
+            rinkaiStationLettering(ctx,ink,muted,osaki,previous:true)
+        }
+    }
+
+    private static func rinkaiDirectory(_ map:Bool) -> NSImage {
+        bitmap(width:2480,height:620) { _ in
+            NSGraphicsContext.current?.cgContext.scaleBy(x:2,y:2)
+            let paper = rgb(0.98,0.96,0.89), ink = rgb(0.1,0.15,0.19), gold = rgb(0.94,0.72,0.27)
+            let red = rgb(0.72,0.17,0.16), pine = rgb(0.14,0.42,0.36), blue = rgb(0.21,0.38,0.55)
+            func block(_ x:CGFloat,_ y:CGFloat,_ w:CGFloat,_ h:CGFloat,_ color:NSColor) {
+                color.setFill()
+                CGRect(x:x,y:y,width:w,height:h).fill()
+            }
+            func shape(_ points:[CGPoint],_ color:NSColor) {
+                let path = NSBezierPath()
+                path.move(to:points[0])
+                for p in points.dropFirst() { path.line(to:p) }
+                path.close()
+                color.setFill()
+                path.fill()
+            }
+            block(0,0,1240,310,paper)
+            if map {
+                for (dx,dy,color) in [(0,0,pine),(34,34,gold),(0,34,ink),(34,0,blue)] {
+                    block(CGFloat(dx)+38,CGFloat(dy)+213,30,30,color)
+                }
+                signInk("B A Y",135,224,142,44,ink,.semibold)
+                signInk("L E A F",343,224,203,44,ink,.semibold)
+                signInk("T E R R A C E",645,224,260,44,ink,.semibold)
+                for (i,name) in ["ベイリーフテラス","ショッピングモール","シアター・ホテル","天然温泉・スパ"].enumerated() {
+                    let y = 163-CGFloat(i)*40
+                    block(16,y-10,272,36,[gold,red,pine,blue][i].withAlphaComponent(0.13))
+                    signInk(name,27,y,CGFloat(name.count)*20,18,ink,.medium)
+                }
+                for (x,y,w,h,color,name) in [(CGFloat(342),CGFloat(53),CGFloat(246),CGFloat(99),red,"MALL"),
+                    (632,98,180,53,pine,"THEATER"),(842,60,68,112,blue,"HOTEL"),(663,25,143,59,gold,"SPA")] {
+                    block(x,y,w,h,color.withAlphaComponent(0.5))
+                    shape([CGPoint(x:x,y:y+h),CGPoint(x:x+65,y:y+h+49),
+                           CGPoint(x:x+w+65,y:y+h+49),CGPoint(x:x+w,y:y+h)],color.withAlphaComponent(0.24))
+                    shape([CGPoint(x:x+w,y:y),CGPoint(x:x+w+65,y:y+49),
+                           CGPoint(x:x+w+65,y:y+h+49),CGPoint(x:x+w,y:y+h)],color.withAlphaComponent(0.75))
+                    signInk(name,x+8,y+h*0.27,w-16,min(38,h*0.49),ink,.bold)
+                }
+                block(1044,90,155,63,red)
+                signInk("当駅",1067,101,108,41,.white,.bold)
+                signInk("改札を出て左へ",972,50,237,31,red,.bold)
+                block(894,21,346,11,red)
+                shape([CGPoint(x:835,y:21),CGPoint(x:901,y:75),CGPoint(x:901,y:21)],red)
+                let route = NSBezierPath()
+                route.move(to:CGPoint(x:1121,y:153))
+                for (x,y) in [(1121,209),(876,209),(811,174)] {
+                    route.line(to:CGPoint(x:x,y:y))
+                }
+                red.setStroke()
+                route.lineWidth = 7
+                route.stroke()
+                signInk("駅前広場",1062,235,118,24,ink)
+            } else {
+                for i in 0..<4 {
+                    let x = CGFloat(i)*310
+                    let accent = [pine,red,blue,ink][i]
+                    block(x,0,310,310,[rgb(0.81,0.76,0.63),rgb(0.95,0.78,0.57),rgb(0.8,0.86,0.91),rgb(0.61,0.78,0.75)][i])
+                    switch i {
+                    case 0:
+                        for side:CGFloat in [-1,1] {
+                            let u = x+155
+                            for j in 0..<5 {
+                                let k = CGFloat(j), scale = pow(0.71,k)
+                                let edge = u+side*155*scale, next = u+side*110*scale
+                                let h = 119*scale
+                                shape([CGPoint(x:edge,y:149-h),CGPoint(x:edge,y:149+h),
+                                       CGPoint(x:next,y:149+h*0.71),CGPoint(x:next,y:149-h*0.71)],
+                                      [ink,pine,red,blue][j%4].withAlphaComponent(0.72))
+                                block(edge-2,149-h,5,h*2,paper)
+                                block(min(edge,next),149+h*0.42,abs(next-edge),h*0.19,gold)
+                                block(min(edge,next)+3,149-h*0.53,abs(next-edge)*0.6,h*0.73,paper.withAlphaComponent(0.62))
+                            }
+                        }
+                    case 1:
+                        for j in 0..<3 {
+                            let u = x+58+CGFloat(j)*96
+                            block(u-2,213,4,37,ink)
+                            shape([CGPoint(x:u-15,y:218),CGPoint(x:u+15,y:218),CGPoint(x:u+36,y:185),CGPoint(x:u-36,y:185)],red)
+                            block(u-29,93,58,49,ink)
+                            block(u-33,98,66,44,red)
+                            block(u-17,152,34,6,paper)
+                        }
+                        block(x+21,140,268,12,pine)
+                        for dx:CGFloat in [40,255] { block(x+dx,66,12,74,ink) }
+                    case 2:
+                        block(x+29,79,252,143,blue)
+                        for dx:CGFloat in [57,160] {
+                            block(x+dx,141,92,43,paper)
+                            block(x+dx+6,150,80,26,.white)
+                        }
+                        block(x+44,82,222,59,paper)
+                        block(x+44,91,222,19,gold)
+                        for dx:CGFloat in [37,271] {
+                            block(x+dx,139,5,39,ink)
+                            block(x+dx-14,174,33,24,gold)
+                        }
+                    default:
+                        for j in 0..<3 {
+                            let u = x+95+CGFloat(j)*60
+                            let steam = NSBezierPath()
+                            steam.move(to:CGPoint(x:u,y:137))
+                            steam.curve(to:CGPoint(x:u,y:224),controlPoint1:CGPoint(x:u+43,y:173),controlPoint2:CGPoint(x:u-43,y:184))
+                            steam.lineWidth = 10
+                            paper.setStroke()
+                            steam.stroke()
+                        }
+                        for j in 0..<3 {
+                            let y = 76+CGFloat(j)*16
+                            block(x+33,y,244,10,j==1 ? paper : blue)
+                        }
+                    }
+                    block(x,245,310,65,paper.withAlphaComponent(0.9))
+                    let w:CGFloat = [246,196,159,108][i]
+                    signInk(["SHOPPING","DINING","HOTEL","SPA"][i],x+155-w/2,258,w,36,ink,.bold)
+                    block(x,0,310,88,accent)
+                    signInk(["ショップ","レストラン","ホテル","天然温泉"][i],x+83,51,144,29,paper,.semibold)
+                }
+            }
+        }
+    }
+
+    private static func rinkaiTactileMap() -> NSImage {
+        bitmap(width:1008,height:840) { rect in
+            let ink = rgb(0.12,0.13,0.17), paper = rgb(0.94,0.92,0.84)
+            let yellow = rgb(1,0.81,0.13)
+            paper.setFill()
+            rect.fill()
+            ink.setFill()
+            rect.insetBy(dx:24,dy:24).fill()
+            signInk("国際展示場駅　構内案内図",69,744,506,43,paper,.bold)
+            signInk("Kokusai-tenjijo Station",604,745,324,23,paper,.medium)
+            func line(_ points:[CGPoint],_ width:CGFloat,_ color:NSColor) {
+                let path = NSBezierPath()
+                path.move(to:points[0])
+                for pt in points.dropFirst() { path.line(to:pt) }
+                path.lineWidth = width
+                path.lineJoinStyle = .round
+                color.setStroke()
+                path.stroke()
+            }
+            func outline(_ box:CGRect) {
+                let path = NSBezierPath(rect:box)
+                path.lineWidth = 7
+                paper.setStroke()
+                path.stroke()
+            }
+            signInk("1F",63,636,54,36,paper,.bold)
+            outline(CGRect(x:144,y:405,width:788,height:219))
+            for (letter,x) in [("A",CGFloat(238)),("B",496),("C",824)] {
+                ink.setFill()
+                CGRect(x:x-27,y:611,width:54,height:25).fill()
+                signInk("出口 "+letter,x-49,657,98,31,paper,.bold)
+                signInk("Exit "+letter,x-34,635,68,15,paper)
+                line([CGPoint(x:x,y:619),CGPoint(x:x,y:560)],10,yellow)
+            }
+            line([CGPoint(x:238,y:560),CGPoint(x:824,y:560)],10,yellow)
+            for (x,y) in [(CGFloat(528),CGFloat(445)),(591,596),(604,497)] {
+                line([CGPoint(x:x,y:560),CGPoint(x:x,y:y)],10,yellow)
+            }
+            for x:CGFloat in [238,496,528,591,604,824] {
+                yellow.setFill()
+                NSBezierPath(ovalIn:CGRect(x:x-10,y:550,width:20,height:20)).fill()
+            }
+            for x:CGFloat in [222,397,688,862] {
+                outline(CGRect(x:x-23,y:423,width:46,height:50))
+                for j in 1...3 { CGRect(x:x-18,y:422+CGFloat(j)*13,width:36,height:5).fill() }
+            }
+            for j in 0..<7 {
+                paper.setFill()
+                CGRect(x:454+j*15,y:480,width:7,height:27).fill()
+            }
+            signInk("改札",460,419,50,21,paper,.bold)
+            signInk("きっぷ",584,458,67,21,paper,.bold)
+            signInk("WC",161,467,44,23,paper,.bold)
+            signInk("EV",524,415,37,18,paper,.bold)
+            signInk("現在地",627,584,83,25,yellow,.bold)
+            rgb(0.96,0.23,0.14).setFill()
+            NSBezierPath(ovalIn:CGRect(x:577,y:582,width:28,height:28)).fill()
+            signInk("B1",60,305,57,36,paper,.bold)
+            outline(CGRect(x:144,y:225,width:788,height:105))
+            for x:CGFloat in [222,397,528,688,862] { outline(CGRect(x:x-17,y:263,width:34,height:30)) }
+            signInk("2　新木場方面",158,342,186,24,paper,.bold)
+            signInk("1　大井町・大崎方面",677,188,240,24,paper,.bold)
+            paper.setFill()
+            CGRect(x:47,y:46,width:914,height:111).fill()
+            for (i,t) in ["現在地","改札口","きっぷうりば","エレベーター","お手洗い"].enumerated() {
+                let x = 62+CGFloat(i)*181
+                signInk(t,x,66,min(146,CGFloat(t.count)*24),22,ink,.semibold)
+                signInk(["●","▥","切符","EV","WC"][i],x,101,i==0 ? 29 : 47,32,ink,.bold)
+            }
+        }
+    }
+
+    private static func rinkaiLiftPlate(concourse:Bool) -> NSImage {
+        bitmap(width:380,height:1430) { rect in
+            let navy = rgb(0.065,0.15,0.34)
+            navy.setFill()
+            rect.fill()
+            for (y,color) in [(CGFloat(1040),rgb(0.15,0.69,0.71)),(1004,NSColor.white)] {
+                let curve = NSBezierPath()
+                curve.move(to:.zero)
+                curve.line(to:CGPoint(x:0,y:y))
+                curve.curve(to:CGPoint(x:380,y:y),controlPoint1:CGPoint(x:132,y:y+65),controlPoint2:CGPoint(x:248,y:y+65))
+                curve.line(to:CGPoint(x:380,y:0))
+                color.setFill()
+                curve.fill()
+            }
+            NSColor.white.setStroke()
+            NSColor.white.setFill()
+            let frame = NSBezierPath(rect:CGRect(x:125,y:1163,width:130,height:132))
+            frame.lineWidth = 10
+            frame.stroke()
+            for x in [154,190,226] {
+                NSBezierPath(ovalIn:CGRect(x:x-11,y:1251,width:22,height:22)).fill()
+                NSBezierPath(roundedRect:CGRect(x:x-14,y:1208,width:28,height:40),xRadius:6,yRadius:6).fill()
+                for dx in [-10,2] { CGRect(x:x+dx,y:1183,width:8,height:36).fill() }
+            }
+            for (x,dy) in [(CGFloat(155),CGFloat(-1)),(225,1)] {
+                let arrow = NSBezierPath()
+                arrow.move(to:CGPoint(x:x,y:1348-30*dy))
+                arrow.line(to:CGPoint(x:x,y:1348+30*dy))
+                arrow.move(to:CGPoint(x:x-30,y:1348))
+                arrow.line(to:CGPoint(x:x,y:1348+30*dy))
+                arrow.line(to:CGPoint(x:x+30,y:1348))
+                arrow.lineWidth = 11
+                arrow.stroke()
+            }
+            signInk("エレベーター",22,846,336,48,navy,.semibold)
+            signInk("Elevator",105,810,170,25,navy,.medium)
+            for row in 0...1 {
+                let y = CGFloat(490-row*94)
+                let here = (row==0)==concourse
+                let ink = here ? navy : rgb(0.37,0.4,0.44)
+                ink.setFill()
+                CGRect(x:16,y:y,width:56,height:88).fill()
+                signInk(row==0 ? "1F" : "B1",24,y+30,40,28,.white,.bold)
+                signInk(row==0 ? "改札口・出口" : "ホーム",86,y+48,row==0 ? 240 : 130,35,ink,.medium)
+                signInk(row==0 ? "Ticket Gate / Exit" : "Platforms",86,y+9,row==0 ? 240 : 132,23,ink)
+            }
+        }
+    }
+
+    private static func rinkaiFascia(_ rect:CGRect,_ samples:[(CGFloat,CGFloat,CGFloat)]) {
+        let colors = samples.map { rgb($0.0/255,$0.1/255,$0.2/255) }
+        NSGradient(colors:colors)?.draw(in:rect,angle:0)
+    }
+
+    private static func rinkaiGateLettering(_ ctx:CGContext) {
+        ctx.saveGState()
+        ctx.translateBy(x:0,y:204)
+        ctx.scaleBy(x:1,y:-1)
+        ctx.setFillColor(rgb(0.24,0.16,0.025).cgColor)
+        // 改札
+        rinkaiOutline(ctx,1640,30,[
+                [1407,729,1669,729,1697,743,1707,761,1705,909,1701,951,1689,1005,1685,1079,1657,1193,1651,1237,1629,1289,
+                 1625,1323,1611,1353,1605,1383,1589,1411,1567,1433,1547,1431,1513,1397,1511,1387,1495,1365,1477,1309,1445,1253,
+                 1431,1207,1413,1171,1407,1137,1385,1091,1381,1053,1367,1015,1365,975,1345,925,1345,875,1339,837,1351,791,
+                 1373,749,1387,737],
+                [3195,225,3177,237,3171,267,3165,379,3169,403,3167,485,3171,511,3169,591,3173,639,3171,795,3175,817,
+                 3175,913,3171,945,3175,969,3177,1397,3181,1453,3183,1717,3189,1773,3181,1841,3191,1873,3197,2015,3213,2053,
+                 3231,2075,3261,2097,3289,2105,3445,2109,3493,2103,3521,2109,3715,2111,3741,2105,3797,2103,3843,2081,3861,2063,
+                 3891,2003,3895,1953,3909,1905,3913,1871,3911,1825,3919,1795,3917,1753,3923,1731,3923,1669,3911,1595,3903,1579,
+                 3875,1563,3825,1559,3781,1541,3767,1541,3757,1547,3749,1615,3747,1709,3739,1747,3735,1817,3719,1877,3689,1911,
+                 3667,1919,3567,1917,3541,1923,3483,1915,3469,1917,3445,1929,3421,1931,3385,1905,3367,1875,3361,1847,3361,1733,
+                 3353,1569,3357,1521,3351,1417,3353,1115,3349,1047,3353,1007,3349,941,3353,881,3345,729,3347,539,3341,499,
+                 3345,401,3341,385,3343,339,3337,277,3331,253,3321,235,3305,225],
+                [2611,219,2587,231,2571,249,2557,313,2555,343,2561,409,2555,481,2559,519,2557,567,2547,591,2523,613,
+                 2503,621,2437,615,2359,617,2333,609,2305,609,2239,617,2225,635,2221,761,2223,773,2235,789,2271,797,
+                 2369,799,2441,795,2479,799,2515,811,2523,827,2505,931,2491,957,2483,991,2461,1033,2455,1061,2437,1105,
+                 2411,1145,2389,1201,2361,1241,2343,1279,2331,1291,2297,1347,2219,1437,2217,1463,2233,1549,2249,1581,2265,1635,
+                 2283,1655,2311,1653,2369,1571,2391,1515,2417,1477,2433,1437,2449,1415,2459,1377,2485,1329,2493,1293,2519,1251,
+                 2529,1217,2541,1205,2555,1211,2569,1243,2573,1363,2579,1915,2583,1935,2581,2103,2585,2119,2605,2133,2673,2137,
+                 2709,2133,2727,2123,2739,2105,2739,1989,2733,1953,2739,1871,2735,1853,2737,1785,2733,1771,2731,1427,2723,1329,
+                 2731,1233,2749,1207,2759,1207,2773,1217,2803,1275,2809,1299,2833,1339,2843,1375,2855,1385,2907,1475,2925,1493,
+                 2947,1493,2967,1479,2979,1459,3017,1359,3011,1329,2981,1303,2967,1273,2919,1221,2901,1181,2873,1157,2863,1133,
+                 2841,1109,2821,1065,2793,1027,2775,985,2747,941,2729,867,2727,829,2745,805,2767,795,2973,801,3027,785,
+                 3035,771,3035,757,3029,735,3027,679,3011,617,2991,611,2851,611,2823,617,2787,617,2753,609,2729,593,
+                 2715,563,2719,469,2715,419,2721,369,2711,269,2695,237,2677,223,2661,219],
+                [325,299,313,315,307,359,307,433,311,457,319,471,333,477,377,483,419,477,529,483,675,477,
+                 771,481,787,489,801,511,809,569,813,715,811,871,805,895,783,919,759,929,681,923,641,931,
+                 617,923,597,923,547,935,479,931,459,925,411,925,399,929,379,945,373,1017,379,1551,385,1655,
+                 381,1751,387,1803,385,1845,393,1911,413,1953,429,1969,461,1989,503,1997,575,1995,601,2001,665,1997,
+                 727,2001,869,1999,947,1971,977,1939,995,1893,1015,1795,1017,1747,1025,1719,1029,1635,1023,1609,1025,1577,
+                 1013,1561,967,1557,933,1535,915,1531,885,1531,875,1539,875,1581,865,1611,859,1661,857,1731,837,1777,
+                 819,1799,791,1813,741,1807,681,1817,609,1813,587,1801,555,1765,547,1733,545,1533,539,1445,543,1341,
+                 537,1297,535,1203,541,1133,549,1119,569,1109,621,1107,697,1113,759,1109,825,1111,839,1107,941,1111,
+                 987,1095,1017,1095,1059,1129,1087,1159,1105,1171,1119,1173,1141,1159,1159,1133,1195,1097,1217,1093,1227,1097,
+                 1241,1115,1281,1233,1293,1297,1317,1345,1323,1367,1351,1417,1375,1493,1391,1523,1435,1581,1443,1607,1443,1635,
+                 1415,1685,1369,1727,1353,1751,1331,1773,1229,1841,1185,1879,1157,1895,1129,1901,1099,1915,1079,1929,1065,1933,
+                 1049,1947,1049,1959,1061,1981,1081,2049,1099,2073,1113,2103,1129,2117,1145,2121,1169,2119,1201,2103,1255,2059,
+                 1331,2007,1359,1979,1409,1941,1479,1875,1499,1847,1523,1831,1535,1817,1553,1805,1575,1803,1607,1821,1623,1847,
+                 1655,1877,1689,1921,1717,1943,1757,1989,1795,2011,1821,2039,1857,2059,1903,2101,1933,2113,1957,2105,1973,2087,
+                 2021,1987,2027,1961,2027,1945,2021,1933,1973,1897,1963,1895,1911,1851,1877,1831,1847,1801,1805,1771,1783,1741,
+                 1741,1707,1707,1669,1687,1619,1685,1597,1693,1563,1749,1447,1761,1411,1767,1371,1781,1351,1797,1313,1815,1203,
+                 1829,1157,1833,1111,1845,1077,1845,1033,1855,999,1855,955,1861,935,1863,883,1873,837,1873,789,1879,761,
+                 1889,747,1919,731,1981,727,1989,721,1995,705,1999,629,1987,555,1971,539,1957,535,1643,539,1599,533,
+                 1563,539,1513,539,1481,533,1459,515,1449,497,1449,477,1463,433,1465,391,1481,337,1483,281,1477,241,
+                 1461,227,1439,221,1359,209,1337,211,1325,219,1319,235,1287,423,1245,569,1241,597,1205,691,1195,707,
+                 1187,741,1159,807,1141,827,1129,855,1103,891,1079,943,1039,991,1021,997,993,985,981,965,983,911,
+                 979,885,983,847,979,807,983,713,977,605,979,499,967,317,959,301,927,287,777,289,755,293,
+                 691,289,615,291,595,287,551,293,509,289,409,295,345,291],
+        ])
+        // Ticket Gate
+        rinkaiOutline(ctx,1900,28,[
+                [4117,815,4137,829,4145,845,4145,891,4151,911,4149,947,4121,1011,4085,1045,4035,1065,4001,1065,3963,1049,
+                 3945,1031,3931,995,3927,931,3933,909,3957,883,3977,851,3997,835,4023,825,4089,815],
+                [4823,723,4839,693,4843,669,4857,637,4909,593,4923,585,4947,581,4997,585,5029,601,5077,667,5091,703,
+                 5091,727,5085,741,5073,755,5053,763,4973,763,4895,769,4833,753,4823,743],
+                [2087,701,2117,635,2141,605,2189,581,2231,579,2289,599,2313,619,2343,671,2349,723,2343,741,2327,757,
+                 2311,763,2205,761,2137,769,2111,763,2091,747,2085,731],
+                [797,521,777,525,765,537,753,597,753,1041,757,1063,755,1097,761,1115,779,1129,813,1133,833,1123,
+                 849,1089,845,1019,851,951,851,695,847,677,847,577,835,541,819,525],
+                [4905,515,4843,541,4781,605,4735,699,4723,787,4715,813,4715,859,4731,961,4751,1009,4781,1059,4831,1109,
+                 4857,1121,4933,1141,5011,1143,5075,1139,5109,1123,5139,1101,5147,1085,5143,1065,5115,1051,5083,1051,5037,1065,
+                 4965,1065,4933,1049,4897,1043,4877,1033,4839,981,4825,935,4819,871,4823,859,4833,849,4851,841,4907,843,
+                 4965,839,4987,845,5105,843,5131,851,5155,851,5177,835,5189,803,5187,749,5175,701,5169,653,5155,621,
+                 5143,605,5091,555,5043,525,4997,511],
+                [3933,521,3897,539,3881,555,3873,577,3885,595,3895,599,3945,599,3983,583,4033,579,4085,599,4115,623,
+                 4131,653,4139,685,4137,707,4117,731,4097,743,3997,761,3949,777,3879,829,3851,867,3835,903,3831,1009,
+                 3835,1039,3857,1071,3871,1105,3895,1123,3931,1141,3981,1143,4069,1127,4121,1095,4143,1099,4163,1123,4175,1129,
+                 4211,1133,4227,1127,4243,1109,4249,1089,4243,921,4241,713,4227,637,4201,585,4149,537,4119,521,4041,505,
+                 3977,509],
+                [2269,503,2205,511,2173,509,2127,523,2103,537,2055,585,2031,621,1997,699,1979,795,1983,889,1995,963,
+                 2011,995,2021,1005,2043,1053,2091,1093,2155,1127,2235,1141,2297,1129,2351,1125,2385,1115,2407,1095,2409,1073,
+                 2405,1061,2389,1049,2351,1053,2279,1051,2233,1061,2187,1049,2133,1013,2107,983,2089,945,2085,899,2073,871,
+                 2075,857,2089,841,2111,835,2153,841,2267,841,2307,835,2415,843,2433,835,2447,797,2437,691,2405,611,
+                 2377,581,2365,557,2353,545],
+                [1301,501,1195,511,1139,521,1071,571,1051,591,1039,613,1009,649,973,767,969,795,969,885,983,923,
+                 987,971,999,991,1005,1015,1069,1089,1133,1121,1189,1141,1301,1137,1333,1127,1363,1107,1377,1069,1369,1053,
+                 1351,1043,1323,1043,1247,1055,1193,1047,1135,1017,1109,975,1097,963,1081,931,1067,857,1067,799,1077,771,
+                 1081,731,1091,711,1101,673,1113,655,1151,619,1179,599,1209,589,1339,593,1367,579,1375,563,1369,539,
+                 1351,521,1331,509],
+                [4455,367,4429,377,4423,385,4421,441,4405,485,4373,519,4345,539,4339,557,4347,579,4363,593,4389,603,
+                 4405,631,4409,695,4419,745,4423,817,4423,997,4431,1045,4441,1075,4459,1103,4491,1125,4535,1141,4579,1139,
+                 4613,1127,4629,1113,4635,1099,4635,1081,4631,1071,4613,1059,4553,1047,4535,1027,4521,999,4515,917,4515,797,
+                 4509,679,4523,623,4541,603,4559,597,4611,593,4631,579,4643,555,4639,545,4627,535,4599,525,4543,517,
+                 4525,509,4505,485,4503,395,4499,383,4485,369],
+                [2633,357,2613,363,2603,375,2595,451,2583,485,2565,505,2521,539,2519,559,2531,583,2569,605,2581,621,
+                 2585,639,2585,665,2593,701,2591,811,2595,853,2591,969,2605,1061,2637,1107,2683,1139,2731,1139,2785,1129,
+                 2803,1121,2811,1109,2811,1091,2803,1073,2791,1063,2731,1047,2709,1029,2687,997,2683,713,2693,633,2701,609,
+                 2717,597,2735,593,2783,593,2801,583,2809,567,2811,547,2805,531,2793,523,2717,515,2693,501,2681,477,
+                 2677,419,2665,371,2657,361],
+                [781,279,769,283,753,301,743,327,743,355,751,373,765,389,787,399,803,399,829,387,841,373,
+                 849,351,849,323,839,305,819,287,799,279],
+                [151,269,129,287,123,301,125,323,145,357,155,361,301,361,313,365,329,379,343,441,349,507,
+                 345,619,357,903,353,1089,361,1111,375,1123,391,1129,417,1129,439,1113,449,1089,449,975,441,795,
+                 445,633,439,483,451,447,455,389,459,379,477,361,489,357,585,361,645,351,663,339,671,321,
+                 671,301,659,281,631,271,509,271,477,277,371,271,235,279,181,269],
+                [3479,265,3371,287,3341,299,3277,335,3257,353,3237,385,3181,445,3129,575,3123,633,3113,669,3117,761,
+                 3113,811,3127,841,3147,917,3167,963,3211,1033,3227,1049,3291,1093,3361,1125,3431,1139,3537,1139,3579,1129,
+                 3667,1119,3695,1109,3715,1095,3729,1071,3735,1007,3733,839,3719,757,3719,703,3701,693,3643,683,3543,683,
+                 3525,687,3501,703,3495,717,3495,739,3501,753,3517,763,3583,765,3611,775,3621,785,3639,845,3637,931,
+                 3641,993,3635,1015,3621,1033,3601,1043,3509,1055,3465,1053,3375,1033,3341,1011,3303,977,3255,917,3241,877,
+                 3225,851,3219,815,3219,763,3211,725,3213,655,3243,541,3271,489,3303,443,3347,407,3373,379,3403,367,
+                 3489,355,3575,357,3647,371,3665,365,3683,343,3679,313,3667,297,3645,285,3591,275,3543,273,3509,265],
+                [1521,235,1507,255,1501,277,1495,373,1499,575,1495,765,1499,791,1499,935,1503,951,1499,997,1501,1093,
+                 1515,1117,1531,1127,1565,1127,1587,1111,1595,1081,1599,1019,1597,943,1615,877,1625,867,1639,863,1661,873,
+                 1683,895,1711,945,1745,989,1771,1043,1825,1109,1861,1125,1889,1125,1909,1119,1921,1105,1919,1079,1887,1043,
+                 1873,1005,1847,981,1829,949,1813,931,1795,889,1757,853,1749,815,1739,799,1733,771,1739,745,1761,723,
+                 1831,629,1833,619,1861,577,1877,525,1859,517,1837,517,1807,525,1789,543,1765,581,1739,605,1705,661,
+                 1643,737,1631,747,1613,747,1595,725,1591,519,1595,491,1595,329,1583,249,1573,235,1561,231],
+        ])
+        ctx.restoreGState()
+        let ink = rgb(0.32,0.23,0.055)
+        signInk("检票口",1910,43,101,35,ink,.light)
+        signInk("剪票口",2047,44,100,35,ink,.regular)
+        signInk("개찰구",2181,42,102,35,ink,.light)
+    }
+
+    private static func rinkaiExits(side:Bool = false) -> NSImage {
+        bitmap(width:3500,height:175) { rect in
+            let yellow = rgb(0.99,0.9,0.24)
+            var ink = rgb(0.14,0.105,0.035)
+            if side {
+                yellow.setFill()
+                rect.fill()
+            } else {
+                rinkaiFascia(rect,[(226,222,72),(224,219,70),(220,214,72),(216,210,68),
+                                   (222,216,78),(230,225,93),(239,237,117),(242,240,126)])
+                ink = rgb(0.26,0.19,0.024)
+            }
+            let ctx = NSGraphicsContext.current!.cgContext
+            ctx.saveGState()
+            ctx.translateBy(x:0,y:175)
+            ctx.scaleBy(x:1,y:-1)
+            ctx.setFillColor(ink.cgColor)
+            rinkaiOutline(ctx,8,48,[
+                [803,283,759,287,687,285,653,299,585,379,545,437,509,475,423,599,393,619,359,673,313,717,
+                 293,757,267,783,245,817,219,841,181,897,137,939,121,961,123,991,155,1045,213,1107,283,1201,
+                 309,1227,395,1349,497,1473,523,1499,553,1541,581,1569,621,1629,651,1657,685,1669,839,1669,859,1657,
+                 863,1649,851,1617,795,1569,773,1535,743,1507,709,1455,679,1429,645,1375,601,1333,579,1295,553,1267,
+                 529,1227,505,1201,473,1153,461,1125,461,1115,477,1097,517,1089,925,1093,1079,1087,1281,1087,1321,1091,
+                 1337,1085,1347,1075,1351,1063,1351,1017,1341,967,1343,903,1339,889,1327,875,1283,865,1249,865,1219,873,
+                 1153,875,1129,867,1065,873,1043,863,983,865,947,861,915,865,889,859,619,863,585,869,523,869,
+                 507,859,473,821,469,805,473,779,535,719,567,669,629,609,649,573,685,525,709,501,711,493,
+                 763,431,821,371,851,315,853,297,835,287],
+            ])
+            rinkaiOutline(ctx,252,42,[
+                [671,503,689,505,713,545,729,637,745,683,755,743,773,797,793,881,809,921,825,995,837,1023,
+                 845,1077,869,1141,871,1169,865,1187,837,1221,821,1227,751,1225,705,1229,687,1225,639,1225,547,1231,
+                 527,1225,507,1211,489,1185,491,1115,515,1063,525,993,579,819,583,779,609,695,617,639,633,575,
+                 651,525],
+                [619,317,601,331,587,361,581,399,565,443,549,531,535,581,523,607,517,647,489,753,473,795,
+                 455,881,431,943,423,993,397,1067,389,1119,363,1193,351,1267,329,1319,309,1413,289,1469,263,1573,
+                 251,1601,239,1667,203,1757,197,1787,199,1813,217,1831,273,1831,309,1817,327,1799,339,1761,345,1709,
+                 357,1683,389,1573,427,1401,439,1367,453,1351,477,1339,523,1343,585,1339,629,1343,675,1339,757,1343,
+                 855,1337,897,1353,921,1385,923,1413,947,1471,969,1571,991,1633,1003,1701,1015,1739,1019,1783,1025,1797,
+                 1037,1813,1067,1829,1147,1829,1157,1823,1163,1811,1159,1755,1133,1699,1109,1591,1081,1523,1063,1425,1021,1283,
+                 1013,1229,1001,1207,965,1071,955,1055,941,1011,939,973,921,917,917,879,891,805,867,701,841,631,
+                 819,529,797,471,787,411,773,365,757,335,733,315,711,315,691,323,667,323,643,315],
+            ])
+            rinkaiOutline(ctx,1075,42,[
+                [449,1033,469,1029,539,1033,627,1031,707,1051,775,1079,801,1097,839,1135,871,1179,903,1243,913,1281,
+                 917,1401,909,1475,901,1501,867,1569,815,1621,789,1641,757,1657,707,1673,639,1687,557,1693,509,1693,
+                 471,1687,445,1673,429,1653,411,1601,411,1559,417,1525,419,1081,425,1053],
+                [465,343,503,337,649,339,675,343,703,357,725,361,757,377,801,409,835,447,857,489,871,539,
+                 877,589,877,659,867,727,837,787,793,841,755,873,675,915,653,919,617,909,521,907,493,915,
+                 477,913,453,903,423,871,413,849,413,409,429,371],
+                [345,235,315,249,295,269,287,355,285,645,291,815,287,875,291,1137,283,1205,287,1377,283,1475,
+                 289,1531,281,1723,283,1779,297,1799,315,1807,343,1811,465,1817,585,1817,637,1811,691,1811,757,1795,
+                 817,1769,851,1763,875,1749,907,1717,935,1701,949,1687,955,1675,981,1651,999,1619,1005,1595,1029,1551,
+                 1037,1501,1059,1441,1055,1393,1057,1335,1045,1243,1027,1203,1015,1187,999,1131,951,1069,907,1033,871,989,
+                 839,961,829,939,839,913,883,887,953,821,965,803,985,731,999,705,1009,669,1009,651,1001,621,
+                 1001,531,997,503,979,451,933,359,883,313,875,311,867,301,829,279,805,259,757,249,725,235,
+                 653,221,501,217,439,229],
+            ])
+            if !side { ctx.setFillColor(rgb(0.48,0.38,0.14).cgColor) }
+            rinkaiOutline(ctx,3290,42,[
+                [863,233,843,237,785,263,713,283,619,335,563,391,515,427,475,473,455,517,439,541,423,581,
+                 397,621,377,695,361,729,351,765,343,833,329,879,317,993,321,1173,345,1331,359,1359,379,1443,
+                 475,1635,493,1655,531,1685,575,1735,617,1765,691,1803,699,1811,749,1829,771,1831,809,1845,863,1857,
+                 933,1855,991,1865,1029,1863,1137,1847,1183,1831,1201,1829,1237,1813,1263,1795,1279,1775,1281,1753,1267,1709,
+                 1257,1693,1235,1679,1213,1679,1153,1703,1103,1715,1011,1713,967,1719,921,1719,853,1693,799,1685,749,1657,
+                 703,1625,639,1565,605,1541,585,1519,537,1427,491,1303,481,1261,479,1221,471,1183,465,999,477,827,
+                 547,635,587,573,665,483,715,443,811,395,877,377,969,365,1021,375,1097,379,1163,401,1209,403,
+                 1219,399,1237,375,1245,343,1245,317,1233,291,1203,265,1161,251,1107,247,1017,227],
+            ])
+            rinkaiOutline(ctx,3381,42,[
+                [685,323,651,333,635,349,637,371,679,415,717,483,777,567,799,593,839,623,889,697,939,753,
+                 969,779,987,803,1013,825,1021,845,1021,861,1013,881,983,903,905,903,855,919,787,927,719,921,
+                 521,927,479,921,439,925,267,925,229,919,167,921,157,925,139,943,135,957,133,1013,121,1049,
+                 113,1113,121,1141,139,1159,171,1171,239,1161,353,1167,505,1167,679,1159,733,1167,855,1169,963,1159,
+                 991,1163,1015,1175,1033,1201,1029,1229,957,1327,935,1381,913,1405,891,1421,857,1477,795,1545,779,1569,
+                 715,1631,667,1693,667,1725,685,1745,731,1757,793,1759,859,1749,887,1735,905,1717,919,1691,947,1665,
+                 983,1621,999,1593,1045,1543,1065,1505,1101,1461,1113,1437,1207,1331,1241,1273,1307,1207,1333,1171,1381,1087,
+                 1391,1019,1379,989,1355,965,1331,923,1293,893,1227,829,1203,777,1185,749,1155,717,1097,669,1079,635,
+                 1017,581,997,545,949,479,891,417,869,381,851,363,821,349,777,341,743,329],
+            ])
+            ctx.restoreGState()
+            ctx.scaleBy(x:2.5,y:2.5)
+            rgb(0.57,0.51,0.25).setFill()
+            for x in [342,690,1043] { CGRect(x:x,y:0,width:2,height:70).fill() }
+            func exit(_ x:CGFloat) {
+                signInk("出口",x,24,37,22,ink,.light)
+                signInk("Exit",x,6.5,17,11,ink,.light)
+                signInk("출구",x+27,6.5,18,11,ink,.light)
+            }
+            exit(50)
+            signInk("新交通ゆりかもめ",148,24,145,20,ink,.light)
+            signInk("方面",296,24,25,15,ink,.light)
+            signInk("for YURIKAMOME",148,7,88,11,ink)
+            exit(381)
+            signInk("国際展示場",468,38,46,10,ink)
+            signInk("（東京ビッグサイト）方面",468,24,89,10,ink)
+            signInk("for Tokyo International Exhibition Center",468,14,104,6,ink)
+            signInk("(Tokyo Big Sight)",468,6,42,6,ink)
+            rgb(0.85,0.8,0.69).setFill()
+            CGRect(x:592,y:0,width:200,height:58).fill()
+            rgb(0.59,0.54,0.43).setFill()
+            for x in [597,787] {
+                for y in [5,51] { NSBezierPath(ovalIn:CGRect(x:x,y:y,width:2,height:2)).fill() }
+            }
+            if !side { ink = rgb(0.36,0.285,0.04) }
+            for (x,taxi) in [(CGFloat(804),false),(906,true)] {
+                let textX = taxi ? 926 : x+24
+                signInk(taxi ? "タクシーのりば" : "バスのりば",textX,20,taxi ? 84 : 57,13,ink)
+                signInk(taxi ? "Taxi Stand" : "Bus Stop",textX,7,taxi ? 33 : 29,7,ink)
+                let width:CGFloat = taxi ? 11 : 17
+                ink.setFill()
+                NSBezierPath(roundedRect:CGRect(x:x,y:17,width:width,height:taxi ? 5 : 9),xRadius:1.5,yRadius:1.5).fill()
+                for dx in [CGFloat(2),width-5] { NSBezierPath(ovalIn:CGRect(x:x+dx,y:15,width:3,height:3)).fill() }
+                if taxi {
+                    NSBezierPath(roundedRect:CGRect(x:x+1,y:20,width:9,height:6),xRadius:2,yRadius:2).fill()
+                    signInk("TAXI",x-3,28,17,5,ink,.bold)
+                    yellow.setFill()
+                    CGRect(x:x+2,y:22,width:7,height:3).fill()
+                    for dx:CGFloat in [1,8] { NSBezierPath(ovalIn:CGRect(x:x+dx,y:19,width:2,height:2)).fill() }
+                } else {
+                    yellow.setFill()
+                    for i in 0..<4 { CGRect(x:x+1+CGFloat(i*4),y:22,width:3,height:3).fill() }
+                }
+            }
+            if !side { ink = rgb(0.435,0.36,0.11) }
+            signInk("有明コロシアム",1084,25,136,21,ink,.light)
+            signInk("方面",1223,25,30,16,ink,.light)
+            signInk("for Ariake Coliseum",1154,7,99,11,ink)
+            exit(1265)
+        }
+    }
+
+    private static func rinkaiConsoleCase(_ rect:CGRect) {
+        NSGradient(starting:rgb(0.08,0.09,0.105),ending:rgb(0.16,0.18,0.22))?.draw(in:rect,angle:90)
+    }
+
+    private static func rinkaiLEDRow(_ frame:CGRect,columns:Int,english:Bool = false,shinKiba:(CGFloat,CGFloat)? = nil,draw:() -> Void) {
+        let strip = bitmap(width:columns,height:20) { bounds in
+            rgb(0.048,0.061,0.077).setFill()
+            bounds.fill()
+            if let (origin,pitch) = shinKiba { rinkaiShinKiba(origin,pitch:pitch,split:columns==352) }
+            draw()
+        }
+        let ctx = NSGraphicsContext.current!.cgContext
+        ctx.saveGState()
+        ctx.interpolationQuality = .none
+        strip.draw(in:frame,from:.zero,operation:.copy,fraction:1)
+        ctx.restoreGState()
+        let dx = frame.width/CGFloat(columns), dy = frame.height/20
+        ctx.saveGState()
+        ctx.clip(to:frame.insetBy(dx:0,dy:dy))
+        ctx.interpolationQuality = .high
+        for offset in [CGPoint(x:dx,y:0),CGPoint(x:-dx,y:0),CGPoint(x:0,y:dy),CGPoint(x:0,y:-dy)] {
+            strip.draw(in:frame.offsetBy(dx:offset.x,dy:offset.y),from:.zero,operation:.plusLighter,fraction:0.105)
+        }
+        if english {
+            ctx.saveGState()
+            ctx.clip(to:CGRect(x:frame.minX+40*dx,y:frame.minY,width:frame.width-40*dx,height:frame.height))
+            for offset in [CGPoint(x:-0.55,y:0),CGPoint(x:0.36,y:0),CGPoint(x:0,y:-0.54),CGPoint(x:0,y:0.34)] {
+                strip.draw(in:frame.offsetBy(dx:offset.x*dx,dy:offset.y*dy),from:.zero,operation:.plusLighter,fraction:0.30)
+            }
+            let destination = CGRect(x:frame.minX+40*dx,y:frame.minY,width:68*dx,height:frame.height)
+            ctx.clip(to:destination)
+            let source = CGRect(x:40,y:0,width:69,height:20)
+            strip.draw(in:destination.offsetBy(dx:0,dy:-dy*0.65),from:source,operation:.plusLighter,fraction:0.64)
+            ctx.restoreGState()
+        }
+        let reflection = bitmap(width:columns/5,height:4) { bounds in
+            NSGraphicsContext.current!.imageInterpolation = .high
+            strip.draw(in:bounds)
+        }
+        reflection.draw(in:frame,from:.zero,operation:.plusLighter,fraction:0.12)
+        if let (origin,pitch) = shinKiba {
+            ctx.translateBy(x:frame.minX,y:frame.minY)
+            ctx.scaleBy(x:dx,y:dy)
+            ctx.setBlendMode(.plusLighter)
+            for (spread,alpha) in [(CGFloat(0.43),CGFloat(0.36)),(0.29,0.55)] {
+                rgb(0.86,0.88,1,alpha).setFill()
+                rinkaiShinKiba(origin,pitch:pitch,split:columns==352,spread:spread)
+            }
+        }
+        ctx.restoreGState()
+        rgb(0,0,0,0.36).setFill()
+        for i in 1..<columns {
+            CGRect(x:frame.minX+(CGFloat(i)-1/12)*dx,y:frame.minY,width:dx/6,height:frame.height).fill()
+        }
+        for i in 1..<20 {
+            CGRect(x:frame.minX,y:frame.minY+(CGFloat(i)-1/12)*dy,width:frame.width,height:dy/6).fill()
+        }
+    }
+
+    private static let shinKibaDots = [[
+            0x06006,0x0601f,0x3fefe,0x3fef8,0x18cc0,0x18cc0,
+            0x0d8c0,0x7feff,0x7feff,0x060cc,0x7fecc,0x7fecc,
+            0x0f0cc,0x1f8cc,0x36dcc,0x76d8c,0x6638c,0x0670c
+        ], [
+            0x00300,0x00300,0x00300,0x00300,0x7ffff,0x7ffff,
+            0x00fc0,0x01fe0,0x01b60,0x03b70,0x07338,0x0e31c,
+            0x1c30e,0x38307,0x70303,0x60301,0x00300,0x00300
+        ], [
+            0x18ffe,0x18ffe,0x18c06,0x18ffe,0x18c06,0x7effe,
+            0x7effe,0x18000,0x19fff,0x19fff,0x18600,0x18fff,
+            0x19fff,0x3f99b,0x7f333,0x70663,0x00ccf,0x0198e
+        ]]
+
+    private static let splitShinKibaDots = [[
+            0x0300c,0x0307c,0x3fef8,0x3fec0,0x0ccc0,0x0ccc0,
+            0x3feff,0x3feff,0x078cc,0x3fecc,0x3fecc,0x078cc,
+            0x0fccc,0x0fccc,0x1b78c,0x3318c,0x0330c,0x0330c
+        ], [
+            0x00700,0x00700,0x00700,0x00700,0x3fffe,0x3fffe,
+            0x00f80,0x01fc0,0x01fc0,0x03fe0,0x07770,0x0e738,
+            0x1c71c,0x3870e,0x30706,0x00700,0x00700,0x00700
+        ], [
+            0x0cffc,0x0cffc,0x0cc0c,0x0cffc,0x3ec0c,0x3effc,
+            0x0cffc,0x0c000,0x0dffe,0x0dffe,0x0e600,0x3effe,
+            0x3dffe,0x0199e,0x00736,0x00e66,0x000ce,0x0018c
+        ]]
+
+    private static func rinkaiShinKiba(_ x:CGFloat, pitch:CGFloat, split:Bool, spread:CGFloat = 0) {
+        if spread == 0 { NSColor.white.setFill() }
+        let path = CGMutablePath()
+        for (i,rows) in (split ? splitShinKibaDots : shinKibaDots).enumerated() {
+            for (row,mask) in rows.enumerated() {
+                for col in 0..<19 where mask & (1 << (18-col)) != 0 {
+                    let dot = CGRect(x:x+CGFloat(i)*pitch+CGFloat(col),y:CGFloat(18-row),width:1,height:1)
+                    path.addRect(dot.insetBy(dx:-spread,dy:-spread*0.82))
+                }
+            }
+        }
+        let ctx = NSGraphicsContext.current!.cgContext
+        ctx.addPath(path)
+        ctx.fillPath()
+    }
+
+    private static let departureDots:[Character:[UInt8]] = [
+        "1":[12,28,60,108,76,12,12,12,12,12,12,12,12,12,12,12],
+        "2":[60,126,195,195,195,3,6,12,24,48,96,192,192,192,255,255],
+        "3":[60,126,195,195,3,6,28,28,6,3,3,3,195,195,126,60],
+        "7":[255,255,3,3,6,6,12,12,24,24,24,48,48,48,48,48],
+        ":":[0,0,56,56,56,0,0,0,0,0,0,56,56,56],
+        "K":[195,195,198,198,204,216,240,240,216,216,204,204,198,198,195,195],
+        "Ō":[0,0,60,126,195,195,195,195,195,195,195,195,195,195,126,60],
+        "a":[0,0,0,0,60,126,195,3,63,127,195,195,195,199,127,59],
+        "w":[0,0,0,0,195,195,195,219,219,219,219,219,126,102,102,102],
+        "g":[0,0,0,0,59,127,198,198,198,124,56,96,126,255,195,195,255,126],
+        "o":[0,0,0,0,60,126,195,195,195,195,195,195,195,195,126,60],
+        "e":[0,0,0,0,60,126,195,195,255,255,192,192,192,195,126,60],
+        "m":[0,0,0,0,230,255,219,219,219,219,219,219,219,219,219,219],
+        "i":[24,24,0,0,24,24,24,24,24,24,24,24,24,24,24,24],
+        "y":[0,0,0,0,195,195,195,195,195,195,195,199,127,59,3,195,126,60],
+        "L":[128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,254],
+        "l":[64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64],
+        "c":[0,0,0,0,0,60,66,128,128,128,128,128,128,128,66,60],
+        "R":[248,252,198,198,198,198,252,248,216,216,204,204,204,198,198,198],
+        "p":[0,0,0,0,248,252,204,204,204,204,204,204,252,248,192,192,192,192],
+        "d":[6,6,6,6,62,126,198,198,198,198,198,198,198,198,126,62]
+    ]
+
+    private static func departureText(_ text:String, columns:[Int], color:NSColor = .white) {
+        color.setFill()
+        for (letter,x) in zip(text,columns) {
+            let rows:[UInt8]
+            switch (text,letter) {
+            case ("Local","a"): rows = [0,0,0,0,0,60,66,2,2,62,66,130,130,130,70,58]
+            case ("Local","o"): rows = [0,0,0,0,0,60,66,129,129,129,129,129,129,129,66,60]
+            default:
+                guard let glyph = departureDots[letter] else { continue }
+                rows = glyph
+            }
+            if letter == "Ō" { CGRect(x:x+1,y:18,width:6,height:1).fill() }
+            for (row,bits) in rows.enumerated() {
+                for col in 0..<8 where bits & (128 >> col) != 0 {
+                    CGRect(x:x+col,y:17-row,width:1,height:1).fill()
+                }
+            }
+        }
+    }
+
+    private static func departureTime(_ row:Int, at x:Int) {
+        departureText(row == 0 ? "7:13" : "7:21",columns:[x,x+10,x+20,x+30])
+    }
+
+    private static func rinkaiSplitDepartures(trackOne:Bool, left:Bool) -> NSImage {
+        bitmap(width:2080,height:544) { rect in
+            rinkaiConsoleCase(rect)
+            let ctx = NSGraphicsContext.current!.cgContext
+            ctx.scaleBy(x:2,y:2)
+            let printInk = rgb(0.82,0.83,0.86)
+            let green = rgb(0.035,0.54,0.42), blue = rgb(0.08,0.26,0.54)
+            let numeral:CGFloat = trackOne ? 34 : 47
+            let inset:CGFloat = trackOne ? 0 : 5
+            signInk(trackOne ? "1" : "2",left ? inset : 1040-numeral-inset,trackOne ? 189 : 192,numeral,trackOne ? 81 : 76,printInk,.medium)
+            (trackOne ? green : blue).setFill()
+            for y in [200,224,248] { CGRect(x:left ? 63 : 957,y:y,width:21,height:16).fill() }
+            if trackOne {
+                let start:CGFloat = left ? 101 : 2
+                CGRect(x:start,y:203,width:937,height:9).fill()
+                blue.setFill()
+                for x in [start,start+497] { CGRect(x:x,y:203,width:195,height:9).fill() }
+                signInk("大井町・大崎・JR埼京線（新宿）",start,225,433,38,printInk,.medium)
+                signInk("方面",start+440,225,50,31,printInk,.medium)
+                signInk("for Ōimachi & Ōsaki & JR Saikyo Line (Shinjuku)",start+504,219,433,29,printInk,.medium)
+            } else {
+                let start:CGFloat = left ? 101 : 585
+                CGRect(x:start,y:203,width:354,height:9).fill()
+                signInk("新木場",start,225,117,38,printInk,.medium)
+                signInk("方面",start+126,225,64,31,printInk,.medium)
+                signInk("for Shin-kiba",start+205,226,149,21,printInk,.medium)
+            }
+            let x:CGFloat = trackOne ? (left ? 56 : 58) : (left ? 39.5 : 76.5)
+            rgb(0.012,0.016,0.023).setFill()
+            CGRect(x:x-6,y:trackOne ? 19 : 24.5,width:936,height:trackOne ? 177 : 173).fill()
+            let ink = NSColor.white
+            for row in 0...2 {
+                let frame = CGRect(x:x,y:trackOne ? CGFloat(138-row*57) : 140.5-CGFloat(row*56),width:924,height:54)
+                rinkaiLEDRow(frame,columns:352,english:trackOne && row<2,shinKiba:!trackOne && row<2 ? (37,28) : nil) {
+                    if !trackOne {
+                        if row==2 {
+                            signInk("とともに、マスク着用などによる咳エチ",0,1,351,18,ink,.bold)
+                        } else {
+                            departureTime(row,at:122)
+                        }
+                        return
+                    }
+                    if row==2 {
+                        signInk("のご協力をお願いいたします。",0,2,239,16,ink,.bold)
+                        signInk("りんかい線",242,2,109,16,green,.bold)
+                        return
+                    }
+                    let local = row==0
+                    rgb(0.08,0.72,1).setFill()
+                    CGRect(x:0,y:0,width:40,height:20).fill()
+                    if local {
+                        departureText("Local",columns:[1,9,18,27,37],color:rgb(0.02,0.14,0.52))
+                        departureText("Ōmiya",columns:[49,60,71,82,93])
+                    } else {
+                        departureText("Rapid",columns:[1,9,18,23,30])
+                        departureText("Kawagoe",columns:[40,50,60,70,80,90,100])
+                    }
+                    departureTime(row,at:136)
+                }
+            }
+        }
+    }
+
+    private static func rinkaiDepartures(trackOne:Bool, left:Bool, gates:Bool) -> NSImage {
+        bitmap(width:1800,height:540) { rect in
+            rinkaiConsoleCase(rect)
+            let printInk = rgb(0.82,0.83,0.86)
+            let green = rgb(0.035,0.54,0.42), blue = rgb(0.08,0.26,0.54)
+            let primary = trackOne ? green : blue
+            let numeral:CGFloat = trackOne ? 59 : 82
+            signInk(trackOne ? "1" : "2",left ? 6 : 1794-numeral,349,numeral,148,printInk,.medium)
+            let start:CGFloat = left ? (gates ? 100 : 86) : (gates ? 68 : 80)
+            let title:CGFloat = trackOne ? (left ? 171 : 76) : (left ? 171 : 1004)
+            if trackOne {
+                signInk("大井町・大崎・JR埼京線（新宿）",title,411,744,68,printInk,.medium)
+                signInk("方面",title+758,411,86,54,printInk,.medium)
+                signInk("for Ōimachi & Ōsaki & JR Saikyo Line (Shinjuku)",title+868,412,left ? 748 : 712,41,printInk,.medium)
+            } else {
+                signInk("新木場",title,411,202,68,printInk,.medium)
+                signInk("方面",title+218,411,110,54,printInk,.medium)
+                signInk("for Shin-kiba",title+354,415,258,36,printInk,.medium)
+            }
+            primary.setFill()
+            for y in [389,432,475] { CGRect(x:left ? 108 : 1662,y:y,width:32,height:32).fill() }
+            let length:CGFloat = trackOne ? (left ? 1616 : 1580) : 612
+            CGRect(x:title,y:382,width:length,height:16).fill()
+            if trackOne {
+                blue.setFill()
+                for x in [title,title+length*0.54] {
+                    CGRect(x:x,y:382,width:length*0.205,height:16).fill()
+                }
+            }
+            let ink = NSColor.white
+            for row in 0...2 {
+                let drop = trackOne ? 0 : (gates ? [2,0,0] : [3,1,0])[row]
+                let top = (gates ? 259 : 257)-108*row-drop
+                let frame = CGRect(x:start,y:CGFloat(top),width:1620,height:102)
+                rgb(0.08,0.085,0.10).setFill()
+                frame.insetBy(dx:-5,dy:-3).fill()
+                let destination:CGFloat = gates ? 86 : 45
+                rinkaiLEDRow(frame,columns:360,shinKiba:!trackOne && row<2 ? (destination,30) : nil) {
+                    if row==2 {
+                        let ticker = trackOne ? (gates ? "ていただくとともに、マスク着用などに" : "のご協力をお願いいたします。")
+                                              : (gates ? "９月２１日〜３０日　「秋の交" : "とともに、マスク着用などによる咳エチ")
+                        let offset:CGFloat = trackOne ? 0 : (gates ? 101 : 5)
+                        signInk(ticker,offset,1,trackOne && !gates ? 258 : 351-offset,18,ink,.bold)
+                        return
+                    }
+                    let x:CGFloat = gates ? 40 : 0
+                    if gates { signInk(trackOne ? "1番線" : "2番線",1,2,37,16,ink,.bold) }
+                    if trackOne {
+                        (row==0 ? green : blue).setFill()
+                        CGRect(x:x,y:0,width:40,height:20).fill()
+                        signInk(row==0 ? "各停" : "快速",x+1,1,38,18,ink,.bold)
+                        signInk(row==0 ? "大" : "川",x+41,1,19,18,ink,.bold)
+                        signInk(row==0 ? "宮" : "越",x+100,1,19,18,ink,.bold)
+                        if !gates { signInk("りんかい線内  大崎",246,3,111,13,ink,.bold) }
+                        else if row==1 { signInk("恵比寿  渋谷  新宿  池袋",219,3,131,13,ink,.bold) }
+                    }
+                    let time:CGFloat = trackOne ? (gates ? 136 : 139) : 145
+                    departureTime(row,at:Int(x+time))
+                }
+            }
+        }
+    }
+
+    private static func rinkaiClock(split:Bool) -> NSImage {
+        bitmap(width:480,height:480) { rect in
+            rinkaiConsoleCase(rect)
+            let dial = split ? CGRect(x:70,y:18,width:340,height:334) : CGRect(x:90,y:6,width:290,height:321)
+            rgb(0.47,0.49,0.41).setFill()
+            CGRect(x:dial.minX,y:dial.minY,width:dial.width+11,height:dial.height+9).fill()
+            NSGradient(starting:rgb(0.09,0.15,0.09),ending:rgb(0.16,0.22,0.14))?.draw(in:dial,angle:12)
+            let transform = NSAffineTransform()
+            transform.translateX(by:split ? 233 : 240,yBy:split ? 179 : 174)
+            transform.scale(by:split ? 0.79 : 0.75)
+            transform.translateX(by:-240,yBy:-240)
+            transform.concat()
+            let lime = rgb(0.62,0.76,0.19)
+            func hand(_ fraction:CGFloat,_ inner:CGFloat,_ outer:CGFloat,_ width:CGFloat) {
+                let a = fraction*2*CGFloat.pi
+                let path = NSBezierPath()
+                path.move(to:CGPoint(x:240+sin(a)*inner,y:240+cos(a)*inner))
+                path.line(to:CGPoint(x:240+sin(a)*outer,y:240+cos(a)*outer))
+                path.lineWidth = width
+                (inner < 0 ? rgb(0.74,0.78,0.145) : lime).setStroke()
+                path.stroke()
+            }
+            let radius:CGFloat = split ? 187 : 182
+            for i in 0..<60 {
+                let major = i%5==0
+                hand(CGFloat(i)/60,radius-(major ? 16 : 14),radius,major ? 10 : 3)
+            }
+            let numerals:[(CGFloat,CGFloat,CGFloat)] = [
+                (85,124,22),(129,70,40),(148,-3,40),(119,-72,44),
+                (70,-125,40),(-3,-145,40),(-72,-125,35),(-125,-70,41),
+                (-146,0,40),(-114,65,60),(-69,122,51),(4,146,64)
+            ]
+            for (i,(x,y,w)) in numerals.enumerated() {
+                signInk(String(i+1),240+x-w/2,219+y,w,42,lime,.bold)
+            }
+            let ctx = NSGraphicsContext.current!.cgContext
+            ctx.saveGState()
+            ctx.translateBy(x:207,y:316)
+            ctx.scaleBy(x:0.15,y:0.13)
+            rinkaiOperatorMark(ctx,compact:true,ink:.white)
+            ctx.restoreGState()
+            signInk("りんかい線",216,302,48,9,.white)
+            hand(4.0/60,-54,176,12)
+            hand(424.0/720,-38,115,15)
+            rgb(0.45,0.44,0.27).setFill()
+            NSBezierPath(ovalIn:CGRect(x:230,y:230,width:20,height:20)).fill()
+        }
+    }
+
     private static func signNode(_ s: Sign) -> SCNNode {
         if s.text == "World clocks 6F" { return zoneDisplay(s) }
         if s.text == "Plaza LED" { return plazaProgram(s) }
         if s.text == "TOKYO BIG SIGHT" { return raisedLetters(s) }
         let m = SCNMaterial()
+        var fascia = false
         m.lightingModel = .constant
         var size = CGSize(width: CGFloat(s.width), height: CGFloat(s.width) / 5)
         var lift: CGFloat = 0
@@ -9991,6 +13735,507 @@ enum SceneBuilder {
                     label.draw(at:CGPoint(x:(384-label.size(withAttributes:attr).width)/2,y:CGFloat(y)),withAttributes:attr)
                 }
             }
+        } else if s.text == "R03 free space" {
+            m.diffuse.contents = bitmap(width:400,height:200) { rect in
+                let blue = rgb(0.03,0.36,0.72)
+                blue.setFill()
+                rect.fill()
+                NSColor.white.setFill()
+                CGRect(x:197,y:0,width:6,height:200).fill()
+                func stroke(_ points:[CGPoint],_ width:CGFloat) {
+                    let line = NSBezierPath()
+                    line.move(to:points[0])
+                    for pt in points.dropFirst() { line.line(to:pt) }
+                    line.lineJoinStyle = .round
+                    line.lineWidth = width
+                    NSColor.white.setStroke()
+                    line.stroke()
+                }
+                NSBezierPath(ovalIn:CGRect(x:60,y:144,width:34,height:34)).fill()
+                stroke([CGPoint(x:78,y:140),CGPoint(x:88,y:82),CGPoint(x:137,y:82),CGPoint(x:160,y:37),CGPoint(x:179,y:43)],15)
+                stroke([CGPoint(x:84,y:113),CGPoint(x:127,y:113)],12)
+                let wheel = NSBezierPath()
+                wheel.appendArc(withCenter:CGPoint(x:82,y:68),radius:46,startAngle:115,endAngle:345)
+                wheel.lineWidth = 13
+                wheel.stroke()
+                NSBezierPath(ovalIn:CGRect(x:316,y:148,width:29,height:29)).fill()
+                stroke([CGPoint(x:332,y:141),CGPoint(x:318,y:89),CGPoint(x:352,y:26)],16)
+                stroke([CGPoint(x:319,y:90),CGPoint(x:293,y:26)],14)
+                stroke([CGPoint(x:328,y:133),CGPoint(x:303,y:104),CGPoint(x:278,y:105),CGPoint(x:254,y:60)],12)
+                NSBezierPath(roundedRect:CGRect(x:224,y:65,width:52,height:24),xRadius:10,yRadius:10).fill()
+                for x in [224,261] { NSBezierPath(ovalIn:CGRect(x:x,y:35,width:21,height:21)).fill() }
+            }
+        } else if s.text=="R03 office" {
+            m.diffuse.contents = bitmap(width:896,height:300) { rect in
+                guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+                ctx.clear(rect)
+                ctx.scaleBy(x:2,y:1.34)
+                rinkaiOperatorMark(ctx,compact:true,ink:rgb(0.21,0.14,0.56))
+            }
+        } else if s.text=="ごあんない 入口" {
+            m.diffuse.contents = bitmap(width:540,height:288) { rect in
+                guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+                ctx.clear(rect)
+                let ink = rgb(0.10,0.12,0.23)
+                signInk("ごあんない",157,187,367,72,ink,.bold)
+                signInk("入口",221,105,146,69,ink,.bold)
+                let arrow = NSBezierPath()
+                arrow.move(to:CGPoint(x:15,y:34))
+                arrow.line(to:CGPoint(x:466,y:34))
+                arrow.curve(to:CGPoint(x:466,y:130),controlPoint1:CGPoint(x:539,y:34),controlPoint2:CGPoint(x:539,y:130))
+                arrow.line(to:CGPoint(x:416,y:130))
+                arrow.lineWidth = 32
+                rgb(0.98,0.79,0.05).setStroke()
+                arrow.stroke()
+                signInk("◀",380,92,68,76,rgb(0.98,0.79,0.05))
+                ink.setFill()
+                NSBezierPath(roundedRect:CGRect(x:40,y:7,width:97,height:144),xRadius:15,yRadius:15).fill()
+                NSBezierPath(ovalIn:CGRect(x:42,y:156,width:91,height:87)).fill()
+                NSBezierPath(roundedRect:CGRect(x:23,y:214,width:129,height:36),xRadius:17,yRadius:17).fill()
+                NSColor.white.setFill()
+                CGRect(x:46,y:214,width:83,height:6).fill()
+                CGRect(x:54,y:108,width:30,height:14).fill()
+            }
+        } else if s.text=="弱冷房車" {
+            m.diffuse.contents = bitmap(width:432,height:120) { rect in
+                rgb(0.025,0.34,0.48).setFill()
+                rect.fill()
+                signInk(s.text,20,13,392,94,.white,.bold)
+            }
+        } else if s.text.hasPrefix("R03 TWR") {
+            m.name = "Rinkai operator mark"
+            let compact = s.text == "R03 TWR"
+            m.diffuse.contents = bitmap(width:compact ? 448 : 664,height:compact ? 224 : 276) { rect in
+                let blue = rgb(0.045,0.19,0.52)
+                guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+                ctx.clear(rect)
+                rinkaiOperatorMark(ctx,compact:compact,ink:blue)
+            }
+        } else if s.text.hasPrefix("R03 car ") {
+            let number = String(s.text.dropFirst(8))
+            m.diffuse.contents = bitmap(width:180,height:180) { rect in
+                rgb(0.28,0.32,0.38).setFill()
+                rect.fill()
+                let w:CGFloat = number.count==1 ? 85 : 152
+                signInk(number,(180-w)/2,25,w,130,.white,.semibold)
+            }
+        } else if s.text == "新木場" {
+            m.diffuse.contents = rinkaiDestination()
+        } else if s.text == "Rinkai sparks" || s.text == "Rinkai arcs" {
+            m.diffuse.contents = rinkaiMural(s.text == "Rinkai sparks")
+        } else if s.pos.y < -5 && s.text.contains(" - ") && s.width == 0.316 {
+            m.diffuse.contents = rinkaiDoorNotice(s)
+        } else if s.text == "R03 finger guard" {
+            fascia = true
+            m.diffuse.contents = bitmap(width:180,height:180) { rect in
+                let yellow = rgb(1,0.81,0.15)
+                NSGraphicsContext.saveGraphicsState()
+                NSBezierPath(roundedRect:rect,xRadius:17,yRadius:17).addClip()
+                rgb(0.99,0.98,0.96).setFill()
+                rect.fill()
+                yellow.setFill()
+                CGRect(x:0,y:0,width:180,height:55).fill()
+                let triangle = NSBezierPath()
+                triangle.move(to:CGPoint(x:90,y:166))
+                triangle.line(to:CGPoint(x:33,y:67))
+                triangle.line(to:CGPoint(x:147,y:67))
+                triangle.close()
+                triangle.fill()
+                triangle.lineWidth = 8
+                triangle.lineJoinStyle = .round
+                NSColor.black.setStroke()
+                triangle.stroke()
+                NSColor.black.setFill()
+                CGRect(x:82,y:76,width:5,height:60).fill()
+                let pinch = NSBezierPath()
+                pinch.move(to:CGPoint(x:78,y:118))
+                for i in 0..<7 {
+                    pinch.line(to:CGPoint(x:i%2==0 ? 66 : 75,y:113-i*5))
+                }
+                pinch.lineWidth = 2.5
+                pinch.stroke()
+                NSBezierPath(roundedRect:CGRect(x:100,y:84,width:21,height:24),xRadius:6,yRadius:6).fill()
+                for i in 0..<4 {
+                    NSBezierPath(roundedRect:CGRect(x:88,y:83+i*6,width:21,height:5),xRadius:2,yRadius:2).fill()
+                }
+                let thumb = NSBezierPath()
+                thumb.move(to:CGPoint(x:94,y:115))
+                thumb.line(to:CGPoint(x:113,y:104))
+                thumb.lineWidth = 6
+                thumb.lineCapStyle = .round
+                thumb.stroke()
+                signInk("ドアに注意",31,29,118,21,.black,.bold)
+                signInk("CAUTION",49,9,82,14,.black,.bold)
+                NSGraphicsContext.restoreGraphicsState()
+            }
+        } else if s.text == "R03 stop button" {
+            m.diffuse.contents = rinkaiStopNotice(top:false)
+        } else if s.text.hasPrefix("R03  ") && s.pos.y < 0 {
+            fascia = true
+            m.diffuse.contents = rinkaiNameplate(s.text.hasSuffix("R04"))
+        } else if s.text == "国際展示場駅  触知案内図" {
+            m.diffuse.contents = rinkaiTactileMap()
+        } else if s.text == "C  有明コロシアム  Ariake Coliseum →" || s.text == "← A  新交通ゆりかもめ方面" {
+            let a = s.text.hasPrefix("←")
+            let strip = rinkaiExits(side:true)
+            m.diffuse.contents = bitmap(width:a ? 1600 : 1920,height:180) { rect in
+                rgb(0.99,0.9,0.24).setFill()
+                rect.fill()
+                strip.draw(in:CGRect(x:a ? 325 : 475,y:2,width:a ? 855 : 885,height:175),
+                           from:CGRect(x:a ? 0 : 2615,y:0,width:a ? 855 : 885,height:175),operation:.copy,fraction:1)
+            }
+        } else if s.text == "出口 A  Exit A" || s.text == "出口 C  Exit C" {
+            let a = s.text.hasPrefix("出口 A")
+            m.diffuse.contents = bitmap(width:1200,height:216) { rect in
+                let ink = rgb(0.14,0.105,0.035)
+                rgb(0.99,0.9,0.24).setFill()
+                rect.fill()
+                signInk("出口",60,87,143,84,ink)
+                signInk("Exit  출구",60,33,168,41,ink)
+                signInk(a ? "A" : "C",273,32,105,149,ink,.light)
+                signInk(a ? "新交通ゆりかもめ方面" : "有明コロシアム方面",446,91,675,77,ink)
+                signInk(a ? "for YURIKAMOME" : "for Ariake Coliseum",446,33,366,39,ink)
+            }
+        } else if s.text.hasPrefix("出口 A・B・C") {
+            fascia = true
+            m.diffuse.contents = rinkaiExits()
+        } else if s.text == "R03 bus stop" {
+            m.diffuse.contents = bitmap(width:210,height:890) { _ in
+                let green = rgb(0.2,0.45,0.18), ink = rgb(0.16,0.19,0.21)
+                green.setFill()
+                NSBezierPath(ovalIn:CGRect(x:0,y:680,width:210,height:210)).fill()
+                NSColor.white.setFill()
+                NSBezierPath(ovalIn:CGRect(x:12,y:705,width:186,height:160)).fill()
+                signInk("バス",44,762,122,54,ink,.bold)
+                green.setFill()
+                CGRect(x:10,y:453,width:190,height:220).fill()
+                rgb(0.96,0.87,0.48).setFill()
+                CGRect(x:19,y:462,width:172,height:182).fill()
+                signInk("国際展示場駅",24,582,162,37,ink,.bold)
+                signInk("Kokusai-tenjijo",25,553,160,23,ink)
+                signInk("のりば",55,481,100,39,ink,.bold)
+                rgb(0.92,0.92,0.88).setFill()
+                CGRect(x:10,y:0,width:190,height:452).fill()
+                for y in [20,218] {
+                    ink.setFill()
+                    CGRect(x:24,y:y+158,width:162,height:17).fill()
+                    for row in 0..<12 {
+                        CGRect(x:24,y:y+row*13,width:162,height:2).fill()
+                    }
+                    for x in [24,48,117,185] {
+                        CGRect(x:x,y:y,width:2,height:158).fill()
+                    }
+                }
+                signInk("時刻表",59,403,92,31,ink,.bold)
+            }
+        } else if s.text == "Promenade mesh" {
+            m.isDoubleSided = true
+            m.writesToDepthBuffer = false
+            m.diffuse.contents = bitmap(width:768,height:120) { rect in
+                rgb(0.71,0.71,0.68).setFill()
+                rect.fill()
+                NSColor.clear.setFill()
+                for row in 0..<15 {
+                    for col in 0..<96 {
+                        CGRect(x:col*8+row%2*4,y:row*8,width:6,height:6).fill(using:.copy)
+                    }
+                }
+            }
+        } else if s.text == "ようこそ  海辺タウン" || s.text == "Bayleaf Promenade" {
+            let welcome = s.text.hasPrefix("ようこそ")
+            m.diffuse.contents = bitmap(width:welcome ? 1072 : 1368,height:welcome ? 260 : 192) { rect in
+                rgb(0.95,0.94,0.89).setFill()
+                rect.fill()
+                let ink = rgb(0.21,0.19,0.17)
+                if welcome {
+                    signInk("ようこそ",384,179,304,58,ink,.bold)
+                    signInk("海と緑にかこまれた街",359,133,354,29,ink)
+                    signInk("海辺タウン",183,20,706,96,rgb(0.53,0.19,0.13),.black)
+                } else {
+                    signInk("B A Y L E A F   T E R R A C E",151,86,1066,76,ink,.bold)
+                    signInk("ショップ ＆ レストラン",443,21,482,38,ink)
+                }
+            }
+        } else if s.text == "Bayleaf Terrace" || s.text == "Bayleaf Shops" {
+            m.diffuse.contents = rinkaiDirectory(s.text == "Bayleaf Terrace")
+        } else if s.text == "R03 coin locker notice" {
+            m.diffuse.contents = bitmap(width:240,height:1044) { rect in
+                rgb(0.07,0.21,0.47).setFill()
+                rect.fill()
+                NSColor.white.setStroke()
+                let frame = NSBezierPath(rect:CGRect(x:40,y:799,width:160,height:151))
+                frame.lineWidth = 16
+                frame.stroke()
+                NSColor.white.setFill()
+                CGRect(x:65,y:824,width:110,height:83).fill()
+                CGRect(x:95,y:897,width:50,height:25).fill()
+                NSBezierPath(ovalIn:CGRect(x:37,y:971,width:44,height:44)).fill()
+                CGRect(x:67,y:987,width:103,height:14).fill()
+                for x in [140,161] { CGRect(x:x,y:971,width:10,height:20).fill() }
+                for (i,line) in ["コインロッカーは","外にもあります"].enumerated() {
+                    for (j,c) in line.enumerated() {
+                        let glyph = c == "ー" ? "｜" : String(c)
+                        let width:CGFloat = c == "ー" ? 8 : 82
+                        signInk(glyph,171-CGFloat(i)*103-width/2,686-CGFloat(j)*93-(i==1 ? 81 : 0),width,81,.white,.bold)
+                    }
+                }
+            }
+        } else if s.text == "R03 emergency exit" {
+            m.diffuse.contents = bitmap(width:240,height:318) { rect in
+                let green = rgb(0.02,0.59,0.31)
+                green.setFill()
+                rect.fill()
+                NSColor.white.setFill()
+                CGRect(x:46,y:0,width:148,height:280).fill()
+                green.setFill()
+                NSBezierPath(ovalIn:CGRect(x:72,y:213,width:39,height:39)).fill()
+                for points in [[(87,107),(105,143),(126,192),(156,192),(168,151)],
+                               [(126,192),(87,181),(61,144)],[(105,143),(67,92),(40,30)],
+                               [(105,143),(145,93),(206,93)]] {
+                    let stroke = NSBezierPath()
+                    stroke.lineJoinStyle = .round
+                    stroke.lineWidth = points.count == 5 ? 30 : 21
+                    for (i,p) in points.enumerated() {
+                        let point = CGPoint(x:p.0,y:p.1)
+                        if i==0 { stroke.move(to:point) } else { stroke.line(to:point) }
+                    }
+                    green.setStroke()
+                    stroke.stroke()
+                }
+            }
+        } else if s.text.hasPrefix("1  大井町・大崎") || s.text == "2  新木場  Shin-kiba" {
+            let one = s.text.hasPrefix("1 ")
+            let left = one == (s.yaw>0)
+            m.diffuse.contents = s.height==0.68 ? rinkaiSplitDepartures(trackOne:one,left:left)
+                : rinkaiDepartures(trackOne:one,left:left,gates:s.pos.y>0)
+        } else if s.text == "R03 console grille" {
+            m.diffuse.contents = bitmap(width:1812,height:21) { rect in
+                rgb(0.14,0.15,0.16).setFill()
+                rect.fill()
+                rgb(0.02,0.025,0.03).setFill()
+                for i in 0..<151 where !(47...51).contains(i) {
+                    let slot = CGRect(x:12*i+3,y:1,width:6,height:19)
+                    NSBezierPath(roundedRect:slot,xRadius:3,yRadius:3).fill()
+                }
+            }
+        } else if s.text == "R03 clock" {
+            m.diffuse.contents = rinkaiClock(split:s.width==0.62)
+        } else if s.text=="駅そば  Station Soba" {
+            m.diffuse.contents = textImage(s.text,width:1160,height:107,background:rgb(0.5,0.31,0.17),color:.white)
+        } else if ["月見そば","天ぷらそば","きつねそば","おしながき","食券"].contains(s.text) {
+            m.diffuse.contents = rinkaiShopDisplay(s.text)
+        } else if s.text == "R03 keypad" {
+            m.diffuse.contents = bitmap(width:278,height:318) { rect in
+                rgb(0.67,0.67,0.64).setFill()
+                rect.fill()
+                for (i,key) in ["1","2","3","4","5","6","7","8","9","＊","0","＃"].enumerated() {
+                    let x = CGFloat(i%3)*80+59, y = CGFloat(3-i/3)*72+46
+                    rgb(0.10,0.10,0.11).setFill()
+                    NSBezierPath(ovalIn:CGRect(x:x-32,y:y-26,width:64,height:52)).fill()
+                    signInk(key,x-13,y-17,26,34,.white,.medium)
+                }
+            }
+        } else if s.text == "R03 amount" {
+            m.diffuse.contents = bitmap(width:620,height:122) { rect in
+                rgb(0.045,0.05,0.06).setFill()
+                rect.fill()
+                signInk("投入金額",25,72,124,31,.white)
+                signInk("Total Amount",25,47,116,15,.white)
+                signInk("円",554,17,24,23,.white)
+            }
+        } else if s.text == "R03 cancel" {
+            m.diffuse.contents = bitmap(width:180,height:212) { rect in
+                rgb(0.81,0.8,0.76).setFill()
+                rect.fill()
+                signInk("とりけし",14,151,119,32,.black)
+                signInk("Cancel",14,115,94,24,.black)
+                for (r,color) in [(CGFloat(42),NSColor.darkGray),(36,rgb(0.76,0.04,0.09))] {
+                    color.setFill()
+                    NSBezierPath(ovalIn:CGRect(x:99-r,y:56-r,width:2*r,height:2*r)).fill()
+                }
+            }
+        } else if s.text == "R03 coin slot" {
+            m.diffuse.contents = bitmap(width:480,height:280) { rect in
+                NSGradient(starting:rgb(0.68,0.67,0.62),ending:rgb(0.25,0.25,0.24))?.draw(in:rect,angle:148)
+                rgb(0.06,0.055,0.05).setFill()
+                NSBezierPath(roundedRect:CGRect(x:123,y:7,width:37,height:165),xRadius:13,yRadius:13).fill()
+                rgb(0.91,0.9,0.86).setFill()
+                NSBezierPath(roundedRect:CGRect(x:236,y:19,width:223,height:240),xRadius:12,yRadius:12).fill()
+                signInk("硬貨",264,197,72,38,.black,.medium)
+                signInk("Coin",264,157,68,28,.black)
+                signInk("← ¥",273,73,137,59,.black,.bold)
+            }
+        } else if s.text=="きっぷ・チャージ" || s.text=="定期券・きっぷ" {
+            m.diffuse.contents = rinkaiTicketHeader(s.text=="定期券・きっぷ")
+        } else if s.text=="きっぷ画面" || s.text=="定期券画面" {
+            m.diffuse.contents = rinkaiTicketScreen(s.text=="定期券画面")
+        } else if s.text == "りんかい線 路線図" {
+            m.diffuse.contents = bitmap(width:1920,height:314) { rect in
+                NSColor.white.setFill()
+                rect.fill()
+                let blue = rgb(0.01,0.23,0.5)
+                func label(_ text:String,_ x:CGFloat,_ y:CGFloat,_ size:CGFloat,_ color:NSColor) {
+                    let style:[NSAttributedString.Key:Any] = [.font:NSFont.boldSystemFont(ofSize:size),.foregroundColor:color]
+                    let value = text as NSString
+                    value.draw(at:CGPoint(x:x-value.size(withAttributes:style).width/2,y:y),withAttributes:style)
+                }
+                blue.setFill()
+                CGRect(x:0,y:242,width:1920,height:72).fill()
+                label("りんかい線 路線図   Rinkai Line",349,247,48,.white)
+                blue.setFill()
+                CGRect(x:155,y:153,width:1610,height:18).fill()
+                let stops = [("大崎","Ōsaki"),("大井町","Ōimachi"),("品川シーサイド","Shinagawa Seaside"),
+                             ("天王洲アイル","Tennōzu Isle"),("東京テレポート","Tokyo Teleport"),
+                             ("国際展示場","Kokusai-tenjijo"),("東雲","Shinonome"),("新木場","Shin-kiba")]
+                for (i,stop) in stops.enumerated() {
+                    let x = CGFloat(155+230*i)
+                    let color = i==5 ? rgb(0.81,0.12,0.12) : blue
+                    color.setFill()
+                    NSBezierPath(roundedRect:CGRect(x:x-55,y:129,width:110,height:66),xRadius:18,yRadius:18).fill()
+                    label("R0"+String(8-i),x,138,37,.white)
+                    label(stop.0,x,66,31,i==5 ? color : .black)
+                    label(stop.1,x,27,24,.black)
+                }
+            }
+        } else if s.text == entranceName {
+            m.diffuse.contents = bitmap(width:3168,height:496) { rect in
+                NSGradient(starting:rgb(0.86,0.87,0.92),ending:rgb(0.94,0.94,0.96))?.draw(in:rect,angle:90)
+                let ctx = NSGraphicsContext.current!.cgContext
+                ctx.scaleBy(x:4,y:4)
+                ctx.translateBy(x:16,y:-5)
+                rgb(0.44,0.49,0.60).setFill()
+                for path in entranceOutlines() {
+                    path.windingRule = .evenOdd
+                    path.fill()
+                }
+            }
+        } else if s.text == "改札  Ticket Gate" {
+            let exit = s.pos.z < RinkaiPlan.gateZ
+            fascia = exit
+            m.diffuse.contents = bitmap(width:exit ? 3972 : 1060,height:204) { rect in
+                if exit {
+                    rinkaiFascia(rect,[(212,183,22),(206,177,29),(200,170,21),(196,165,9),
+                                       (194,163,1),(190,158,0),(191,159,0),(189,157,0)])
+                    rgb(0.59,0.48,0.11).setFill()
+                    for x in [1216,2732] { CGRect(x:x,y:0,width:4,height:204).fill() }
+                    rinkaiGateLettering(NSGraphicsContext.current!.cgContext)
+                    return
+                }
+                rgb(0.08,0.13,0.27).setFill()
+                rect.fill()
+                let ink:NSColor = .white
+                signInk("改札",188,43,248,121,ink,.medium)
+                signInk("Ticket Gate",465,99,342,58,ink)
+                signInk("检票口   剪票口   개찰구",465,44,407,37,ink)
+            }
+        } else if ["ICカード専用","裏が黒いきっぷ・定期券","幅の広い改札","R03 closed lane"].contains(s.text) {
+            m.diffuse.contents = bitmap(width:720,height:160) { rect in
+                if s.text == "R03 closed lane" {
+                    rgb(0.16,0.16,0.18).setFill()
+                    rect.fill()
+                    rgb(1,0.12,0.16).setFill()
+                    NSBezierPath(ovalIn:CGRect(x:302,y:23,width:116,height:116)).fill()
+                    NSColor.white.setFill()
+                    CGRect(x:314,y:69,width:92,height:24).fill()
+                } else if s.text == "ICカード専用" {
+                    NSColor.white.setFill()
+                    rect.fill()
+                    rgb(0.46,0.76,0.81).setFill()
+                    rect.insetBy(dx:48,dy:10).fill()
+                    signInk(s.text,160,81,405,56,.white,.medium)
+                    signInk("IC Card Only",258,34,211,35,.white,.medium)
+                } else if s.text == "幅の広い改札" {
+                    rgb(0.23,0.21,0.47).setFill()
+                    rect.fill()
+                    signInk(s.text,137,77,431,79,.white,.semibold)
+                    signInk("Wide Ticket Gate",223,20,251,40,.white,.medium)
+                } else {
+                    rgb(0.14,0.12,0.40).setFill()
+                    rect.fill()
+                    NSColor.white.setFill()
+                    rect.insetBy(dx:34,dy:12).fill()
+                    rgb(0.15,0.14,0.15).setFill()
+                    rect.insetBy(dx:38,dy:16).fill()
+                    signInk(s.text,95,76,537,57,.white,.semibold)
+                    signInk("Ticket with Black Back or Commuter Pass",97,38,532,29,.white,.medium)
+                }
+            }
+        } else if s.text == "IC 専用" {
+            m.diffuse.contents = bitmap(width:240,height:176) { rect in
+                rgb(0.12,0.55,0.84).setFill()
+                rect.fill()
+                signInk("IC",43,78,154,94,.white,.heavy)
+                signInk("専用",57,6,126,57,.white,.bold)
+            }
+        } else if s.text == "R03 IC lamp" {
+            m.diffuse.contents = bitmap(width:160,height:192) { rect in
+                NSColor.black.setFill()
+                rect.fill()
+                signInk("IC",16,36,128,122,rgb(1,0.35,0.04),.heavy)
+            }
+        } else if s.width == 0.083 && s.height == 0.068 && Int(s.text) != nil {
+            m.diffuse.contents = bitmap(width:166,height:136) { rect in
+                let plate = NSBezierPath()
+                plate.move(to:CGPoint(x:0,y:68))
+                plate.line(to:CGPoint(x:40,y:0))
+                plate.line(to:CGPoint(x:166,y:0))
+                plate.line(to:CGPoint(x:166,y:136))
+                plate.line(to:CGPoint(x:40,y:136))
+                rgb(0.93,0.93,0.94).setFill()
+                plate.fill()
+                let w:CGFloat = s.text.count==1 ? 43 : 84
+                signInk(s.text,96-w/2,29,w,78,.black,.medium)
+            }
+        } else if s.text == "進入禁止" && s.width == 0.129 {
+            m.diffuse.contents = bitmap(width:128,height:128) { rect in
+                NSColor.black.setFill()
+                rect.fill()
+                rgb(1,0.05,0.03).setFill()
+                NSBezierPath(ovalIn:rect.insetBy(dx:4,dy:4)).fill()
+                NSColor.white.setFill()
+                CGRect(x:16,y:52,width:96,height:24).fill()
+            }
+        } else if s.text == "R03 priority notice" {
+            m.diffuse.contents = bitmap(width:340,height:480) { rect in
+                rgb(0.97,0.96,0.91).setFill()
+                rect.fill()
+                let ink = rgb(0.18,0.16,0.15)
+                for (column,line) in ["車いすをご利用の方","お身体の不自由な方","などにおゆずりください","りんかい線"].enumerated() {
+                    let size:CGFloat = column==3 ? 21 : 30
+                    let bottom:CGFloat = column==3 ? 151 : 448
+                    for (i,c) in line.enumerated() {
+                        let letter = String(c)
+                        let font = NSFont.systemFont(ofSize:size,weight:.medium)
+                        letter.draw(at:CGPoint(x:CGFloat(258-74*column),y:bottom-CGFloat(i+1)*(size+6)),
+                                    withAttributes:[.font:font,.foregroundColor:ink])
+                    }
+                }
+            }
+        } else if s.text == "R03 lift 1F" || s.text == "R03 lift B1" {
+            m.diffuse.contents = rinkaiLiftPlate(concourse:s.text=="R03 lift 1F")
+        } else if s.text == "↑ 改札  Ticket Gate" || s.text == "R03 escalator up" {
+            let gate = s.text == "↑ 改札  Ticket Gate"
+            m.diffuse.contents = bitmap(width:gate ? 900 : 232,height:236) { rect in
+                let ink = gate ? NSColor.black : rgb(0.06,0.13,0.31)
+                (gate ? rgb(1,0.88,0.08) : NSColor.white).setFill()
+                rect.fill()
+                let x:CGFloat = gate ? 316 : 116
+                let arrow = NSBezierPath()
+                arrow.move(to:CGPoint(x:x-52,y:126))
+                for (dx,y) in [(0,181),(52,126),(52,106),(8,151),(8,56),(-8,56),(-8,151),(-52,106)] {
+                    arrow.line(to:CGPoint(x:x+CGFloat(dx),y:CGFloat(y)))
+                }
+                arrow.close()
+                ink.setFill()
+                arrow.fill()
+                if gate {
+                    signInk("改札",411,110,157,72,ink,.medium)
+                    signInk("Ticket Gate",415,51,230,33,ink)
+                }
+            }
+        } else if s.text == "改札  Ticket Gates" || s.text.hasPrefix("出口 B  ↑") {
+            let pixels = Int(128*s.width/(s.height ?? 1))
+            m.diffuse.contents = textImage(s.text,width:pixels,height:128,background:rgb(1,0.82,0.03),color:.black,weight:.semibold)
         } else if s.text == "南" {
             m.diffuse.contents = textImage("南",width:384,height:320,background:rgb(0.02,0.44,0.18),color:.white,weight:.bold)
         } else if s.text == "南展示棟  South Halls  190m" {
@@ -10024,7 +14269,7 @@ enum SceneBuilder {
         }
         m.diffuse.mipFilter = .linear
         m.diffuse.maxAnisotropy = 8
-        m.diffuse.intensity = 0.85
+        m.diffuse.intensity = fascia ? exp2(-exposureOffset) : 0.85
         if let height = s.height {
             size = CGSize(width:CGFloat(s.width),height:CGFloat(height))
             lift = 0
@@ -10171,16 +14416,17 @@ enum SceneBuilder {
                 let landing = e.landingDoor(j)
                 node.position = SCNVector3(landing.x,stop+(e.compactDoors ? 1.065 : 1.5),landing.y)
                 if e.bankNumber != nil || e.compactDoors {
-                    let joint = SCNBox(width:0.015,height:e.compactDoors ? 2.13 : 2.44,length:0.018,chamferRadius:0)
-                    joint.materials = [pbr(rgb(0.15,0.15,0.16),roughness:0.7,metalness:0.2)]
+                    let joint = SCNBox(width:0.015,height:e.compactDoors ? 2.13 : 2.44,length:e.rinkai ? 0.035 : 0.018,chamferRadius:0)
+                    joint.materials = [e.rinkai ? landingSteel : pbr(rgb(0.15,0.15,0.16),roughness:0.7,metalness:0.2)]
                     let center = SCNNode(geometry:joint)
                     center.position = SCNVector3(0.063,e.compactDoors ? 0 : -0.28,0)
                     node.addChildNode(center)
                 }
-                if e.yagura {
+                if e.yagura || e.rinkai {
                     // Two inset panes in the moving landing assembly.
                     node.geometry = nil
-                    let brushed = pbr(rgb(0.74,0.716,0.65),roughness:0.39,metalness:0.53)
+                    let brushed = e.rinkai ? pbr(rgb(0.11,0.19,0.42),roughness:0.4,metalness:0.23)
+                        : pbr(rgb(0.74,0.716,0.65),roughness:0.39,metalness:0.53)
                     let pane = pbr(rgb(0.28,0.38,0.40),roughness:0.17,metalness:0.34)
                     pane.transparency = 0.52
                     func leaf(_ u:CGFloat,_ v:CGFloat,_ low:CGFloat,_ high:CGFloat,_ glass:Bool = false) {
@@ -10190,12 +14436,19 @@ enum SceneBuilder {
                         panel.position = SCNVector3(0,(low+high)/2-1.065,(u+v)/2)
                         node.addChildNode(panel)
                     }
-                    for a:CGFloat in [-0.78,0] {
-                        leaf(a,a+0.78,0,0.36)
-                        leaf(a,a+0.78,1.86,2.13)
-                        leaf(a,a+0.255,0.36,1.86)
-                        leaf(a+0.525,a+0.78,0.36,1.86)
-                        leaf(a+0.255,a+0.525,0.36,1.86,true)
+                    let ground = e.yagura && j==0
+                    let half:CGFloat = ground ? CGFloat(Elevator.yaguraGroundWidth)/2 : (e.rinkai ? CGFloat(Elevator.rinkaiDoorWidth)/2 : 0.78)
+                    let low:CGFloat = ground ? 0.61 : (e.rinkai ? 0.55 : 0.36)
+                    let high:CGFloat = ground ? 1.81 : (e.rinkai ? 1.72 : 1.86)
+                    let inset:CGFloat = ground ? 0.116 : (e.rinkai ? 0.165 : 0.255)
+                    for a in [-half,0] {
+                        let shift:CGFloat = ground ? (a<0 ? 0.025 : -0.025) : 0
+                        let l = a+inset+shift, r = a+half-inset+shift
+                        leaf(a,a+half,0,low)
+                        leaf(a,a+half,high,2.13)
+                        leaf(a,l,low,high)
+                        leaf(r,a+half,low,high)
+                        leaf(l,r,low,high,true)
                     }
                 }
                 node.isHidden = e.barrierOpen(j)
@@ -10227,41 +14480,44 @@ enum SceneBuilder {
         return node
     }
 
+    static func treeMeshes(_ variant:Int) -> [(MeshBuilder,SCNMaterial)] {
+        let branch = MeshBuilder(), leaves = [MeshBuilder(),MeshBuilder()]
+        let rise = V3(0,3.4,0)
+        for j in 0..<8 {
+            let a = Float(j)*Float.pi/4
+            let p = V3(cos(a),0,sin(a))*0.18
+            let q = V3(cos(a+Float.pi/4),0,sin(a+Float.pi/4))*0.18
+            branch.quad(p,p+rise,q+rise,q)
+        }
+        for j in 0..<19 {
+            let a = Float(j)*2.4+Float(variant)*0.94
+            let axis = V3(cos(a),0,sin(a))
+            let r = (1.45+0.19*sin(3.3*a))*(j>13 ? 0.5 : 1)
+            let p = V3(0,1.96+Float(j)*0.065,0)
+            let elbow = V3(0,3.15+Float(j)*0.123,0)+axis*0.52
+            let end = axis*r+V3(0,3.52+Float(j)*0.176,0)
+            branch.beam(p,elbow,width:0.12,height:0.26)
+            branch.beam(elbow,end,width:0.063,height:0.12)
+            for k in 0..<112 {
+                let angle = Float(k)*2.4+a
+                let up = Float(k)/56-1
+                let radius = sqrt(max(0,1-up*up))*(0.79+0.25*sin(14.3*angle))
+                let q = end+V3(radius*cos(angle),up*1.18,radius*sin(angle))
+                let side = V3(-sin(angle),0.3*cos(5*angle),cos(angle))*0.19
+                let tip = V3(cos(angle),0.83*sin(6.7*angle),sin(angle))*0.27
+                leaves[(k+j)%3==0 ? 1 : 0].quad(q-tip,q+side,q+tip,q-side)
+            }
+        }
+        return [(branch,pbr(rgb(0.31,0.24,0.17),roughness:0.95,metalness:0)),
+                (leaves[0],pbr(rgb(0.19,0.34,0.12),roughness:1,metalness:0)),
+                (leaves[1],pbr(rgb(0.34,0.46,0.16),roughness:1,metalness:0))]
+    }
+
     private static func treeNodes(_ trees: [P2],scale:CGFloat = 1,offset:(from:Int,count:Int)? = nil) -> SCNNode {
-        // Reuse three branch networks and rotate each planting. Clusters of
-        // two-sided leaves keep gaps between boughs at pedestrian eye height.
         func tree(_ variant:Int) -> SCNNode {
             let root = SCNNode()
-            let trunk = SCNCylinder(radius:0.18,height:3.4)
-            trunk.radialSegmentCount = 8
-            let bark = pbr(rgb(0.31,0.24,0.17),roughness:0.95,metalness:0)
-            bark.isDoubleSided = true
-            trunk.materials = [bark]
-            let base = SCNNode(geometry:trunk)
-            base.position.y = 1.7
-            root.addChildNode(base)
-            let branch = MeshBuilder(), leaves = [MeshBuilder(),MeshBuilder()]
-            for j in 0..<19 {
-                let a = Float(j)*2.4+Float(variant)*0.94
-                let axis = V3(cos(a),0,sin(a))
-                let r = (1.45+0.19*sin(3.3*a))*(j>13 ? 0.5 : 1)
-                let p = V3(0,1.96+Float(j)*0.065,0)
-                let elbow = V3(0,3.15+Float(j)*0.123,0)+axis*0.52
-                let end = axis*r+V3(0,3.52+Float(j)*0.176,0)
-                branch.beam(p,elbow,width:0.12,height:0.26)
-                branch.beam(elbow,end,width:0.063,height:0.12)
-                for k in 0..<112 {
-                    let angle = Float(k)*2.4+a
-                    let up = Float(k)/56-1
-                    let radius = sqrt(max(0,1-up*up))*(0.79+0.25*sin(14.3*angle))
-                    let q = end+V3(radius*cos(angle),up*1.18,radius*sin(angle))
-                    let side = V3(-sin(angle),0.3*cos(5*angle),cos(angle))*0.19
-                    let tip = V3(cos(angle),0.83*sin(6.7*angle),sin(angle))*0.27
-                    leaves[(k+j)%3==0 ? 1 : 0].quad(q-tip,q+side,q+tip,q-side)
-                }
-            }
-            for (mesh,material) in [(branch,bark),(leaves[0],pbr(rgb(0.19,0.34,0.12),roughness:1,metalness:0)),
-                                   (leaves[1],pbr(rgb(0.34,0.46,0.16),roughness:1,metalness:0))] {
+            root.name = "Tree " + String(variant)
+            for (mesh,material) in treeMeshes(variant) {
                 material.isDoubleSided = true
                 let geometry = mesh.geometry()
                 geometry.materials = [material]
@@ -10276,7 +14532,9 @@ enum SceneBuilder {
             let node = templates[i%3].clone()
             node.eulerAngles.y = CGFloat(i)*2.4
             let s = scale*(0.8 + CGFloat((i * 37) % 10) / 20)
-            node.scale = SCNVector3(s, s, s)
+            let besideShelter = abs(t.x-29.4)<0.01 && (-438 ... -358).contains(t.y)
+            let spread = besideShelter ? min(s,0.68) : s
+            node.scale = SCNVector3(spread, s, spread)
             node.position = SCNVector3(t.x, 0, t.y)
             group.addChildNode(node)
         }

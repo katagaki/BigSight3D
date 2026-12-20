@@ -64,10 +64,954 @@ for (n,z) in [(1000,Float(-241)),(300,-278),(500,-312)] {
 }
 walk("TFT east lift 1F to 2F",from:V3(-159,0,-290.5),[(-163.5,-290.5)],wait:2.6,expectY:World.deck,area:"TFT",worldSpace:true)
 walk("TFT east lift 2F to 9F",from:nil,[(-163.5,-290.5)],wait:12,expectY:32.8,area:"TFT",worldSpace:true)
-walk("Rinkai gates -> escalator -> platform", from: V3(99.3, 0, -528), [(99.3, -536), (99.35, -542), (95, -543), (91.5, -545.25), (72, -545.25), (71, -543.2)], expectY: -8, area: "Rinkai Line Platform")
-walk("Rinkai platform -> end stairs -> concourse", from: V3(160, -8, -543.2), [(155.5, -545.25), (136.5, -545.25), (135.5, -542.5), (99.35, -542), (99.3, -530)], expectY: 0, area: "-")
-walk("Rinkai lift up", from: V3(106, -8, -543.3), [(103, -545.25), (100.4, -545.25)], wait: 8, expectY: 0, area: "Kokusai-Tenjijo Station")
-walk("Rinkai station -> Big Sight deck", from: V3(99.3, 0, -530), [(99.5, -522), (50, -520), (36, -517), (35.5, -345), (20, -326), (20, -283), (9.5, -272), (3, -262), (3, -230), (0, -120)], expectY: World.deck, area: "Yagura")
+func checkRinkaiDimensions() {
+    let parts = world.prisms.filter { $0.y0 < -4 && $0.pts.count == 4 && $0.pts[0].y < -537 && $0.pts[0].y > -554 }
+    let island = parts.filter { $0.mat == .rinkaiTile }.sorted { $0.pts[0].x < $1.pts[0].x }
+    let heights = (0...205).map { i -> Float in
+        let x = Float(i)-11.9
+        return world.ground(P2(x,-548.95),y:-8.4935+Float(i)*0.005)
+    }
+    verify(island.allSatisfy { $0.onRinkaiGrade } && heights.indices.allSatisfy { i in
+        abs(heights[i]-(-8.4935+Float(i)*0.005))<0.001
+    }, "Rinkai platform rises 1025 mm toward Shin-kiba at 5 per mille")
+    let access = world.solids.filter { $0.isRamp && $0.lo.y < -540 && $0.y0 < -7 && $0.y1==0 }
+    verify(access.count==6 && access.allSatisfy { ramp in
+        let low = ramp.rampYA < ramp.rampYB ? ramp.rampA : ramp.rampB
+        return abs(ramp.top(at:low)-(-8.4935+(low.x+11.9)*0.005))<0.001
+    }, "Rinkai stair and escalator feet meet the graded island")
+    let length = island.reduce(Float(0)) { $0+$1.pts[1].x-$1.pts[0].x }
+    verify(abs(length-205)<0.001 && zip(island,island.dropFirst()).allSatisfy { a,b in
+        simd_distance(a.pts[1],b.pts[0])<0.001 && simd_distance(a.pts[2],b.pts[3])<0.001
+    }, "Rinkai continuous island length 205 m")
+    let widths:[(Float,Float)] = [(-10.5,7.67),(-5.4,7.97),(4.6,8.56),(14.7,8.88),(24.7,9.20),(34.8,9.63),
+        (44.8,9.84),(54.9,10.05),(64.9,10.11),(75,10.27),(85,10.27),(95.1,10.27),(105.1,10.27),
+        (115.2,10),(125.3,9.79),(135.3,9.52),(145.4,9.20),(155.4,8.88),(165.5,8.66),(175.5,8.24),
+        (185.6,7.81),(190.6,7.70)]
+    for (x,reference) in widths {
+        guard let p = island.first(where:{ x >= $0.pts[0].x && x <= $0.pts[1].x })?.pts else {
+            verify(false,"Missing platform section")
+            continue
+        }
+        let fraction = (x-p[0].x)/(p[1].x-p[0].x)
+        let width = (p[3].y-p[0].y)*(1-fraction)+(p[2].y-p[1].y)*fraction
+        verify(abs(width/reference-1)<=0.02,"Rinkai scanned width at "+String(x)+" m, modeled "+String(width)+" m")
+    }
+    for material:Mat in [.rinkaiFascia,.rinkaiSoffit,.rinkaiReveal,.rinkaiFanlight] {
+        let row = world.bridgeFaces.filter { $0.4 == material }
+        var continuous = row.count==32
+        for i in row.indices.dropFirst() {
+            let a = row[i-1], b = row[i]
+            if material == .rinkaiFanlight {
+                if a.1 != b.0 || a.2 != b.3 { continuous = false }
+            } else if a.2 != b.1 || a.3 != b.0 { continuous = false }
+        }
+        verify(continuous,"Rinkai continuous arch "+String(describing:material))
+    }
+    let louvres = world.beams.filter { $0.mat == .rinkaiSoffitTrim && $0.p0.z > -530.25 && $0.p0.z < -530.23 && $0.height==0.015 }
+    let braces = world.beams.filter { $0.mat == .darkGlass && $0.p0.z == -533 && $0.p1.z == -533 && $0.p0.y>=5.28 }
+    verify(louvres.count==96 && Set(louvres.map { $0.p0.x }).count==32 && braces.count==8,
+           "Rinkai 32 round vents and eight members behind fanlight")
+    let spokes = world.beams.filter { $0.mat == .rinkaiMullion && abs($0.p0.z+531.36)<0.001 }
+    let primary = spokes.filter { $0.width > 0.12 }
+    let secondary = spokes.filter { $0.width < 0.12 }
+    let bars = braces.filter { $0.p0.y == $0.p1.y }
+    verify(primary.count==7 && secondary.count==8 && bars.count==4 &&
+           primary.allSatisfy { simd_distance($0.p0,$0.p1)>3.8 } &&
+           secondary.allSatisfy { simd_distance($0.p0,$0.p1)<2.2 },
+           "Rinkai seven full spokes and eight outer dividers in front of four horizontal braces")
+    let roofFrame = world.beams.filter { $0.mat == .rinkaiMullion && $0.p0.z == RinkaiPlan.front && $0.p1.z == RinkaiPlan.front }
+    let anchors = bars.flatMap { [$0.p0,$0.p1] } + braces.filter { $0.p0.y != $0.p1.y }.map { $0.p1 }
+    verify(roofFrame.count == 32 && anchors.count == 12 && anchors.allSatisfy { p in
+        roofFrame.contains { member in
+            let direction = member.p1-member.p0
+            let fraction = simd_clamp(simd_dot(p-member.p0,direction)/simd_length_squared(direction),0,1)
+            return simd_distance(p,member.p0+fraction*direction)<0.02
+        }
+    },"Rinkai fanlight braces meet the inner rib within 20 mm")
+    let piers = world.prisms.filter { $0.pts.count==24 && $0.mat == .canopy && $0.y0 == -8 && $0.pts[0].y < -540 }
+    let endBays = Array(0...6)+Array(34...40)
+    let middleBays = Array(stride(from:11,through:29,by:2))
+    verify(piers.count==34 && (endBays+middleBays).allSatisfy { i in
+        let x = Float(i)*5-9.4
+        let row = piers.filter { abs(($0.pts[0].x+$0.pts[12].x)/2-x)<0.001 }
+        if endBays.contains(i) { return row.count==1 }
+        let spacing:Float = i==11 || i==29 ? 4.93 : 5.6
+        return row.count==2 && abs(abs(row[1].pts[0].y-row[0].pts[0].y)-spacing)<0.001
+    },"Rinkai platform supports on 5 m and 10 m grids")
+    let seams = world.prisms.filter { $0.onRinkaiGrade && $0.mat == .dark && $0.pts.count==24 && abs($0.y1-$0.y0-0.007)<0.001 }
+    verify(seams.count==piers.count*5 && piers.allSatisfy { pier in
+        let center = (pier.pts[0]+pier.pts[12])/2
+        let row = seams.filter { simd_distance(($0.pts[0]+$0.pts[12])/2,center)<0.001 }
+        return row.count==5 && row.enumerated().allSatisfy { i,seam in
+            abs(seam.y0-pier.y0-0.29-Float(i)*0.68)<0.001 && seam.y1<pier.y1
+        }
+    },"Rinkai five horizontal joints on every platform column")
+    let notices = world.prisms.filter { $0.mat == .rinkaiFareNotice }
+    verify(notices.count==2 && [Float(170.6),175.6].allSatisfy { x in
+        guard let pier = piers.first(where:{ abs(($0.pts[0].x+$0.pts[12].x)/2-x)<0.001 }) else { return false }
+        let center = (pier.pts[0]+pier.pts[12])/2
+        let normal = x<173 ? P2(1,0) : P2(0,-1)
+        return notices.contains { panel in
+            panel.onRinkaiGrade && panel.pts.count==17 && abs(panel.y0-pier.y0-0.96)<0.001 &&
+            abs(panel.y1-panel.y0-0.9)<0.001 && simd_distance(panel.pts[8],center+normal*0.363)<0.001 &&
+            panel.pts.allSatisfy { abs(simd_distance($0,center)-0.363)<0.001 }
+        }
+    },"Rinkai two curved fare notices clear the column joints")
+    let rails = parts.filter { $0.mat == .steel && abs($0.y1+9.1)<0.001 && abs($0.pts[3].y-$0.pts[0].y-0.074)<0.001 }
+    verify(island.count==41 && island.allSatisfy { slab in
+        let x = (slab.pts[0].x+slab.pts[1].x)/2
+        let y = world.ground(P2(x,-548.95),y:slab.y1+World.rinkaiRise(x))
+        let heads = rails.filter { $0.pts[0].x<x && x<$0.pts[1].x }
+        return abs(y-slab.y1-World.rinkaiRise(x))<0.001 && heads.count==4 &&
+            heads.allSatisfy { abs(slab.y1-$0.y1-1.1)<0.001 }
+    },"Rinkai walking surface and visible finish 1100 mm above all four rails")
+    verify(!island.isEmpty && island.allSatisfy { slab in
+        let x = (slab.pts[0].x+slab.pts[1].x)/2
+        let row = rails.filter { $0.pts[0].x<x && x<$0.pts[1].x }.sorted { $0.pts[0].y<$1.pts[0].y }
+        return row.count==4 && [0,2].allSatisfy { i in
+            abs(row[i+1].pts[0].y-row[i].pts[3].y-1.067)<0.001 && abs(row[i+1].pts[1].y-row[i].pts[2].y-1.067)<0.001
+        }
+    }, "Rinkai gauge 1067 mm between rail heads on both tracks")
+    let cars = parts.filter { $0.mat == .rinkaiShell && abs($0.y1-$0.y0-2.33)<0.001 && $0.pts[1].x-$0.pts[0].x > 19 }
+        .sorted { $0.pts[0].x < $1.pts[0].x }
+    verify(cars.count == 10 && cars.allSatisfy { abs($0.pts[3].y-$0.pts[0].y-2.8) < 0.001 }, "Rinkai ten 2800 mm car bodies")
+    let roofPanels = world.bridgeFaces.filter { $0.4 == .rail && $0.0.z < -549 && $0.0.y < -4 }
+    let ac = parts.filter { $0.mat == .truss && abs($0.pts[1].x-$0.pts[0].x-3.34)<0.001 && abs($0.y1+5.1)<0.001 }
+    verify(roofPanels.count==160 && ac.count==10 && cars.allSatisfy { car in
+        let roof = roofPanels.filter { $0.0.x>=car.pts[0].x-0.001 && $0.2.x<=car.pts[1].x+0.001 }
+        guard let crown = roof.map({ $0.0.y-World.rinkaiRise($0.0.x) }).max() else { return false }
+        print("Z3 profile",car.y1+9.1,crown+9.1)
+        return roof.count==16 && abs(crown+9.1-3.59)<0.001 && abs(car.y1+9.1-3.33)<0.001
+    },"Rinkai 3.59 m roof crown, 3.33 m eaves and 4.00 m HVAC above rail")
+    let cabBands = world.bridgeFaces.filter { $0.4 == .rinkaiBand && $0.0.z < -549 }
+    verify(cabBands.count==4 && [Float(0.6),180.6].allSatisfy { center in
+        let side:Float = center<1 ? -1 : 1
+        let nose = center+side*10.42
+        let edge = roofPanels.map { side<0 ? $0.0 : $0.3 }.filter { abs($0.x-nose)<1 }
+        let bands = cabBands.filter { abs($0.0.x-nose)<2 }
+        let ends = bands.map { max(($0.0.x-center)*side,($0.1.x-center)*side) }.sorted()
+        return edge.count==16 && edge.contains { abs($0.x-nose)<0.001 } &&
+            edge.contains { abs($0.x-center-side*9.73)<0.001 } && ends.count==2 &&
+            abs(ends[0]-8.935)<0.001 && abs(ends[1]-9.39)<0.001
+    }, "Rinkai rounded cab ends and angled blue bands on both driving cars")
+    let slots = parts.filter { $0.mat == .dark && abs($0.y0+5.276)<0.001 && abs($0.y1-$0.y0-0.139)<0.001 }
+    var banks = 0
+    for unit in ac.sorted(by:{ $0.pts[0].x < $1.pts[0].x }) {
+        let lo = unit.pts[0].x, hi = unit.pts[1].x
+        let group = slots.filter { $0.pts[0].x>lo && $0.pts[1].x<hi && $0.pts[0].y>unit.pts[0].y+1 }
+        guard group.count==8, let l = group.first, let r = group.last else { continue }
+        print("Z3 cooler",(lo+hi)/2,hi-lo,unit.y1+9.1,(l.pts[0].x+r.pts[1].x)/2,r.pts[1].x-l.pts[0].x)
+        banks += 1
+    }
+    verify(banks==10 && slots.count==160,"Rinkai paired banks of eight upper vents per cooler")
+    let wires = parts.filter { $0.mat == .truss && abs($0.y0+4.445)<0.001 && $0.pts[0].y < -550 }
+    let shoes = parts.filter { $0.mat == .dark && abs($0.y1+4.445)<0.001 && abs($0.pts[3].y-$0.pts[0].y-1.6)<0.001 }
+    verify(wires.count==41 && shoes.count==6 && shoes.allSatisfy { shoe in
+        wires.contains { wire in
+            let x = (shoe.pts[0].x+shoe.pts[1].x)/2
+            return wire.pts[0].x<=x && wire.pts[1].x>=x && wire.y0==shoe.y1 &&
+                wire.pts.allSatisfy { $0.y>shoe.pts[0].y && $0.y<shoe.pts[3].y }
+        }
+    },"Rinkai both shoes on all three pantographs touch the graded wire")
+    for shoe in shoes { print("Z3 shoe",(shoe.pts[0].x+shoe.pts[1].x)/2,shoe.y1+9.1) }
+    let offsets:[Float] = [0.7268,0.4803,0.2886,0.1524,0.0674,0.0219,0.0036,0]
+    verify(island.count==41 && offsets.indices.allSatisfy { i in
+        let point = island[2*i].pts[0]
+        return abs(point.x-(-11.9+Float(i)*10))<0.001 && abs(point.y+550.35-offsets[i])<0.001
+    },"Rinkai track 2 transitions and 1800 m curve at Ōsaki end")
+    verify(cars.count==10 && cars.allSatisfy { car in
+        let p = car.pts
+        for sample in 0...20 {
+            let t = Float(sample)/20
+            let x = p[0].x+(p[1].x-p[0].x)*t
+            let face = p[3].y+(p[2].y-p[3].y)*t
+            guard let slab = island.first(where:{ $0.pts[0].x<=x && x<=$0.pts[1].x })?.pts else { return false }
+            let edge = slab[0].y+(slab[1].y-slab[0].y)*(x-slab[0].x)/(slab[1].x-slab[0].x)
+            if abs(edge-face-0.16)>0.02 { return false }
+        }
+        return true
+    },"Rinkai rigid car bodies clear platform throughout curve")
+    let joints = zip(cars,cars.dropFirst()).map { ($0.pts[1].x+$1.pts[0].x)/2 }
+    if let first = cars.first, let last = cars.last {
+        let ends = [first.pts[0].x] + joints + [last.pts[1].x]
+        verify(cars.count == 10 && cars.indices.allSatisfy { i in
+            abs(ends[i+1]-ends[i]-(i==0 || i==9 ? 20.42 : 20)) < 0.001
+        }, "Rinkai 20.42 m driving cars and 20 m intermediate cars including couplers")
+    }
+    let caps = parts.filter { $0.mat == .rinkaiBarrier && abs($0.y1+6.64)<0.001 && abs($0.pts[3].y-$0.pts[0].y-0.276)<0.001 }
+    for side:Float in [-1,1] {
+        let row = caps.filter { ($0.pts[0].y+545.25)*side>0 }.sorted { $0.pts[0].x < $1.pts[0].x }
+        verify(row.count==41 && row.allSatisfy { cap in
+            let x = (cap.pts[0].x+cap.pts[1].x)/2
+            return island.contains { tile in
+                tile.pts[0].x<=x && x<=tile.pts[1].x && abs(cap.y1-tile.y1-1.36)<0.001
+            }
+        },"Rinkai screen cabinets 1360 mm above the platform finish "+String(side))
+        let plates = parts.filter { $0.mat == .rinkaiStopPlate && ($0.pts[0].y+545.25)*side>0 }
+        let notices = world.signs.filter { $0.text == "R03 stop button" && ($0.pos.z+545.25)*side>0 }
+        verify(plates.count==10 && notices.count==10 && (0..<10).allSatisfy { car in
+            let center = Float(car)*20+0.6, x = center-side*0.62
+            guard let lid = row.first(where:{ abs(($0.pts[0].x+$0.pts[1].x)/2-center)<0.001 }),
+                  let plate = plates.first(where:{ abs(($0.pts[0].x+$0.pts[1].x)/2-x)<0.001 }),
+                  let notice = notices.first(where:{ abs($0.pos.x-x)<0.001 }) else { return false }
+            return abs(plate.y0-lid.y1)<0.001 && abs(plate.pts[1].x-plate.pts[0].x-notice.width)<0.001 &&
+                abs(notice.pos.y-World.rinkaiRise(x)-lid.y1+0.045)<0.001 && notice.height==0.09 &&
+                abs((plate.pts[0].y+plate.pts[2].y)/2-notice.pos.z-side*0.141)<0.001
+        }, "Rinkai flush emergency stop plates and matching front labels "+String(side))
+        let gaps = zip(row,row.dropFirst()).map { $1.pts[0].x-$0.pts[1].x }
+        verify(row.count==41 && gaps.filter { abs($0-2.8)<0.001 }.count==38 &&
+               gaps.filter { abs($0-4.13)<0.001 }.count==2,"Rinkai 1360 mm platform barriers with 2800 and 4130 mm openings "+String(side))
+    }
+    let lockers = world.prisms.filter { item in
+        guard item.mat == .wallPanel, item.pts.count==4 else { return false }
+        let point = item.pts[0]
+        return (104...136).contains(point.x) && (-541 ... -533).contains(point.y) &&
+               abs(item.pts[1].x-point.x-0.352)<0.001
+    }
+    for (height,count) in [(Float(0.325),113),(0.516,51),(0.872,31)] {
+        verify(lockers.filter { abs($0.y1-$0.y0-height)<0.001 }.count==count,"Rinkai locker doors "+String(height))
+    }
+    let doorways = parts.filter { $0.mat == .rinkaiJamb && abs($0.y1-$0.y0-1.93) < 0.001 && $0.pts[0].y < -549 }
+    let doorCenters = doorways.map { ($0.pts[0].x+$0.pts[1].x)/2 }.sorted()
+    let leaves = parts.filter { $0.mat == .rinkaiDoorPair }
+    let lights = parts.filter { $0.mat == .rinkaiDoorWindow }
+    verify(leaves.count==40 && doorCenters.allSatisfy { x in
+        guard let panel = leaves.first(where:{ abs(($0.pts[0].x+$0.pts[1].x)/2-x)<0.001 }) else { return false }
+        let glass = lights.filter { abs(($0.pts[0].x+$0.pts[1].x)/2-x)<0.5 }
+        return glass.count==2 && glass.allSatisfy { pane in
+            let dx = abs((pane.pts[0].x+pane.pts[1].x)/2-x)
+            return abs(dx-0.33)<0.001 && abs(pane.y0-panel.y0-0.845)<0.001 && abs(panel.y1-pane.y1-0.07)<0.001
+        }
+    },"Rinkai 40 passenger door pairs aligned with raised window rims")
+    let photographed:[Float] = [298,594,892,1187,1497,1794,2090,2387,2697,2995,3290,3587,3896,4191,4488,4786,
+        5096,5392,5688,5984,6294,6592,6888,7184,7495,7791,8087,8384,8694,8990,9287,9583,
+        9893,10188,10486,10782,11093,11391,11686,11982]
+    let errors = zip(doorCenters,photographed.reversed()).map { abs($0-(190.6-($1-144.2)/59.965)) }
+    verify(errors.count==40 && errors.allSatisfy { $0<0.05 }, "Rinkai photo door centers within 50 mm")
+    if let maximum = errors.max() {
+        print("Door center errors in mm, mean",1000*errors.reduce(0,+)/Float(errors.count),"max",maximum*1000)
+    }
+    let windowPixels:[Float] = [446.5,743,1039,1646,1942,2238.5,2846,3142,3438,4044,4340.5,4637,
+        5244,5540,5836.5,6443.5,6740,7036,7643,7939,8235,8842.5,9139,9435,10041.5,10337.5,10634,11241,11537.5,11834]
+    let windows = parts.filter { $0.mat == .rinkaiWindow }.sorted { $0.pts[0].x < $1.pts[0].x }
+    for pane in windows {
+        let a = pane.pts[0].x, b = pane.pts[1].x
+        print("Z3 pane",(a+b)/2,b-a,pane.y1-pane.y0,pane.y0+9.1)
+    }
+    let stripes = parts.filter { $0.mat == .rinkaiBand && $0.pts[1].x-$0.pts[0].x>18 }
+    for car in cars {
+        let bands = stripes.filter { $0.pts[0].x >= car.pts[0].x-0.001 && $0.pts[1].x <= car.pts[1].x+0.001 }
+        if bands.count==2 {
+            let heights = bands.map { ($0.y0+$0.y1)/2+9.1 }.sorted()
+            print("Z3 bands",heights[0],heights[1])
+        }
+    }
+    let residuals = zip(windows,windowPixels.reversed()).map { pane,pixel in
+        abs((pane.pts[0].x+pane.pts[1].x)/2-(190.6-(pixel-144.2)/59.965))
+    }
+    verify(windows.count==30 && residuals.allSatisfy { $0<0.03 },"Rinkai Z3 window centres within 30 mm")
+    if let maxError = residuals.max() {
+        print("Window centre errors in mm, mean",1000*residuals.reduce(0,+)/Float(residuals.count),"max",1000*maxError)
+    }
+    let cooling = world.signs.filter { $0.text=="弱冷房車" }.sorted { $0.pos.x < $1.pos.x }
+    verify(cooling.count==4 && cooling.enumerated().allSatisfy { i,mark in
+        let x = 153.19+Float(i)*4.94
+        return abs(mark.pos.x-x)<0.001 && abs(mark.pos.y-World.rinkaiRise(x)+5.91)<0.001 &&
+            abs(mark.pos.z+550.485)<0.001 && cos(mark.yaw)>0.999 &&
+            abs(mark.width-0.36)<0.001 && abs((mark.height ?? 0)-0.10)<0.001
+    },"Rinkai car 9 mild air conditioning labels over all four doors")
+    let emblems = world.signs.filter { $0.text.hasPrefix("R03 TWR") }.sorted { $0.pos.x < $1.pos.x }
+    let emblemOffsets:[Float] = [3.51,-3.60,-3.59,-3.57,-3.59,-3.57,-3.60,-3.61,-3.59,-3.59]
+    verify(emblems.count==10 && emblems.enumerated().allSatisfy { i,mark in
+        let x = 0.6+Float(i)*20+emblemOffsets[i]
+        return abs(mark.pos.x-x)<0.03 && abs(mark.pos.y-World.rinkaiRise(x)+6.41)<0.001 &&
+            mark.text.hasSuffix("りんかい線")==[1,2,3,5,6,7,8].contains(i)
+    },"Rinkai platform-side operator markings and lettering variants")
+    let plates = world.signs.filter { $0.text.hasPrefix("R03 car ") }.sorted { $0.pos.x < $1.pos.x }
+    let freeSpaces = world.signs.filter { $0.text == "R03 free space" }
+    verify(plates.map(\.text)==(1...10).map { "R03 car "+String($0) } && freeSpaces.count==2 &&
+           [0,9].allSatisfy { i in freeSpaces.contains { abs($0.pos.x-plates[i].pos.x)<0.1 } },
+           "Rinkai ten car numbers and free-space markings on the cab cars")
+    verify(freeSpaces.count==2 && freeSpaces.allSatisfy { plate in
+        doorCenters.allSatisfy { abs($0-plate.pos.x) > 0.705+plate.width/2+0.025 }
+    },"Rinkai wheelchair and stroller signs clear door frames")
+    verify(world.beams.filter { $0.mat == .rinkaiPriorityGrip }.count==108 &&
+           parts.filter { $0.mat == .rinkaiPrioritySeat }.count==68,
+           "Rinkai priority grips and two unobstructed wheelchair spaces")
+    let handles = world.beams.filter { $0.mat == .rinkaiStrap }
+    verify(handles.count==420 && windows.allSatisfy { pane in
+        let x = (pane.pts[0].x+pane.pts[1].x)/2
+        let z = (pane.pts[2].y+pane.pts[3].y)/2-1.439
+        let row = handles.filter { abs($0.p0.x-x)<1.4 }
+        return row.count==14 && row.filter { $0.p0.z>z }.count==7 && row.allSatisfy {
+            abs(abs($0.p0.z-z)-0.73)<0.04 && abs($0.p0.y-$0.p1.y-0.23)<0.001 &&
+            abs($0.p1.y-World.rinkaiRise($0.p1.x)-pane.y0-0.89)<0.001
+        }
+    },"Rinkai near and far strap rows follow each car axis and platform grade")
+    let sashes = parts.filter { $0.mat == .dark && abs($0.y0+6.7)<0.08 && abs($0.y1-$0.y0-0.045)<0.001 && abs($0.pts[1].x-$0.pts[0].x-1.255)<0.02 }
+    let sashPosts = parts.filter { $0.mat == .dark && abs($0.y0+7.095)<0.001 && abs($0.pts[1].x-$0.pts[0].x-0.064)<0.001 }
+    verify(sashes.count==20 && sashPosts.count==20 && windows.enumerated().allSatisfy { i,pane in
+        let x = (pane.pts[0].x+pane.pts[1].x)/2
+        let bars = sashes.filter { abs(($0.pts[0].x+$0.pts[1].x)/2-x)<1 }
+        let posts = sashPosts.filter { abs($0.pts[0].x-x)<1 }
+        if i%3==1 { return bars.isEmpty && posts.isEmpty }
+        guard posts.count==1, let post = posts.first else { return false }
+        let divider = (post.pts[0].x+post.pts[1].x)/2
+        guard bars.count==1, let bar = bars.first else { return false }
+        let left = bar.pts[0].x, right = bar.pts[1].x
+        let height = (bar.y0+bar.y1)/2+9.1
+        print("Z3 sash",x,left,right,divider,height)
+        let a = pane.pts[3], b = pane.pts[2]
+        let slope = (b.y-a.y)/(b.x-a.x)
+        return abs((i%3==0 ? right : left)-divider)<0.001 && (divider-x)*(x-(left+right)/2)>0 &&
+            abs(height-(i%3==0 ? 2.46 : 2.39))<0.001 && bar.pts.suffix(2).allSatisfy { q in
+            let depth = q.y-(a.y+(q.x-a.x)*slope)
+            return depth>0 && depth<0.03
+        }
+    },"Rinkai mirrored sliding sashes and fixed centre windows")
+    for (mat,width,height,count) in [(Mat.rinkaiWindow,Float(2.04),Float(1),30),(.rinkaiDoorWindow,0.385,0.965,80),
+                                    (.rinkaiEndWindow,0.7,0.975,18),(.rinkaiCabWindow,0.342,0.7,2)] {
+        let panes = parts.filter { $0.mat==mat && abs($0.pts[1].x-$0.pts[0].x-width)<0.001 }
+        for pane in panes where mat != .rinkaiWindow {
+            let a = pane.pts[0].x, b = pane.pts[1].x
+            print("Z3 glazing",mat,(a+b)/2,b-a,pane.y1-pane.y0,pane.y0+9.1)
+        }
+        verify(panes.count==count && panes.allSatisfy { abs($0.y1-$0.y0-height)<0.001 },
+               "Rinkai Z3 glazing "+String(describing:mat)+" width "+String(width))
+    }
+    let crossings = parts.filter { $0.mat == .rinkaiStuds && abs($0.pts[1].x-$0.pts[0].x-0.3)<0.001 }
+    verify(crossings.count==4 && crossings.allSatisfy { path in
+        [path.pts[0],path.pts[3]].allSatisfy { end in
+            parts.contains { ($0.mat == .rinkaiStuds || $0.mat == .rinkaiGuides) && $0.y0<path.y0 && Poly.contains($0.pts,end) }
+        }
+    },"Rinkai four access paths join both tactile strips")
+    let cove = parts.filter { $0.mat == .rinkaiCove }
+    let ceilings = cove + parts.filter { $0.mat == .rinkaiSlats && $0.onRinkaiGrade }
+    let spots = world.prisms.filter { $0.pts.count==16 && $0.mat == .light && $0.onRinkaiGrade }
+    let rims = world.prisms.filter { $0.onRinkaiGrade && $0.pts.count==16 && $0.mat == .dark && abs($0.y1-$0.y0-0.007)<0.001 }
+    verify(rims.count==spots.count && rims.allSatisfy { rim in
+        let centre = (rim.pts[0]+rim.pts[8])/2
+        return spots.contains { simd_distance(($0.pts[0]+$0.pts[8])/2,centre)<0.001 && $0.y1==rim.y1 } &&
+            ceilings.contains { ceiling in rim.pts.allSatisfy { Poly.contains(ceiling.pts,$0) } && abs(ceiling.y0-rim.y1)<0.001 }
+    },"Rinkai lamp rims seated against ceiling panels")
+    verify(spots.contains { $0.pts[0].x > 178 } && spots.contains { $0.pts[0].x < 177 } && spots.allSatisfy { spot in
+        let center = (spot.pts[0]+spot.pts[8])/2
+        return ceilings.contains { ceiling in
+            let expected:Mat = center.x<177.6 ? .rinkaiCove : .rinkaiSlats
+            return ceiling.mat == expected && abs(ceiling.y0-spot.y1)<0.001 &&
+                spot.pts.allSatisfy { Poly.contains(ceiling.pts,$0) }
+        }
+    },"Rinkai recessed lamps meet ceiling outside stair and lift openings")
+    let grilles = parts.filter { $0.mat == .steel && $0.onRinkaiGrade && abs($0.y0+4.179)<0.001 }
+    verify(!grilles.isEmpty && grilles.allSatisfy { grille in
+        cove.contains { ceiling in grille.pts.allSatisfy { Poly.contains(ceiling.pts,$0) } }
+    },"Rinkai centre lamp grilles stay inside the cove")
+    let vents = parts.filter { $0.mat == .steel && $0.onRinkaiGrade && abs($0.y0+4.36)<0.001 && abs($0.y1+4.35)<0.001 }
+    verify(vents.count==82 && !piers.isEmpty && (vents+grilles).allSatisfy { panel in
+        let a = panel.pts[0], b = panel.pts[2]
+        return piers.allSatisfy { pier in
+            let center = (pier.pts[0]+pier.pts[12])/2
+            let closest = P2(max(a.x,min(b.x,center.x)),max(a.y,min(b.y,center.y)))
+            return simd_distance(center,closest)>0.355
+        }
+    },"Rinkai ceiling vents and grilles clear platform columns")
+    let strips = parts.filter { $0.mat == .light && $0.onRinkaiGrade && abs($0.y0+4.381)<0.001 }
+    let housings = parts.filter { $0.mat == .dark && $0.pts.allSatisfy { abs($0.x-178.1)<0.11 } && abs($0.y1-$0.y0-0.72)<0.001 }
+    verify(strips.count==82 && housings.count==2 && strips.allSatisfy { strip in
+        housings.allSatisfy { $0.y1+0.05<strip.y0 }
+    },"Rinkai light strips clear split departure housings")
+    for side:Float in [-1,1] {
+        let run = strips.filter { ($0.pts[0].y+545.25)*side>0 }.sorted { $0.pts[0].x<$1.pts[0].x }
+        let continuous = zip(run,run.dropFirst()).allSatisfy { a,b in
+            simd_distance(a.pts[1],b.pts[0])<0.001 && simd_distance(a.pts[2],b.pts[3])<0.001
+        }
+        verify(run.count==41 && continuous && abs(run[0].pts[0].x+11.9)<0.001 &&
+            abs(run[40].pts[1].x-193.1)<0.001 && run.allSatisfy { piece in
+                abs(piece.pts[3].y-piece.pts[0].y-0.236)<0.001
+            },"Rinkai uninterrupted 205 m platform lighting "+String(side))
+    }
+    let frames = parts.filter { $0.mat == .truss && $0.onRinkaiGrade && abs($0.y0+4.372)<0.001 }
+    let blades = parts.filter { $0.mat == .rinkaiVent }
+    verify(blades.count==82 && frames.count==82 && frames.allSatisfy { frame in
+        let z0 = frame.pts.map(\.y).min()!, z1 = frame.pts.map(\.y).max()!
+        return z0 > -550.355 && z1 < -540.145 && piers.allSatisfy { pier in
+            let c = (pier.pts[0]+pier.pts[12])/2
+            let closest = P2(max(frame.pts[0].x,min(frame.pts[1].x,c.x)),max(z0,min(z1,c.y)))
+            return simd_distance(c,closest)>0.355
+        } && vents.allSatisfy { vent in
+            vent.pts[1].x < frame.pts[0].x || vent.pts[0].x > frame.pts[1].x ||
+                vent.pts.allSatisfy { $0.y<z0 } || vent.pts.allSatisfy { $0.y>z1 }
+        }
+    },"Rinkai light frames clear vents, columns and both ceiling edges")
+    for side:Float in [-1,1] {
+        let leaves = parts.filter { $0.mat == .rinkaiBarrier && abs($0.y0+7.014)<0.001 && ($0.pts[0].y+545.25)*side>0 }
+        let sorted = leaves.sorted { $0.pts[0].x < $1.pts[0].x }
+        verify(doorCenters.count == 40 && leaves.count == 80 && doorCenters.indices.allSatisfy { i in
+            let a = sorted[2*i].pts, b = sorted[2*i+1].pts
+            let joint = (a[1].x+b[0].x)/2
+            let delta:Float = i==0 ? 1.41 : (i==39 ? -1.41 : 0)
+            return abs(joint-doorCenters[i]-delta)<0.002 && a[0].x<doorCenters[i]-1.4+0.001 &&
+                b[1].x>doorCenters[i]+1.4-0.001
+        }, "Rinkai 38 centred and two offset double sliding openings clear the train doors "+String(side))
+        let frames = parts.filter {
+            $0.mat == .dark && abs($0.y0+7.654)<0.001 && abs($0.y1+7.014)<0.001 && ($0.pts[0].y+545.25)*side>0
+        }.sorted { $0.pts[0].x < $1.pts[0].x }
+        let spans = stride(from:0,to:frames.count-1,by:2).map { frames[$0+1].pts[1].x-frames[$0].pts[0].x }
+        verify(frames.count==160 && spans.filter { abs($0-0.80)<0.001 }.count==78 &&
+            spans.filter { abs($0-0.39)<0.001 }.count==2, "Rinkai 80 screen windows with inset end panes "+String(side))
+    }
+}
+checkRinkaiDimensions()
+let rinkaiOccluders = world.prisms.filter { item in
+    guard let a = item.pts.first else { return false }
+    return item.y1 > -7.1 && item.y0 < -3.9 && a.y < -536 && a.y > -555
+}
+func rinkaiBoardVisible(_ board:Sign, from eye:V3, obstacles:[PrismItem] = rinkaiOccluders, pane:PrismItem? = nil) -> Bool {
+    let candidates = obstacles.filter { item in
+        item.pts.contains { $0.x > min(eye.x,board.pos.x)-3 } && item.pts.contains { $0.x < max(eye.x,board.pos.x)+3 }
+    }
+    for dx in [-0.49,-0.25,0,0.25,0.49] as [Float] {
+        for dy in [-0.49,0,0.49] as [Float] {
+            let lateral = V3(cos(board.yaw),0,-sin(board.yaw))
+            let target = board.pos + lateral*(board.width*dx) + V3(0,(board.height ?? 0)*dy,0)
+            let observer = pane == nil ? eye : eye - V3(dx*1.31,dx*1.31*0.005,0)
+            let steps = Int(ceil(simd_distance(observer,target)/0.025))
+            for i in 0..<steps {
+                let v = observer+(target-observer)*(Float(i)/Float(steps))
+                if candidates.contains(where:{ item in
+                    let local = v.y-(item.onRinkaiGrade ? World.rinkaiRise(v.x) : 0)
+                    if let pane, item.mat == .rinkaiWindow || (item.mat == .rinkaiShell && item.y1-item.y0>2) {
+                        if v.x>pane.pts[0].x+0.04 && v.x<pane.pts[1].x-0.04 && local>pane.y0+0.04 && local<pane.y1-0.04 {
+                            return false
+                        }
+                    }
+                    return local >= item.y0 && local <= item.y1 && Poly.contains(item.pts,P2(v.x,v.z))
+                }) {
+                    print("Obstructed",board.text,board.pos,"at",v)
+                    return false
+                }
+            }
+        }
+    }
+    return true
+}
+let officeSigns = world.signs.filter { $0.text=="R03 office" || $0.text=="ごあんない 入口" }
+let officeWalls = world.prisms.filter { $0.mat != .clearPane && $0.y1>1 && $0.y0<2 && $0.pts.contains { $0.x>89 && $0.x<93 && $0.y < -539 && $0.y > -545 } }
+verify(officeSigns.count==2 && officeSigns.allSatisfy {
+    cos($0.yaw) < -0.99 && rinkaiBoardVisible($0,from:V3(91.15,1.58,-544.3),obstacles:officeWalls)
+},"Rinkai information office entrance and operator mark visible through glazing")
+let rinkaiSigns = world.signs.filter { $0.pos.z < -536 && $0.pos.y < -3 }
+let gateGuides = rinkaiSigns.filter { $0.text == "↑ 改札  Ticket Gate" }
+let upArrows = rinkaiSigns.filter { $0.text == "R03 escalator up" }
+verify(gateGuides.count==4 && upArrows.count==2 && !rinkaiSigns.contains { $0.text=="↑ 出口  Exit" },
+       "Rinkai four gate guides and two up escalator arrows")
+for (approach,landing) in [(Float(16),Float(23.1)),(46,53.1),(135,128.1),(165,158.1)] {
+    let direction:Float = approach<landing ? -1 : 1
+    let stairs = landing<30 || landing>150
+    let panels = (gateGuides+upArrows).filter { abs($0.pos.x-landing)<3.3 }
+    let clear = panels.allSatisfy { panel in
+        let z:Float = stairs ? -545.13 : -545.25
+        return sin(panel.yaw)*direction>0.99 && panel.height==0.5 && [-1,0,1].allSatisfy { side in
+            let eye = V3(approach,-6.42+World.rinkaiRise(approach),z+Float(side)*1.45)
+            return rinkaiBoardVisible(panel,from:eye)
+        }
+    }
+    verify(panels.count==(stairs ? 2 : 1) && clear,"Rinkai gate directions clear at "+String(landing))
+}
+let destinations = rinkaiSigns.filter { $0.text == "新木場" }.sorted { $0.pos.x < $1.pos.x }
+verify(destinations.count == 10 && destinations.enumerated().allSatisfy { i, panel in
+    let eye = V3(panel.pos.x,-6.42+World.rinkaiRise(panel.pos.x),panel.pos.z+1.65)
+    return abs(panel.pos.x-0.6-20*Float(i)) < 0.001 && cos(panel.yaw) > 0.99 &&
+        abs(panel.width-0.63) < 0.001 && abs((panel.height ?? 0)-0.18) < 0.001 &&
+        abs(panel.pos.y-World.rinkaiRise(panel.pos.x)+5.93) < 0.001 && rinkaiBoardVisible(panel,from:eye)
+}, "Rinkai all ten Shin-kiba destination displays visible above the platform doors")
+let lensRims = world.bridgeFaces.compactMap { face -> V3? in
+    guard face.4 == .darkGlass && face.0.z < -549 && face.0.y < -5 else { return nil }
+    let v = face.0
+    return V3(v.x,v.y-World.rinkaiRise(v.x),v.z)
+}
+verify(destinations.count == 10 && destinations.allSatisfy { panel in
+    let x = panel.pos.x+0.635
+    let z = panel.pos.z-0.006-0.635*tan(panel.yaw)
+    return [Float(-5.995),-5.877].allSatisfy { y in
+        let center = V3(x,y,z)
+        return lensRims.filter { abs(simd_distance($0,center)-0.026)<0.001 }.count == 16
+    }
+}, "Rinkai paired round lamps to the right of each side display")
+for side:Float in [-1,1] {
+    let boards = rinkaiSigns.filter { $0.text.hasPrefix("R03  ") && ($0.pos.z+545.25)*side > 0 }
+    let next = side>0 ? "R02 → R04" : "R04 → R02"
+    let track = side>0 ? "1  大井町" : "2  新木場"
+    let facing = rinkaiSigns.filter { $0.text.hasPrefix(track) && ($0.pos.z+545.25)*side>0 }
+    verify(boards.count==10 && Set(boards.map { $0.pos.x }).count==10 && boards.allSatisfy { board in
+        cos(board.yaw)*side < -0.99 && abs(board.pos.z+545.25-side*8.79)<0.001 &&
+        board.text.hasSuffix(next) && abs(board.width-2.6)<0.001 && abs(board.width/(board.height ?? 1)-4.4)<0.001
+    }, "Rinkai R03 and adjacent stations "+next)
+    let surrounds = rinkaiSigns.filter {
+        ($0.text=="Rinkai sparks" || $0.text=="Rinkai arcs") && ($0.pos.z+545.25)*side>0
+    }
+    verify(surrounds.count==10 && surrounds.filter { $0.text=="Rinkai arcs" }.count==5 &&
+        surrounds.allSatisfy { panel in
+            cos(panel.yaw)*side < -0.99 && abs(panel.width-2.8)<0.001 &&
+            abs((panel.height ?? 0)-5)<0.001 && boards.contains {
+                abs($0.pos.x-panel.pos.x)<0.001 && abs((panel.pos.z-$0.pos.z)*side-0.032)<0.001 &&
+                abs($0.pos.y-panel.pos.y)<0.001
+            }
+        }, "Rinkai wall surrounds and R03 light box clearance "+String(side))
+    let bothRows = boards.flatMap { board -> [Sign] in
+        var names = board, arrows = board
+        let height = board.height ?? 0
+        names.height = height*0.67
+        names.pos.y += height*0.165
+        arrows.height = height*0.33
+        arrows.pos.y -= height*0.335
+        return [names,arrows]
+    }
+    let visible = bothRows.filter { board in
+        let d = board.pos.x-90.6
+        if side<0 {
+            guard let pane = rinkaiOccluders.first(where:{ $0.mat == .rinkaiWindow &&
+                abs(($0.pts[0].x+$0.pts[1].x)/2-board.pos.x)<0.001 }) else { return false }
+            let z = (pane.pts[2].y+pane.pts[3].y)/2 + 1.12
+            return rinkaiBoardVisible(board,from:V3(board.pos.x,-6.42+World.rinkaiRise(board.pos.x),z),pane:pane)
+        }
+        let z:Float = -541.45-0.00026*d*d
+        return rinkaiBoardVisible(board,from:V3(board.pos.x,-6.42+World.rinkaiRise(board.pos.x),z))
+    }
+    let departures = facing.flatMap { face -> [Sign] in
+        var rows = face, footer = face
+        let height = face.height ?? 0
+        rows.height = height*0.76
+        rows.pos.y += height*0.12
+        footer.height = height*0.24
+        footer.pos.y -= height*0.38
+        return [rows,footer]
+    }
+    let readable = departures.filter { board in
+        let x = board.pos.x+3.6*sin(board.yaw)
+        let eye = V3(x,-6.42+World.rinkaiRise(x),board.pos.z-side*0.48)
+        return rinkaiBoardVisible(board,from:eye)
+    }
+    verify(departures.count==24 && readable.count==24,"Rinkai departure boards clear in both directions "+track)
+    verify(facing.allSatisfy { departure in
+        boards.allSatisfy { name in
+            abs(name.pos.x-departure.pos.x)>name.width/2+0.3 || abs(name.pos.z-departure.pos.z)>departure.width/2+0.3
+        }
+    },"Rinkai departure casings separated from R03 panels "+track)
+    verify(visible.count==20 && bothRows.count==20,"Rinkai sightlines for both rows "+track)
+    verify(facing.filter { $0.yaw>0 }.count==6 && facing.filter { $0.yaw<0 }.count==6,"Rinkai platform directions "+track)
+    let safety = rinkaiSigns.filter { ($0.pos.z+545.25)*side>0 }
+    verify(safety.filter { $0.text=="R03 finger guard" }.count==164 &&
+        safety.filter { $0.text=="R03 stop button" }.count==10,"Rinkai door cautions and stop button decals "+track)
+    for car in 1...10 {
+        let labels = rinkaiSigns.filter { $0.text.hasPrefix(String(car)+" - ") && ($0.pos.z+545.25)*side>0 }
+        verify(labels.count==8 && (1...4).allSatisfy { door in
+            let pair = labels.filter { $0.text == "\(car) - \(door)" }
+            guard let warning = pair.first(where:{ $0.height==0.55 }),
+                  let info = pair.first(where:{ ($0.height ?? 0)<0.55 }) else { return false }
+            let x = -9.4+20*Float(car-1)+2.59+4.94*Float(door-1)
+            let offset:Float = car==1 && door==1 ? 0.65 : (car==10 && door==4 ? -0.65 : 0)
+            let spacing:Float = offset==0 ? 3.28 : 4.61
+            return abs((info.pos.x-warning.pos.x)*side-spacing)<0.001 &&
+                abs((info.pos.x+warning.pos.x)/2-x-offset)<0.001 && pair.allSatisfy {
+                    $0.width==0.316 && abs($0.pos.y-World.rinkaiRise($0.pos.x)+($0.height ?? 0)/2+6.896)<0.001
+                }
+        },"Rinkai boarding positions "+track+" car "+String(car))
+    }
+}
+do {
+    let roofNames = world.signs.filter { $0.text == "国際展示場駅  Kokusai-tenjijo Station" }
+    verify(roofNames.count == 1 && roofNames.allSatisfy {
+        $0.pos.y-($0.height ?? 0)/2 > 5.28 && $0.pos.x < 90 && $0.pos.z > RinkaiPlan.front
+    },"Rinkai name above the west canopy")
+    let exits = world.signs.filter { $0.text.hasPrefix("出口 A・B・C") }
+    let lamps = world.signs.filter { $0.text == "R03 emergency exit" }
+    verify(exits.count == 1 && lamps.count == 1 && exits[0].yaw == lamps[0].yaw &&
+           abs(exits[0].pos.x-lamps[0].pos.x) < 0.08 && exits[0].pos.z > lamps[0].pos.z &&
+           abs(exits[0].pos.y-lamps[0].pos.y) < 0.05,"Rinkai exit lamp faces the gates inside the centre strip")
+    let directories = world.signs.filter { $0.text.hasPrefix("Bayleaf ") && $0.pos.z < -514 }.sorted { $0.pos.x > $1.pos.x }
+    let lockerNotice = world.signs.filter { $0.text == "R03 coin locker notice" }
+    let post = RinkaiPlan.exitB.center
+    verify(directories.map { $0.text } == ["Bayleaf Terrace","Bayleaf Shops"] && lockerNotice.count == 1 &&
+        abs(lockerNotice[0].pos.x-post) < 0.01 && lockerNotice[0].width < 0.36 &&
+        cos(lockerNotice[0].yaw) < -0.999 && directories.allSatisfy {
+            abs(abs($0.pos.x-post)-2.28) < 0.01 && cos($0.yaw) < -0.999 &&
+            $0.pos.y-($0.height ?? 0)/2 > 2.7 && $0.pos.y+($0.height ?? 0)/2 < 3.8 &&
+            $0.pos.z > lockerNotice[0].pos.z && $0.width < 4.25
+        }, "Rinkai Exit B directory and shops flank the central locker notice")
+    let leaves = world.prisms.filter { item in
+        item.mat == .clearPane && abs(item.y0-0.08)<0.001 && abs(item.y1-2.63)<0.001 &&
+        abs(item.pts[0].x-post)<5.1 && abs(item.pts[2].y-RinkaiPlan.front)<0.001
+    }.sorted { $0.pts[0].x < $1.pts[0].x }
+    verify(leaves.count==8 && (0..<4).allSatisfy { i in
+        let a = leaves[i*2].pts[2].x, b = leaves[i*2+1].pts[0].x
+        return b-a>2 && abs((a+b)/2-post-(Float(i)-1.5)*2.55)<0.06
+    }, "Rinkai Exit B eight open leaves with four clear passages")
+    let glassWalls = world.prisms.filter { $0.mat == .rinkaiGlassBlocks }.sorted { $0.pts[0].x < $1.pts[0].x }
+    verify(glassWalls.count == 2 && glassWalls[0].pts[2].x < post-5.1 && glassWalls[1].pts[0].x > post+5.1 &&
+        glassWalls.enumerated().allSatisfy { index, wall in
+            let columns:Float = index == 0 ? 21 : 23
+            return abs(wall.pts[2].x-wall.pts[0].x-columns*0.2) < 0.001 && abs(wall.y1-wall.y0-4) < 0.001
+        }, "Rinkai Exit B glass walls flank the doors with 21 and 23 columns")
+    verify(RinkaiPlan.flaps.count==4 && RinkaiPlan.flaps.allSatisfy { lane,side in
+        let c = RinkaiPlan.flapCenter(lane,side)
+        let eye = V3(c.x,1.58,c.z)
+        return RinkaiPlan.flapOpening(eye,c)==1 && RinkaiPlan.flapOpening(eye+V3(0,0,0.78*side),c)>0.999 &&
+            RinkaiPlan.flapOpening(eye+V3(0.9,0,0),c)==0 && RinkaiPlan.flapOpening(eye+V3(0,0,2),c)==0 &&
+            RinkaiPlan.flapOpening(eye-V3(0,8,0),c)==0
+    },"Rinkai directional flaps retract only in the approaching lane")
+    let shells = world.prisms.filter { $0.mat == .rinkaiGate }
+    let readers = world.prisms.filter { $0.mat == .rinkaiTap }
+    let boards = world.signs.filter { $0.text == "改札  Ticket Gate" }
+    verify(shells.count==14 && readers.count==22 && boards.count==2 && boards.contains { $0.yaw == .pi && $0.pos.z < -540.4 },
+           "Rinkai 14 gate housings, 22 active readers and paid-side exit fascia")
+    for side:Float in [-1,1] {
+        let signs = world.signs.filter { abs($0.pos.z+540.4)<1.1 && ($0.pos.z+540.4)*side>0 }
+        verify((1...13).allSatisfy { lane in
+            let x = RinkaiPlan.posts[side>0 ? lane : lane-1]-side*0.079
+            let mid = (RinkaiPlan.posts[lane-1]+RinkaiPlan.posts[lane])/2
+            let ic = [5,6,8,9,12].contains(lane)
+            let closed = side<0 && (lane==1 || lane==13)
+            let title = closed ? "R03 closed lane" : ic ? "ICカード専用" : lane==4 ? "幅の広い改札" : "裏が黒いきっぷ・定期券"
+            let active = side>0 ? lane != 11 : ![1,12,13].contains(lane)
+            let tap = readers.contains { ring in
+                let center = (ring.pts[0]+ring.pts[12])/2
+                return abs(center.x-x)<0.001 && abs(center.y+540.4-side*0.66)<0.001
+            }
+            return tap==active && signs.contains { $0.text == String(lane) && abs($0.pos.x-x)<0.001 } &&
+                signs.contains { $0.text==title && abs($0.pos.x-mid)<0.001 && cos($0.yaw)*side>0.99 &&
+                    $0.height==0.186 && abs($0.pos.y-2.475)<0.001 } &&
+                signs.contains { $0.text=="IC 専用" && abs($0.pos.x-x)<0.001 } == ic &&
+                signs.contains { $0.text=="R03 IC lamp" && abs($0.pos.x-x)<0.001 } == (ic && active) &&
+                signs.contains { $0.text=="進入禁止" && abs($0.pos.x-x)<0.001 } != active
+        },"Rinkai reader, lane number and suspended panel alignment "+String(side))
+    }
+}
+do {
+    let paths = world.prisms.filter { ($0.mat == .rinkaiGuides || $0.mat == .rinkaiStuds) && $0.y0>0 }
+    let targets:[[P2]] = [
+        [P2(88.1,-545.25),P2(88.95,-545.25),P2(88.95,-544.5),P2(96.45,-544.5),P2(96.45,-535.7),P2(99.3,-535.7),P2(99.3,-527.2)],
+        [P2(66.5,-525.3),P2(66.5,-535.7),P2(124.6,-535.7),P2(124.6,-527.3)],
+        [P2(90.52,-535.7),P2(90.52,-538.1)],
+        [P2(91.45,-535.7),P2(91.45,-534.3)],
+        [P2(44.1,-547.07),P2(45.8,-547.07),P2(45.8,-551.5),P2(70.6,-551.5),P2(70.6,-542.05),P2(88.95,-542.05),P2(88.95,-544.5),P2(110.6,-544.5),P2(110.6,-542.05),P2(136.6,-542.05),P2(136.6,-547.07),P2(138.1,-547.07)],
+        [P2(69.1,-545.25),P2(70.6,-545.25)],
+        [P2(112.1,-545.25),P2(110.6,-545.25),P2(110.6,-542.05)],
+        [P2(44.1,-545.25),P2(45.8,-545.25),P2(45.8,-547.07)],
+        [P2(136.6,-545.25),P2(138.1,-545.25)]
+    ]
+    for (i,route) in targets.enumerated() {
+        verify(zip(route,route.dropFirst()).allSatisfy { a,b in
+            let count = Int(ceil(simd_distance(a,b)/0.03))
+            return (0..<count).allSatisfy { j in
+                let q = a+(b-a)*((Float(j)+0.5)/Float(count))
+                return paths.contains { Poly.contains($0.pts,q) }
+            }
+        },"Rinkai 1F tactile connection "+String(i+1))
+    }
+    let paidCrossing = paths.filter { $0.mat == .rinkaiGuides && Poly.contains($0.pts,P2(99.3,-544.5)) }
+    verify(paidCrossing.count==1 && !paths.contains { Poly.contains($0.pts,P2(99.3,-542.05)) } &&
+        ([88.95,96.45,110.6] as [Float]).allSatisfy { x in
+            paths.contains { $0.mat == .rinkaiStuds && Poly.contains($0.pts,P2(x,-544.5)) }
+        },"Rinkai paid-side transverse tactile strip and three junctions")
+    let clocks = world.signs.filter { $0.text == "R03 clock" }
+    let islandClocks = clocks.filter { $0.pos.y < 0 }
+    for side:Float in [-1,1] {
+        let clear = islandClocks.filter { clock in
+            let x = clock.pos.x+3.6*sin(clock.yaw)
+            let eye = V3(x,-6.42+World.rinkaiRise(x),clock.pos.z-(clock.pos.x>170 ? 0.65 : 0)+side*1.85)
+            return rinkaiBoardVisible(clock,from:eye)
+        }
+        verify(islandClocks.count==12 && clear.count==12,"Rinkai clock faces from track "+(side>0 ? "1" : "2"))
+    }
+    let eastFaces = islandClocks.filter { $0.pos.x > 170 }
+    for side:Float in [-1,1] {
+        let visible = eastFaces.allSatisfy { clock in
+            let x = clock.pos.x+3*sin(clock.yaw)
+            let centre = clock.pos.z-0.65
+            let inner = V3(x,-6.42+World.rinkaiRise(x),centre+side*1.85)
+            let lane = V3(x,inner.y,centre+side*2.10)
+            let panels = rinkaiSigns.filter { $0.pos.x==clock.pos.x && $0.yaw==clock.yaw }
+            let near = panels.filter { $0.text=="R03 clock" || ($0.pos.z-centre)*side>0 }
+            return panels.count==3 && near.count==2 && near.allSatisfy { rinkaiBoardVisible($0,from:inner) }
+                && panels.allSatisfy { rinkaiBoardVisible($0,from:lane) }
+        }
+        verify(eastFaces.count==2 && visible,"Rinkai east console both directions from track "+(side>0 ? "1" : "2"))
+    }
+    let approaches = eastFaces.allSatisfy { clock in
+        let x:Float = clock.pos.x>178.1 ? 181.22 : 175.25
+        let panels = rinkaiSigns.filter { $0.pos.x==clock.pos.x && $0.yaw==clock.yaw }
+        return panels.count==3 && [-544.17,-548.37].allSatisfy { (z:Float) in
+            let eye = V3(x,-6.42+World.rinkaiRise(x),z)
+            return panels.allSatisfy { rinkaiBoardVisible($0,from:eye) }
+        }
+    }
+    verify(eastFaces.count==2 && approaches,"Rinkai split displays clear from all four preview positions")
+    let longView = rinkaiSigns.filter { abs($0.pos.x-178.22)<0.0005 && abs($0.pos.y+4.3429)<0.001 }
+    verify(longView.count==3 && longView.allSatisfy { rinkaiBoardVisible($0,from:V3(185.4,-5.927,-545.72)) },
+           "Rinkai both split displays and clock clear from the ceiling comparison view")
+    let flanges = rinkaiOccluders.filter { item in
+        item.mat == .steel && item.pts.count==16 && abs(item.y1+4.35)<0.001 &&
+            item.pts.allSatisfy { abs($0.x-178.1)<0.08 }
+    }
+    let centers = flanges.map { $0.pts[0].y }.sorted()
+    let expected:[Float] = [-549.78,-547.875,-545.57,-543.015]
+    verify(centers.count==4 && zip(centers,expected).allSatisfy { abs($0-$1)<0.003 },
+           "Rinkai split display ceiling flanges and spacing")
+    let cases = rinkaiOccluders.filter { item in
+        item.mat == .dark && abs(item.y1-item.y0-0.72)<0.001 && item.pts.allSatisfy { abs($0.x-178.1)<0.11 }
+    }
+    let spans = cases.map { $0.pts.map(\.y) }.compactMap { points -> ClosedRange<Float>? in
+        guard let lo = points.min(), let hi = points.max() else { return nil }
+        return lo...hi
+    }.sorted { $0.lowerBound < $1.lowerBound }
+    verify(spans.count==2 && abs(spans[1].lowerBound-spans[0].upperBound-1.53)<0.001 &&
+           abs(spans[1].upperBound-spans[1].lowerBound-3.33)<0.001 &&
+           abs(spans[0].upperBound-spans[0].lowerBound-2.68)<0.001,"Rinkai east split housings and clear gap")
+    verify(clocks.count==13 && clocks.allSatisfy { clock in
+        let split = clock.pos.x>170
+        let panels = world.signs.filter { panel in
+            (panel.text.hasPrefix("1  大井町") || panel.text.hasPrefix("2  新木場")) &&
+            panel.yaw==clock.yaw && panel.pos.x==clock.pos.x
+        }
+        let offsets:[Float] = split ? [-3.20,1.66] : [-1.67,1.67]
+        return panels.count==2 && offsets.allSatisfy { offset in
+            panels.contains { abs($0.pos.z-clock.pos.z-offset)<0.001 && $0.pos.y==clock.pos.y }
+        }
+    },"Rinkai departure panels and clock on each joined or split face")
+}
+for (i,x) in ([93.6,94.5,95.4,96.45,97.5,98.4,99.3,100.2,101.1,102,102.9,103.8,104.7] as [Float]).enumerated() {
+    let entry = i != 10
+    let start:Float = entry ? -537.9 : -542.05
+    let end:Float = entry ? -542.05 : -537.9
+    walk("Rinkai gate "+String(i+1),from:V3(x,0,start),[(x,end)],expectY:0,area:"Kokusai-Tenjijo Station",tolerance:0.08)
+}
+walk("Rinkai gates -> car 4 escalator",from:V3(99.3,0,-528),[(99.3,-542.05),(70.6,-542.05),(70.6,-544.6),(51.4,-544.6),(51.4,-542.3)],expectY:-8.177,area:"Rinkai Line Platform",tolerance:0.23)
+walk("Rinkai platform -> car 9 stairs -> gates",from:nil,[(51.4,-541.48),(90,-541.12),(130,-541.78),(160,-542.48),(160,-545.13),(136.6,-545.13),(136.6,-542.05),(99.3,-542.05),(99.3,-535.7)],expectY:0,area:"Kokusai-Tenjijo Station",tolerance:0.23)
+walk("Rinkai gates -> car 7 escalator",from:nil,[(99.3,-542.05),(110.6,-542.05),(110.6,-545.92),(130,-545.92),(130,-542.3)],expectY:-7.784,area:"Rinkai Line Platform",tolerance:0.23)
+walk("Rinkai platform -> car 2 stairs -> gates",from:nil,[(130,-541.78),(90,-541.12),(51.4,-541.48),(21,-542.3),(21,-545.13),(45.8,-545.13),(45.8,-551.5),(70.6,-551.5),(70.6,-542.05),(99.3,-542.05)],expectY:0,area:"Kokusai-Tenjijo Station",tolerance:0.23)
+for (bottom,top) in [(Float(21),Float(45.8)),(160,136.6)] {
+    walk("Rinkai end escalator "+String(bottom),from:V3(bottom,-8+World.rinkaiRise(bottom),-547.07),[(top,-547.07)],expectY:0,area:"Kokusai-Tenjijo Station",tolerance:0.2)
+}
+for side:Float in [-1,1] {
+    let paving = world.prisms.filter { part in
+        guard (part.mat == .rinkaiStuds || part.mat == .rinkaiGuides) && abs(part.y0+7.997)<0.001 && part.pts.count==4 else { return false }
+        return (part.pts[0].y+545.25)*side>0
+    }.sorted { $0.pts[0].x < $1.pts[0].x }
+    let queues = world.prisms.filter { $0.mat == (side>0 ? .rinkaiQueue1 : .rinkaiQueue2) }
+    let warnings = paving.filter { $0.mat == .rinkaiStuds }
+    for (surface,pad,count,depth) in [(Mat.rinkaiSill,Mat.rinkaiStuds,40,Float(0.41)),(.rinkaiCabinetBase,.rinkaiGuides,41,0.35)] {
+        let strips = world.prisms.filter { $0.mat == surface && ($0.pts[0].y+545.25)*side>0 }
+        let tiles = paving.filter { $0.mat == pad }
+        let inner = side>0 ? 0 : 3
+        let outer = 3-inner
+        verify(strips.count==count && tiles.count==count && tiles.allSatisfy { tile in
+            strips.contains { strip in
+                strip.onRinkaiGrade && abs(strip.y1+7.985)<0.001 &&
+                    simd_distance(strip.pts[inner],tile.pts[outer])<0.001 &&
+                    simd_distance(strip.pts[inner==0 ? 1 : 2],tile.pts[outer==0 ? 1 : 2])<0.001 &&
+                    abs(strip.pts[3].y-strip.pts[0].y-depth)<0.001
+            }
+        },"Rinkai \(surface) meets all \(count) tactile sections on side \(side)")
+    }
+    verify(paving.count==81 && warnings.count==40 && queues.count==40 && paving.enumerated().allSatisfy { i,tile in
+        let a = tile.pts[0], b = tile.pts[1]
+        let width:Float = i%2==0 ? 0.3 : 0.6
+        let inner = side>0 ? 0 : 3
+        let previous = i==0 ? P2(-11.9,tile.pts[inner].y) : paving[i-1].pts[side>0 ? 1 : 2]
+        guard simd_distance(tile.pts[inner],previous)<0.001 && abs(tile.pts[3].y-a.y-width)<0.001 else { return false }
+        if i%2==0 { return tile.mat == .rinkaiGuides }
+        return tile.mat == .rinkaiStuds && queues.contains { abs($0.pts[0].x+$0.pts[1].x-a.x-b.x)<0.001 }
+    } && abs(paving.last!.pts[1].x-193.1)<0.001,"Rinkai continuous guides and 40 paired boarding queues "+String(side))
+    let decals = world.prisms.filter { $0.mat == .rinkaiWomen && ($0.pts[0].y+545.25)*side>0 }
+    verify(decals.count==4 && decals.allSatisfy { decal in
+        decal.pts[0].x>170.6 && queues.contains { queue in decal.pts.allSatisfy { Poly.contains(queue.pts,$0) } }
+    },"Rinkai car 10 floor labels "+String(side))
+    func strip(_ x:Float)->Float {
+        guard let p = paving.first(where: { $0.pts[0].x<=x && x<=$0.pts[1].x })?.pts else {
+            verify(false,"Missing tactile paving at "+String(x))
+            return -545.25
+        }
+        let t = (x-p[0].x)/(p[1].x-p[0].x)
+        return (p[0].y+p[3].y)/2+t*(p[1].y-p[0].y)
+    }
+    let edge = strip(80)
+    let path:[(Float,Float)] = stride(from:Float(-6),through:189,by:5).map { ($0,strip($0)) }+[(192.2,strip(192.2))]
+    walk("Rinkai tactile strip "+String(side),from:V3(-11,-8.489,strip(-11)),path,expectY:-7.473,area:"Rinkai Line Platform",tolerance:0.18)
+    walk("Rinkai screen barrier "+String(side),from:V3(80,-8,edge),[(80,edge+side*2)],barrier:true,expectY:-8,area:"Rinkai Line Platform")
+}
+for (exit,x) in [("A",Float(124.6)),("C",66.5)] {
+    walk("Rinkai exit "+exit+" -> tickets",from:V3(x,0,-524),[(x,-535.7),(90.52,-535.7),(90.52,-538.1)],expectY:0,area:"Kokusai-Tenjijo Station",tolerance:0.24)
+}
+for (i,x) in ([96.225,98.775,101.325,103.875] as [Float]).enumerated() {
+    walk("Rinkai Exit B bay "+String(i+1)+" round trip",from:V3(x,0,-535.7),
+         [(x,-530.5),(x,-535.7)],expectY:0,area:"Kokusai-Tenjijo Station",tolerance:0.24)
+}
+walk("Rinkai Exit B fourth bay beside lockers",from:V3(104.5,0,-535.7),
+     [(104.5,-530.5),(104.5,-535.7)],expectY:0,area:"Kokusai-Tenjijo Station",tolerance:0.12)
+let tactileMaps = world.signs.filter { $0.text=="国際展示場駅  触知案内図" }
+verify(tactileMaps.count==1 && tactileMaps.allSatisfy {
+    abs(RinkaiPlan.wideGate-$0.pos.x-5)<0.01 && cos($0.yaw)<(-0.999) && $0.pitch<0 &&
+    $0.pos.z < RinkaiPlan.front-0.4 && $0.pos.y>1 && $0.pos.y<1.3
+},"Rinkai tactile map faces the branch five metres from the wide gate")
+walk("Rinkai wide gate to tactile map",from:V3(96.45,0,-542.05),
+     [(96.45,-535.7),(91.45,-535.7),(91.45,-534.3)],expectY:0,area:"Kokusai-Tenjijo Station",tolerance:0.19)
+walk("Rinkai map to multifunction ticket machine",from:nil,
+     [(91.45,-535.7),(90.52,-535.7),(90.52,-538.1)],expectY:0,area:"Kokusai-Tenjijo Station",tolerance:0.19)
+walk("Rinkai map pedestal",from:V3(91.45,0,-534.3),[(91.45,-533.46)],barrier:true,expectY:0,area:"Kokusai-Tenjijo Station",tolerance:0.18)
+let divider = RinkaiPlan.exitB.center
+walk("Rinkai Exit B centre mullion",from:V3(divider,0,-535.7),[(divider,-530.5)],
+     barrier:true,expectY:0,area:"Kokusai-Tenjijo Station",tolerance:0.24)
+let liftPlates = world.signs.filter { $0.text.hasPrefix("R03 lift ") }
+let liftFront = world.prisms.filter { $0.pts.contains { $0.x>88 && $0.x<95 && abs($0.y+545.25)<4 } }
+for level:Float in [-8,0] {
+    let plates = liftPlates.filter { $0.text==(level==0 ? "R03 lift 1F" : "R03 lift B1") }
+    let eye = V3(level==0 ? 94.8 : 91.5,level+Player.eye,-545.25)
+    verify(plates.count==1 && plates.allSatisfy { plate in
+        plate.pos.z-plate.width/2 > -545.25+Elevator.rinkaiDoorWidth/2 && sin(plate.yaw)>0.99 &&
+            rinkaiBoardVisible(plate,from:eye,obstacles:liftFront)
+    },"Rinkai vertical lift directory clear of the opening at "+String(level))
+}
+let stationLifts = world.elevators.filter { $0.rinkai }
+verify(stationLifts.count==1 && stationLifts.allSatisfy { lift in
+    lift.stops.count==2 && lift.stops.indices.allSatisfy { index in
+        let gate = world.solids[lift.barriers[index]]
+        let jambs = liftFront.filter { p in
+            p.mat == .steel && abs(p.y0-lift.stops[index])<0.001 && abs(p.y1-p.y0-2.67)<0.001
+        }
+        return abs(gate.hi.y-gate.lo.y-1.18)<0.001 && jambs.count==2 && jambs.allSatisfy { p in
+            let gap = p.pts.map { abs($0.y-lift.center.y) }.min() ?? 0
+            return abs(gap-0.59)<0.001 && gap>Player.radius+0.17
+        }
+    }
+}, "Rinkai 1.18 m lift opening matches both landing barriers")
+let exitBoards = world.signs.filter { $0.text.hasPrefix("C  有明コロシアム") || $0.text=="← A  新交通ゆりかもめ方面" }
+let concourseObstacles = world.prisms.filter { item in
+    guard let a = item.pts.first else { return false }
+    return item.y1>1.57 && item.y0<4 && a.y > -541 && a.y < -532
+}
+verify(exitBoards.count==2 && exitBoards.allSatisfy { board in
+    let eye = V3(board.pos.x,Player.eye,-535.7)
+    return rinkaiBoardVisible(board,from:eye,obstacles:concourseObstacles)
+},"Rinkai side exit directions clear of shop ceilings and lockers")
+for (letter,door) in RinkaiPlan.exits where letter != "B" {
+    let labels = world.signs.filter { $0.text=="出口 "+letter+"  Exit "+letter || $0.text=="入口 "+letter+"  Entrance "+letter }
+    verify(labels.count==2 && labels.allSatisfy { board in
+        let side:Float = board.text.hasPrefix("出口") ? -1 : 1
+        let eye = V3(door.center,Player.eye,RinkaiPlan.front+side*2.7)
+        return cos(board.yaw)*side>0.99 && rinkaiBoardVisible(board,from:eye,obstacles:concourseObstacles)
+    },"Rinkai exit "+letter+" sign visible from the tactile junction and street")
+}
+let concourseSigns = world.signs.filter { $0.pos.y>0 && (-541 ... -536).contains($0.pos.z) }
+let shopOrder = ["駅そば  Station Soba","きっぷうりば  Tickets","改札  Ticket Gate","駅前珈琲  Station Coffee"]
+let frontages = concourseSigns.filter { shopOrder.contains($0.text) && cos($0.yaw)>0 }
+verify(frontages.sorted { $0.pos.x<$1.pos.x }.map(\.text)==shopOrder,"Rinkai Exit C to A storefront and ticket order")
+verify(concourseSigns.filter { $0.text=="食券" && $0.pos.x>78 && $0.pos.x<80 }.count==2,"Rinkai two soba order terminals")
+let ticketRow:[(Float,Float)] = [85.48,86.74,88,89.26,90.52].map { ($0,-538.05) }
+walk("Rinkai C via soba counter to all ticket machines",from:V3(66.5,0,-535.7),
+     [(76.1,-535.7),(79.24,-535.7),(85.48,-535.7)]+ticketRow,expectY:0,area:"Kokusai-Tenjijo Station",tolerance:0.16)
+walk("Rinkai tickets via cafe and lockers to A",from:nil,
+     [(90.52,-535.7),(110.2,-535.7),(117.4,-535.7),(124.6,-535.7)],expectY:0,area:"Kokusai-Tenjijo Station",tolerance:0.16)
+for x:Float in [76.1,78.84,79.64,110.2,117.4] {
+    walk("Rinkai closed shopfront "+String(x),from:V3(x,0,-535.7),[(x,-538)],barrier:true,expectY:0,area:"Kokusai-Tenjijo Station")
+}
+let rinkaiApproach: [(Float,Float)] = [
+    (99.3,-542.05),(99.3,-535.7),(99.3,-527.06),(70.5,-526.9),(66.7,-525.1),
+    (53.7,-525.1),(44.8,-516.8),(34.2,-517.1),
+    (34.2,-398),(34.2,-373),(34.4,-342.1),(18.75,-325.3),(18.75,-282.2),(9.85,-273),
+    (9.85,-267.2),(3,-262),(3,-251),(3,-230),(0,-120)
+]
+walk("Rinkai lift up",from:V3(95,-8,-543.3),[(89.25,-543.3),(89.25,-545.08),(87.7,-545.08),(86.9,-545.25)],wait:8,expectY:0,area:"Kokusai-Tenjijo Station",tolerance:0.2)
+walk("Rinkai lift -> gate",from:nil,[(88.95,-545.25),(88.95,-544.5),(96.45,-544.5),(96.45,-535.7),(99.3,-535.7)],expectY:0,area:"Kokusai-Tenjijo Station",tolerance:0.23)
+let stepFreePath = Array(rinkaiApproach.dropFirst(2).dropLast(4)) + [(Float(9.85),Float(-237.5))]
+let liftJambs = world.prisms.filter { item in
+    item.mat == .bayTrim && item.y0<0.3 && item.y1>2 && item.pts.contains { abs($0.y+236.066)<0.001 }
+}
+verify(liftJambs.count==2 && liftJambs.allSatisfy { item in
+    let closest = item.pts.map { abs($0.x-9.85) }.min() ?? 0
+    return abs(closest-0.45)<0.001 && closest>Player.radius
+},"Yagura ground-floor opening and walking clearance")
+walk("Rinkai gates -> Yagura lift",from:nil,stepFreePath,expectY:0,area:"Yagura Lift Walk",tolerance:0.2)
+walk("Rinkai step-free ascent",from:nil,[(9.85,-234.5)],wait:4,expectY:World.deck,area:"Yagura Lift",tolerance:0.08)
+walk("Rinkai lift -> Big Sight deck",from:nil,[(9.85,-227),(9.85,-217),(0,-217),(0,-120)],expectY:World.deck,area:"Yagura",tolerance:0.2)
+walk("Rinkai deck -> lift",from:nil,[(0,-217),(9.85,-217),(9.85,-227),(9.85,-234.5)],wait:4,expectY:0,area:"Yagura Lift",tolerance:0.08)
+walk("Rinkai step-free return via fare adjustment",from:nil,Array(stepFreePath.reversed())+[(99.3,-535.7),(96.45,-535.7),(96.45,-544.5),(88.95,-544.5),(88.95,-542.05)],expectY:0,area:"Kokusai-Tenjijo Station",tolerance:0.2)
+walk("Rinkai lift down",from:nil,[(89.25,-545.42),(87.7,-545.42),(86.9,-545.25)],wait:4,expectY:-8,area:"Rinkai Line Platform",tolerance:0.2)
+walk("Rinkai lift -> platform",from:nil,[(89.25,-545.25),(89.25,-543.3),(95,-543.3)],expectY:-8,area:"Rinkai Line Platform",tolerance:0.2)
+walk("Rinkai paid tactile link between escalator landings",from:V3(70.6,0,-545.25),
+     [(70.6,-542.05),(88.95,-542.05),(88.95,-544.5),(110.6,-544.5),(110.6,-545.25)],
+     expectY:0,area:"Kokusai-Tenjijo Station",tolerance:0.2)
+walk("Rinkai locker banks",from:V3(99.3,0,-535.7),[(108.02,-535.7),(108.02,-534.7),(108.02,-535.7),(117.4,-535.7),(117.4,-534.7),(117.4,-535.7),(131,-535.7),(131,-538.4)],expectY:0,area:"Kokusai-Tenjijo Station",tolerance:0.2)
+func checkPromenadeCover() {
+    let banners = world.signs.filter { $0.text=="ようこそ  海辺タウン" || $0.text=="Bayleaf Promenade" }
+    verify(banners.count==2 && banners.allSatisfy {
+        $0.yaw == Float.pi && abs($0.pos.y-($0.height ?? 0)/2-2.68)<0.001 && (-374 ... -362).contains($0.pos.z)
+    },"Promenade welcome and directory face arriving pedestrians above the walkway")
+    let grove = world.trees.filter { abs($0.x)<=31 && (-428 ... -348).contains($0.y) }
+    let centers = Dictionary(grouping:grove,by:{ $0.y }).mapValues { $0.count }
+    verify(centers == [-418:6,-408:6,-398:3,-378:3,-368:6,-358:6] && grove.allSatisfy { point in
+        abs(point.x)>=10 && point.x<30 && world.prisms.contains { p in
+            p.mat == .clippedHedge && abs(p.y1-0.58)<0.001 && Poly.contains(p.pts,point)
+        }
+    },"Promenade 30 planted beds and clear central crossing")
+    let front = world.bridgeFaces.filter { f in
+        f.4 == .canopy && abs(f.0.z+373)<0.001 && abs(f.0.y-2.68)<0.001
+    }
+    let crest = front.map { $0.1.y }.max() ?? 0
+    verify(front.count==8 && abs(crest-3.84)<0.001,"Promenade welcome arch and lower chord")
+    verify(world.signs.filter { $0.text=="Promenade mesh" }.count==12,"Promenade mesh along six bays on both sides")
+    verify(!world.signs.contains { $0.text=="↑ 東京ビッグサイト  Tokyo Big Sight" || $0.text=="↑ 国際展示場駅  Kokusai-Tenjijo" },
+           "Open sightlines through the rotary and square")
+    let panels = world.bridgeFaces.filter { $0.4 == .canopy && $0.0.y > 3 && $0.0.z < -266 }.map { f in
+        let pts = [f.0,f.1,f.2,f.3].map { P2($0.x,$0.z) }
+        return (pts,pts.reduce(pts[0],simd_min),pts.reduce(pts[0],simd_max))
+    }
+    let path = rinkaiApproach[2...14].map { P2($0.0,$0.1) }
+    for offset:Float in [-1.2,0,1.2] {
+        var gaps = 0
+        for (a,b) in zip(path,path.dropFirst()) {
+            let v = simd_normalize(b-a)
+            let n = P2(-v.y,v.x)*offset
+            for t in stride(from:Float(0),to:simd_distance(a,b),by:0.25) {
+                let q = a+v*t+n
+                let sheltered = panels.contains { pts,lo,hi in
+                    guard q.x >= lo.x-0.002, q.x <= hi.x+0.002, q.y >= lo.y-0.002, q.y <= hi.y+0.002 else { return false }
+                    return Poly.contains(pts,q) || Poly.edgeDistance(pts,q)<0.002
+                }
+                if !sheltered {
+                    if gaps==0 { print("First shelter gap",q) }
+                    gaps += 1
+                }
+            }
+        }
+        verify(gaps==0,"Rinkai Exit B to Yagura shelter offset "+String(offset)+" gaps "+String(gaps))
+    }
+}
+checkPromenadeCover()
+let rinkaiSquareRoute:[(Float,Float)] = Array(rinkaiApproach.prefix(7)) + [
+    (44,-516.9),(44,-424.2),(5,-424.2),(5,-385),(3,-327),(3,-262),(3,-251),(3,-230),(0,-120)
+]
+for z:Float in [-501.9,-480.3,-458.7] {
+    walk("Rinkai bus boarding "+String(z),from:V3(34.2,0,z),[(49.68,z),(34.2,z)],expectY:0,area:"Symbol Promenade",worldSpace:true,tolerance:0.24)
+}
+let busRoofPanels = world.bridgeFaces.filter { f in
+    f.4 == .canopy && (48.9 ... 52.8).contains(f.0.x) && (-513 ... -447).contains(f.0.z) && f.0.y>3.4
+}
+verify(busRoofPanels.count==384 && busRoofPanels.allSatisfy { f in
+    [f.0,f.1,f.2,f.3].allSatisfy { $0.y>3.4 && $0.y<3.8 }
+},"Rinkai twelve curved bus shelter bays")
+let boardingGuide = world.prisms.filter { $0.mat == .safetyYellow && abs($0.y0-0.105)<0.001 && $0.pts.count==4 }
+verify(boardingGuide.contains { Poly.contains($0.pts,P2(48,-501.8)) && Poly.contains($0.pts,P2(48,-458.8)) },
+       "Rinkai continuous bus stop guide strip")
+let busPosts = world.signs.filter { $0.text=="R03 bus stop" }
+verify(busPosts.count==6 && busPosts.filter { $0.yaw == Float.pi }.count==3,"Rinkai three double-sided bus posts")
+let rotaryTrees = world.trees.filter { abs($0.x-39.8)<0.01 && $0.y < -445 && $0.y > -515 }
+verify(rotaryTrees.count==9 && rotaryTrees.allSatisfy { t in [-501.9,-480.3,-458.7].allSatisfy { abs(t.y-$0)>1.7 } },"Rinkai planted strip beside the open aisle")
+walk("Rinkai curb guide both ways",from:V3(48,0,-501.9),[(48,-480.3),(48,-458.7),(48,-501.9)],expectY:0,area:"-",worldSpace:true,tolerance:0.24)
+walk("Rinkai gates via open square to deck",from:V3(99.3,0,-542.05),Array(rinkaiSquareRoute.dropFirst()),expectY:World.deck,area:"Yagura",worldSpace:true,tolerance:0.24)
+walk("Big Sight via open square to gates",from:nil,Array(rinkaiSquareRoute.dropLast().reversed()),expectY:0,area:"Kokusai-Tenjijo Station",worldSpace:true,tolerance:0.24)
+walk("Rinkai station -> Big Sight deck",from:V3(99.3,0,-542.05),Array(rinkaiApproach.dropFirst()),expectY:World.deck,area:"Yagura",tolerance:0.24)
+walk("Big Sight deck -> Rinkai station",from:nil,Array(rinkaiApproach.dropLast().reversed()),expectY:0,area:"Kokusai-Tenjijo Station",tolerance:0.24)
 for side:Float in [-1,1] {
     walk("South truck ramp parapet "+String(side), from:V3(-49.2,u/2,440.8),
          [(-49.2,440.8+side*5)],barrier:true,expectY:u/2,area:"-")
@@ -3715,7 +4659,7 @@ for (top, count) in [(Float(6), 7), (4.1, 3), (u + 4.7, 6)] {
     }
     verify(group.count == count && correct, "West loading doors width and full clearance at head elevation \(top)")
 }
-let shelterPath:[(Float,Float)] = [(66.7,-525.8),(53.7,-525.8),(44.8,-517),(34.2,-517),(34.2,-470),(34.2,-420),(34.2,-380),(34.4,-342.1),(18.75,-325.3),(18.75,-282.2),(9.85,-273),(9.85,-266)]
+let shelterPath:[(Float,Float)] = [(66.7,-525.1),(53.7,-525.1),(44.8,-516.8),(34.2,-517.1),(34.2,-470),(34.2,-420),(34.2,-380),(34.4,-342.1),(18.75,-325.3),(18.75,-282.2),(9.85,-273),(9.85,-266)]
 walk("Promenade under cover to lift",from:V3(70,0,-525.8),shelterPath,expectY:0,area:"Yagura Forecourt",worldSpace:true)
 walk("Promenade under cover to rotary",from:nil,Array(shelterPath.reversed()),expectY:0,area:"-",worldSpace:true)
 walk("Promenade plaza crossing",from:V3(0,0,-391),[(39,-391)],expectY:0,area:"Symbol Promenade",worldSpace:true)
@@ -7821,7 +8765,7 @@ shot("portal-plan",V3(20,33,0),yaw:0,pitch: -.pi/2,worldSpace:true)
 shot("hall-ariake-station",V3(39,Player.eye,-492),yaw:3.36,pitch:0.16,worldSpace:true)
 shot("hall-ariake-square",V3(4,Player.eye,-399),yaw:3.92,pitch:0.34,worldSpace:true)
 shot("hall-ariake-return",V3(12,World.deck+Player.eye,-198),yaw:-0.64,pitch:0.23,worldSpace:true)
-shot("hall-promenade-rotary",V3(39,Player.eye,-503),yaw:.pi,pitch:0.055,worldSpace:true)
+shot("hall-promenade-rotary",V3(44,Player.eye,-503),yaw:.pi,pitch:0.055,worldSpace:true)
 shot("hall-promenade-vault",V3(34.2,Player.eye,-413),yaw:.pi,pitch:0.055,worldSpace:true)
 shot("hall-promenade-square",V3(0,Player.eye,-399),yaw:.pi,pitch:0.046,worldSpace:true)
 shot("hall-yagura-masts",V3(0.6,d+Player.eye,-207),yaw:.pi,pitch:0.084,worldSpace:true)
@@ -8072,8 +9016,98 @@ shot("tft-3",V3(-185,12.78,-294),yaw:0,pitch:0,worldSpace:true)
 shot("tft-9",V3(-185,34.38,-294),yaw:0,pitch:0,worldSpace:true)
 shot("tft-walk",V3(-194,7.18,-217),yaw:0,pitch:0.18,worldSpace:true)
 shot("tft-street",V3(-126,8,-190),yaw:0.6,pitch:0.15,worldSpace:true)
+let rinkaiFOV = cam.camera!.fieldOfView
+cam.camera!.fieldOfView = 51.28
+shot("rinkai-fanlight",V3(99.3,1.58,-505),yaw:0,pitch:0.25,worldSpace:true)
+shot("rinkai-facade",V3(98.4,1.58,-494),yaw:0,pitch:0.156,worldSpace:true)
+shot("rinkai-lanes",V3(103.8,1.58,-543.05),yaw:.pi,pitch:0.29,worldSpace:true)
+shot("rinkai-bank",V3(106,1.58,-545),yaw:2.48,pitch:0.08,worldSpace:true)
+shot("rinkai-tactile",V3(91.45,1.58,-534.46),yaw:3.14159,pitch:-0.51,worldSpace:true)
+shot("rinkai-branch",V3(94,1.58,-535.7),yaw:1.58,pitch:-0.285,worldSpace:true)
+shot("rinkai-tickets",V3(92,1.58,-534),yaw:0.64,pitch:0.01,worldSpace:true)
+shot("rinkai-exit-a",V3(118,1.58,-536),yaw:-2,pitch:0.04,worldSpace:true)
+shot("rinkai-exit-c",V3(78,1.58,-535.7),yaw:1.77,pitch:0.04,worldSpace:true)
+cam.camera!.fieldOfView = 57
+shot("rinkai-lift-board",V3(94.8,1.58,-545.25),yaw:1.570796,pitch:0.26,worldSpace:true)
+shot("rinkai-directory",V3(100.05,1.58,-539.14),yaw:.pi,pitch:0.26,worldSpace:true)
+shot("rinkai-exits",V3(99.3,1.58,-539.14),yaw:3.14159,pitch:0.36,worldSpace:true)
+shot("rinkai-flaps",V3(104.25,1.58,-543.75),yaw:.pi,pitch:-0.33,worldSpace:true)
+shot("rinkai-flaps-open",V3(104.7,1.58,-541.82),yaw:.pi,pitch:-0.83,worldSpace:true)
+shot("rinkai-paid-guide",V3(96.45,1.58,-546.3),yaw:.pi,pitch:-0.49,worldSpace:true)
+shot("rinkai-guide",V3(96.45,1.58,-536.46),yaw:0,pitch:-0.56,worldSpace:true)
+cam.camera!.fieldOfView = rinkaiFOV
 shot("rinkai-gate",V3(99.3,1.58,-535),yaw:0,pitch:0.14,worldSpace:true)
-shot("rinkai-b1",V3(109,-6.42,-543.3),yaw:1.57,pitch:0,worldSpace:true)
+shot("rinkai-reverse",V3(99,1.58,-542),yaw:.pi,pitch:-0.04,worldSpace:true)
+shot("rinkai-turn",V3(55,1.58,-525),yaw:2.35,worldSpace:true)
+cam.camera!.fieldOfView = 74
+shot("rinkai-b1-shinkiba-board",V3(180.25,-5.95275,-548.82),yaw:.pi/2,pitch:0.56,worldSpace:true)
+shot("rinkai-b1-departure-two",V3(181.22,-5.9479,-548.37),yaw:1.9,pitch:0.42,worldSpace:true)
+shot("rinkai-b1-departure-two-reverse",V3(175.25,-5.97775,-548.37),yaw:-1.9,pitch:0.42,worldSpace:true)
+shot("rinkai-b1-departure-stairs",V3(69.85,-6.50475,-545.25),yaw:-1.57,pitch:0.32,worldSpace:true)
+shot("rinkai-b1-departure-reverse",V3(175.25,-5.97775,-544.17),yaw:-1.26,pitch:0.42,worldSpace:true)
+shot("rinkai-b1-departure",V3(181.22,-5.9479,-544.17),yaw:1.26,pitch:0.42,worldSpace:true)
+cam.camera!.fieldOfView = rinkaiFOV
+shot("rinkai-b1-boarding",V3(99.23,-6.35785,-548.28),yaw:0,pitch:-1.055,worldSpace:true)
+shot("rinkai-b1-queue1",V3(178.13,-5.96335,-546.52),yaw:3.14159,pitch:-0.49,worldSpace:true)
+shot("rinkai-b1-queue2",V3(178.13,-5.96335,-546),yaw:0,pitch:-0.49,worldSpace:true)
+shot("rinkai-b1-operator",V3(117.01,-6.26895,-548.99),yaw:0,pitch:0.02,worldSpace:true)
+shot("rinkai-b1-barrier",V3(98.13,-6.36335,-547.42),yaw:0,pitch:-0.24,worldSpace:true)
+shot("rinkai-b1-access-notice",V3(171.55,-5.99625,-549.02),yaw:0,pitch:-0.61,worldSpace:true)
+shot("rinkai-b1-warning",V3(99.797,-6.355015,-549.02),yaw:0,pitch:-0.61,worldSpace:true)
+shot("rinkai-b1-stop",V3(161.22,-6.0479,-549.42),yaw:0,pitch:-0.358,worldSpace:true)
+shot("rinkai-b1-cabinet",V3(160.6,-6.051,-547.66),yaw:0,pitch:-0.35,worldSpace:true)
+shot("rinkai-b1-wide",V3(187.36,-5.9172,-546.85),yaw:0,pitch:-0.25,worldSpace:true)
+shot("rinkai-b1-screen",V3(76.81,-6.46995,-542.7),yaw:3.14159,pitch:-0.43,worldSpace:true)
+shot("rinkai-b1-strip",V3(185.4,-5.927,-545.72),yaw:1.48,pitch:0.32,worldSpace:true)
+shot("rinkai-b1-cove",V3(99,-6.359,-545.85),yaw:1.57,pitch:0.41,worldSpace:true)
+shot("rinkai-b1",V3(109,-6.309,-544.55),yaw:1.57,pitch:0,worldSpace:true)
+shot("rinkai-b1-reverse",V3(92.6,-6.391,-546.25),yaw:-1.57,worldSpace:true)
+shot("rinkai-b1-gate-2",V3(16,-6.774,-545.13),yaw:-1.570796,pitch:0.21,worldSpace:true)
+shot("rinkai-b1-gate-4",V3(46,-6.624,-545.25),yaw:-1.570796,pitch:0.21,worldSpace:true)
+shot("rinkai-b1-gate-7",V3(135,-6.179,-545.25),yaw:1.570796,pitch:0.21,worldSpace:true)
+shot("rinkai-b1-gate-9",V3(165,-6.029,-545.13),yaw:1.570796,pitch:0.21,worldSpace:true)
+shot("rinkai-b1-osaki",V3(-5,-6.879,-544.4),yaw:-1.57,worldSpace:true)
+shot("rinkai-b1-shinkiba",V3(181.4,-5.947,-548.65),yaw:2.04,worldSpace:true)
+shot("rinkai-b1-collector",V3(94,-6.384,-549.64),yaw:0,pitch:0.59,worldSpace:true)
+shot("rinkai-b1-destination",V3(80.6,-6.451,-548.8),yaw:0,pitch:0.29,worldSpace:true)
+shot("rinkai-b1-train",V3(82,-6.444,-546.4),yaw:0.55,worldSpace:true)
+shot("rinkai-b1-sparks",V3(76.06,-6.4737,-544.23),yaw:3.61159,pitch:0.035,worldSpace:true)
+shot("rinkai-b1-arcs",V3(56.81,-6.56995,-542.7),yaw:3.61159,pitch:0.035,worldSpace:true)
+shot("rinkai-b1-sign",V3(80,-6.454,-541.45),yaw:3.14159,pitch:-0.036,worldSpace:true)
+shot("rinkai-b1-lift",V3(91.5,-6.3965,-545.25),yaw:1.57,worldSpace:true)
+shot("rinkai-office",V3(91.15,1.58,-544.3),yaw:3.14159,pitch:-0.076,worldSpace:true)
+shot("rinkai-fare",V3(89.92,1.58,-544.3),yaw:3.14159,pitch:0.024,worldSpace:true)
+shot("rinkai-lockers",V3(116.2,1.58,-535.81),yaw:-2.55,pitch:-0.1,worldSpace:true)
+shot("rinkai-b1-r03",V3(80.6,-6.451,-549.35),yaw:0,pitch:-0.038,worldSpace:true)
+shot("rinkai-b1-r03-left",V3(81.24,-6.4478,-549.35),yaw:0.136,pitch:-0.038,worldSpace:true)
+shot("rinkai-b1-r03-right",V3(79.96,-6.4542,-549.35),yaw:-0.136,pitch:-0.038,worldSpace:true)
+shot("rinkai-forecourt",V3(94,1.58,-526.94),yaw:1.57,pitch:-0.12,worldSpace:true)
+shot("rinkai-square",V3(19,1.58,-401),yaw:2.58,pitch:-0.21,worldSpace:true)
+shot("rinkai-bus",V3(44,1.58,-510),yaw:3.14159,pitch:-0.115,worldSpace:true)
+let rotaryFOV = cam.camera!.fieldOfView
+cam.camera!.fieldOfView = 49.2
+shot("rinkai-paving",V3(44,1.701,-498.37),yaw:.pi,pitch:0.048,worldSpace:true)
+cam.camera!.fieldOfView = rotaryFOV
+shot("rinkai-bus-stop",V3(48,1.58,-504),yaw:-2.5,pitch:-0.12,worldSpace:true)
+shot("rinkai-welcome",V3(34.2,1.58,-382),yaw:3.14159,pitch:0.11,worldSpace:true)
+shot("rinkai-welcome-return",V3(34.24,1.58,-367),yaw:0,pitch:0.12,worldSpace:true)
+shot("rinkai-pavilion",V3(39,1.58,-403.5),yaw:2.68,pitch:0.135,worldSpace:true)
+shot("rinkai-walk-return",V3(44,1.58,-455),yaw:0,pitch:-0.075,worldSpace:true)
+shot("rinkai-open",V3(3,1.58,-329),yaw:3.14159,pitch:0.015,worldSpace:true)
+shot("rinkai-b1-sash-opposite",V3(85.54,-6.4194,-548.92),yaw:0,pitch:0.012,worldSpace:true)
+shot("rinkai-b1-sash",V3(75.66,-6.4687,-548.92),yaw:0,pitch:0.012,worldSpace:true)
+shot("rinkai-b1-offset",V3(76.31,-6.46545,-548.92),yaw:0,pitch:0.012,worldSpace:true)
+shot("rinkai-b1-doors",V3(78.13,-6.45635,-547.37),yaw:0,pitch:-0.035,worldSpace:true)
+shot("rinkai-b1-notice",V3(172.08,-5.9866,-546.1125),yaw:1.57,pitch:-0.14,worldSpace:true)
+shot("rinkai-b1-notice-side",V3(175.6,-5.969,-547.7),yaw:3.14159,pitch:-0.14,worldSpace:true)
+shot("rinkai-b1-access",V3(172.08,-5.9866,-547.64),yaw:0,pitch:0.04,worldSpace:true)
+shot("rinkai-b1-cooling",V3(163.07,-6.03165,-548.92),yaw:0,pitch:0.31,worldSpace:true)
+shot("rinkai-b1-crew",V3(189.51,-5.89945,-547.64),yaw:0,pitch:0.045,worldSpace:true)
+shot("rinkai-soba",V3(73.5,1.58,-533.73),yaw:-0.71,pitch:0.04,worldSpace:true)
+shot("rinkai-coffee",V3(108.7,1.58,-534.29),yaw:-0.93,pitch:0.12,worldSpace:true)
+shot("rinkai-pass-machine",V3(90.52,1.58,-536.48),yaw:0,pitch:-0.17,worldSpace:true)
+shot("rinkai-machine",V3(88,1.58,-536.48),yaw:0,pitch:-0.17,worldSpace:true)
+shot("rinkai-soba-order",V3(79.24,1.58,-534.1),yaw:0.21,pitch:0.01,worldSpace:true)
 shot("rinkai-entry",V3(99,1.58,-517),yaw:0,pitch:0.18,worldSpace:true)
 shot("tft-food",V3(-199,7.18,-263),yaw:2.33,pitch:0.05,worldSpace:true)
 shot("ariake-tft",V3(-194,7.18,-181),yaw:0,pitch:0.32,worldSpace:true)
