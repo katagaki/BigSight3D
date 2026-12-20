@@ -1,2 +1,2 @@
-/build/
-/Example/BigSight.bspack
+/build/*
+!/build/Web.bspack/
