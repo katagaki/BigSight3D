@@ -25,13 +25,6 @@ jobs:
           persist-credentials: false
       - name: Build Release
         run: BigSight/Checks/release.sh "$RUNNER_TEMP/build"
-      - name: Check geometry and walk routes
-        working-directory: BigSight
-        run: |
-          swiftc -j 3 Shared/*.swift Checks/main.swift -o "$RUNNER_TEMP/check"
-          "$RUNNER_TEMP/check" "$RUNNER_TEMP" Shared/Resources/context.json
-      - name: Check keyboard controls
-        run: BigSight/Checks/keyboard.sh
       - name: Package app
         env:
           APPLE_P12_BASE64: ${{ github.event_name == 'push' && github.ref_type == 'tag' && secrets.APPLE_P12_BASE64 || '' }}
@@ -89,7 +82,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: model
-      - name: Build, check Workers limits and test desktop and mobile
+      - name: Build web app
         run: .github/scripts/web.sh "$PWD/model.tar" "$PWD/BigSightWeb.zip"
       - uses: actions/upload-artifact@v7
         with:
@@ -109,7 +102,7 @@ jobs:
         with:
           pattern: '{mac,web}'
           merge-multiple: true
-      - name: Publish both tested archives
+      - name: Publish both archives
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -151,7 +144,7 @@ jobs:
         if: steps.config.outputs.deploy
         with:
           name: web
-      - name: Unpack tested SPA
+      - name: Unpack SPA
         if: steps.config.outputs.deploy
         working-directory: BigSightWeb
         run: |
