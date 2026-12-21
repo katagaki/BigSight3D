@@ -1,3 +1,4 @@
+import {drawU11} from './u11-map.js'
 import {stationEscalators} from './station-escalators.js'
 import {stationMap,compass} from './station-map.js'
 import {controls} from './input.js'
@@ -50,7 +51,7 @@ function material(m){
   opts.depthWrite=false
   opts.fog=false
  }
- if(['pierPane','rinkaiFanlight','rinkaiShopGlass','rinkaiWindow','rinkaiDoorWindow','rinkaiEndWindow','rinkaiCabWindow'].includes(m.name)){
+ if(['u11Screen','u11ShadePane','pierPane','rinkaiFanlight','rinkaiShopGlass','rinkaiWindow','rinkaiDoorWindow','rinkaiEndWindow','rinkaiCabWindow'].includes(m.name)){
   // The texture itself carries alpha. Keep sightlines through the interior.
   opts.transparent=true
   opts.alphaTest=0
@@ -112,7 +113,185 @@ const platformFloor=`
   float glow=.24*exp(-band*band*4.)+.055*exp(-abs(hit));
   outgoingLight+=vec3(1.,.98,.91)*glow*smoothstep(.42,1.,abs(ray.x));`
 const platformHeight='float h=site.y+8.-(site.x-86.8)*.005;'
+const platformSun=`
+  vec3 deckHit = site;
+  vec2 deckLocal = deckHit.xz+vec2(211.6,175.15);
+  vec2 raySlope = vec2(-0.363,0.125);
+  vec2 ridgeHit = deckLocal+raySlope*(17.12-deckHit.y);
+  float bayCenter = clamp(floor((ridgeHit.x-13.2)/4.4+0.5),0.0,10.0)*4.4+13.2;
+  vec2 pane = vec2(ridgeHit.x-bayCenter,abs(ridgeHit.y)-3.25);
+  float aperture = 1.0-smoothstep(0.864,0.956,max(abs(pane.x)*1.092,abs(pane.y)));
+  vec2 peak = vec2(0.174,-sign(ridgeHit.y)*0.06);
+  vec2 spoke = pane-peak;
+  vec2 diagonalEnd = sign(spoke)*vec2(0.92,1.0)-peak;
+  float diagonal = abs(spoke.x*diagonalEnd.y-spoke.y*diagonalEnd.x)*0.707;
+  float glassFrame = smoothstep(0.052,0.126,diagonal)*smoothstep(0.036,0.092,abs(spoke.y));
+  vec2 fork = deckLocal+raySlope*(15.96-deckHit.y);
+  float braceX = abs(fract(fork.x/4.4+0.5)-0.5)*4.4;
+  float postX = 0.92-braceX;
+  float braceZ = abs(fork.y)-3.08;
+  float brace = min(abs(braceZ+braceX*0.902),abs(braceZ-braceX*1.272));
+  float shade = mix(1.0,smoothstep(0.048,0.129,brace),smoothstep(0.20,0.40,postX));
+  float head = abs(pane.x+0.04*pane.y);
+  float header = smoothstep(0.083,0.168,head);
+  float shaft = aperture*glassFrame*header;
+  float outside = smoothstep(2.79,3.82,-deckLocal.y);
+  shaft *= 1.0-0.58*outside;
+  float floorLight = smoothstep(13.0,13.04,deckHit.y)*(1.0-smoothstep(13.1,13.15,deckHit.y));
+  float sillLight = smoothstep(4.27,4.35,-deckLocal.y)*(1.0-smoothstep(4.53,4.65,-deckLocal.y));
+  float spill = floorLight+0.47*sillLight*smoothstep(13.08,13.18,deckHit.y)*(1.0-smoothstep(13.46,13.64,deckHit.y));
+  outgoingLight += vec3(1.19,1.105,1.01)*shaft*shade*spill;`
+const screenReflection=`
+  vec3 panePoint = site;
+  vec3 paneRay = normalize(panePoint-cameraPosition);
+  float grazing = 1.0-abs(paneRay.z);
+  float clearSide = 1.0-step(-175.15,panePoint.z);
+  outgoingLight *= mix(.16,1.,clearSide);
+  outgoingLight += vec3(0.191,0.216,0.237)*clearSide;
+  vec3 paneHit = panePoint+vec3(paneRay.x,paneRay.y,-paneRay.z)*((16.82-panePoint.y)/max(0.05,paneRay.y));
+  float strip = 1.0-smoothstep(0.035,0.16,abs(abs(paneHit.z+175.15)-2.18));
+  float joint = abs(fract((paneHit.x+211.89)/2.2)-0.5);
+  float glow = strip*(1.0-smoothstep(0.42,0.48,joint))*step(0.05,paneRay.y);
+  vec3 mirror = vec3(paneRay.x,paneRay.y,-paneRay.z);
+  vec3 opposite = panePoint+mirror*(7.54/max(0.06,abs(mirror.z)));
+  float spacing = abs(fract((opposite.x+211.6)/4.4+0.5)-0.5)*4.4;
+  float upright = (1.0-smoothstep(0.13,0.22,spacing))*step(13.0,opposite.y)*step(opposite.y,15.4);
+  float header = 1.0-smoothstep(0.12,0.19,abs(opposite.y-15.425));
+  float extent = step(-207.0,opposite.x)*step(opposite.x,-151.6)*step(0.7,abs(panePoint.z+175.15));
+  outgoingLight += (vec3(0.12,0.117,0.107)*upright+vec3(0.014,0.029,0.067)*header)*extent;
+  float reflectedBay = abs(fract((opposite.x+203.9)/4.4+0.5)-0.5)*4.4;
+  float edge = min(min(reflectedBay,2.2-reflectedBay),abs(reflectedBay-0.87));
+  float daylight = smoothstep(0.062,0.135,edge)*smoothstep(13.6,13.74,opposite.y);
+  daylight *= 1.0-smoothstep(15.09,15.26,opposite.y);
+  float strand = 1.0-smoothstep(0.012,0.045,abs(opposite.y-14.61));
+  outgoingLight += (vec3(0.024,0.064,0.071)*daylight+vec3(0.056,0.06,0.061)*strand)*extent*(1.0-clearSide)*grazing;
+  outgoingLight += vec3(0.8,0.76,0.68)*glow*grazing;`
+const gateFinish=`
+  if(abs(site.x+136.8)<1.2 && site.y<6.68){
+    outgoingLight*=.29+.33*smoothstep(5.74,6.56,site.y);
+  }`
 const finishes={
+ u11Pink:gateFinish,
+ u11Blue:gateFinish,
+ u11StoreGlass:`
+  vec3 view=normalize(site-cameraPosition);
+  vec3 aim=vec3(view.x,view.y,-view.z);
+  vec3 hit=site+aim*((9.14-site.y)/max(.035,aim.y));
+  float slot=1.-smoothstep(.03,.115,abs(abs(hit.z+175.15)-4.21));
+  vec2 cove=abs(hit.xz+vec2(136.5,175.55))-vec2(3.1,1.86);
+  float panel=1.-smoothstep(-.08,.08,max(cove.x,cove.y));
+  float ceiling=step(.035,aim.y)*smoothstep(-162.,-159.,hit.x);
+  outgoingLight+=vec3(.41,.45,.52)*(slot+.59*panel)*ceiling;`,
+ u11GateBlack:`outgoingLight*=.18;`,
+ u11GateSteel:`
+  float base=smoothstep(5.66,6.43,site.y);
+  float glint=1.-smoothstep(.02,.25,abs(site.y-6.38));
+  outgoingLight*=vec3(1.,.93,.84)*(.43+.49*base+.36*glint);`,
+ u11BinLid:`
+  float wing = step(site.z,-175.15);
+  float band = abs(fract((site.x+153.99)/0.42+0.5)-0.5);
+  float sheen = smoothstep(0.08,0.48,band)*wing*(1.0-abs(normalize(cameraPosition-site).z));
+  outgoingLight *= mix(vec3(0.17,0.18,0.19),vec3(0.52,0.6,0.65),wing);
+  outgoingLight += mix(vec3(0.029,0.032,0.033),vec3(0.062,0.076,0.082),wing);
+  outgoingLight += vec3(0.035,0.049,0.059)*sheen;`,
+ u11BenchCap:`
+  float end = abs(fract((site.x+155.2)/0.64+0.5)-0.5);
+  float ridge = 1.0-smoothstep(0.003,0.022,abs(abs(site.z+175.15)-0.085));
+  outgoingLight *= (1.0-0.52*smoothstep(0.39,0.49,end))*(0.55+0.45*ridge);`,
+ u11Bench:`
+  float rim = smoothstep(0.37,0.5,abs(fract((site.x+155.2)/0.64+0.5)-0.5));
+  float nose = smoothstep(0.49,0.63,abs(site.z+175.15));
+  outgoingLight *= 0.45+0.44*rim+0.31*nose;`,
+ u11Screen:screenReflection,
+ u11ShadePane:screenReflection,
+ u11Sash:platformSun,
+ u11Pier:`outgoingLight*=.54;`,
+ u11Road:`outgoingLight*=.54;`,
+ u11Underside:`outgoingLight*=.54;`,
+ u11Step:`
+  float edge=abs(abs(site.z+175.1)-21.6);
+  float slot=1.-smoothstep(.015,.12,abs(edge-.745));
+  outgoingLight*=.37+.41*slot+.48*smoothstep(.83,1.08,edge);`,
+ u11Pavers:`
+  float shade=smoothstep(-146.,-145.65,site.x)*(1.-smoothstep(1.99,2.11,abs(abs(site.z+175.1)-22.53)));
+  outgoingLight*=vec3(1.55,1.51,1.47)*(1.-.87*shade);`,
+ u11Skylight:`
+  float skylightTop = smoothstep(-0.15,0.15,normalize(cameraPosition-site).y);
+  outgoingLight *= mix(vec3(1.0),vec3(0.17,0.19,0.21),skylightTop);`,
+ u11Studs:`
+  outgoingLight *= mix(vec3(1.0),vec3(0.57,0.54,0.75),smoothstep(13.0,13.04,site.y));
+  ${platformSun}`,
+ platformTile:`
+  vec3 tilePoint = site;
+  vec3 tileRay = tilePoint-cameraPosition;
+  vec2 aislePos = tilePoint.xz+vec2(211.6,175.15);
+  float lateral = abs(aislePos.y);
+  float bay = abs(fract(aislePos.x/4.4+0.5)-0.5)*4.4;
+  float post = length(vec2(bay,lateral-3.08));
+  float foot = smoothstep(0.16,0.54,post);
+  float edgeShade = smoothstep(2.81,4.45,lateral);
+  vec2 seatDist = abs(aislePos-vec2(56.4,0.0))-vec2(0.96,0.62);
+  vec2 binDist = abs(aislePos-vec2(58.03,0.0))-vec2(0.63,0.29);
+  vec2 guardDist = abs(aislePos-vec2(43.05,0.0))-vec2(6.65,1.5);
+  float plinth = min(length(max(binDist,vec2(0.0))),length(max(guardDist,vec2(0.0))));
+  float contact = smoothstep(0.0,0.67,plinth);
+  float bounce = smoothstep(0.17,1.55,lateral)*smoothstep(-0.7,2.8,aislePos.y);
+  float seatShade = 1.0-smoothstep(-0.15,0.56,max(seatDist.x,seatDist.y));
+  float grain = sin(dot(floor(tilePoint.xz/0.4),vec2(31.91,77.73)));
+  outgoingLight *= (0.78+0.088*grain)*(0.26+0.74*foot)*(1.0-0.59*edgeShade)*(1.0-0.79*seatShade);
+  outgoingLight *= (0.21+0.79*contact)*mix(vec3(1.03,0.99,0.94),vec3(0.83,0.97,1.24),bounce);
+  float exitDistance = (aislePos.y+4.46)/max(0.05,-tileRay.z);
+  float windowHeight = -tileRay.y*exitDistance;
+  float windowX = aislePos.x+tileRay.x*exitDistance;
+  float opening = smoothstep(0.28,0.86,windowHeight)*(1.0-smoothstep(1.7,2.58,windowHeight));
+  float frame = abs(fract((windowX-7.7)/4.4+0.5)-0.5)*4.4;
+  float mullion = min(abs(frame-0.81),min(frame,2.2-frame));
+  float lightBand = smoothstep(0.0,0.31,mullion)*opening*step(0.05,-tileRay.z);
+  float daylight = lightBand*foot*contact*(1.0-seatShade)*smoothstep(-0.1,1.5,-aislePos.y);
+  outgoingLight += vec3(0.023,0.026,0.032)*daylight;
+  vec2 mirror = aislePos+tileRay.xz*(4.12/max(0.1,-tileRay.y));
+  float roofGlow = 1.0-smoothstep(0.35,1.48,abs(abs(mirror.y)-3.25));
+  float roofBay = clamp(floor((mirror.x-13.2)/4.4+0.5),0.0,10.0)*4.4+13.2;
+  float endFade = 1.0-smoothstep(0.54,1.86,abs(mirror.x-roofBay));
+  outgoingLight += vec3(0.026,0.028,0.032)*roofGlow*endFade*foot*contact*(1.0-seatShade);
+  ${platformSun}`,
+ u11CabGlass:`
+  vec3 ray=reflect(normalize(site-cameraPosition),normalize(axis));
+  float sky=smoothstep(-.25,.54,ray.y);
+  float shade=smoothstep(.08,.38,ray.y)*smoothstep(.28,.64,abs(ray.z));
+  float backing=smoothstep(.9,.98,abs(normalize(axis).z))*step(site.z,-170.0);
+  float line=1.-smoothstep(.012,.036,abs(site.y-14.875+ray.y*.39));
+  outgoingLight*=1.-.52*backing;
+  outgoingLight+=mix(vec3(.009,.014,.016),vec3(.049,.098,.124),sky)*(1.-.7*shade)*(1.-.78*backing);
+  outgoingLight+=vec3(.16,.155,.135)*line*backing;`,
+ u11Ceiling:`outgoingLight*=.31+.69*smoothstep(-148.,-141.,site.x);`,
+ u11Stone:`
+  float wash=smoothstep(7.7,9.1,site.y);
+  float cove=smoothstep(0.,.4,-179.23-site.z);
+  float passage=smoothstep(-166.,-159.,site.x);
+  outgoingLight*=.61-.34*passage;
+  outgoingLight+=vec3(.135,.107,.08)*(wash+cove*.52)*(1.-.72*passage);`,
+ u11Floor:`
+  vec3 ray=site-cameraPosition;
+  vec2 local=site.xz+vec2(136.8,175.15);
+  vec2 slope=ray.xz/max(.2,-ray.y);
+  vec2 edge=abs(local+slope*3.83-vec2(.3,-.4))-vec2(3.1,1.86);
+  vec2 falloff=(local-vec2(4.23,-.4))/vec2(1.96,1.68);
+  float spill=1.-smoothstep(.12,1.24,length(falloff));
+  float lightwell=1.-smoothstep(-.7,1.1,max(edge.x,edge.y));
+  vec2 panel=local+slope*.62;
+  float z=abs(panel.y);
+  float gap=min(abs(z-4.11),abs(z-clamp(floor(z/1.12),0.,2.)*1.12-.56));
+  float gate=(1.-smoothstep(.05,.34,gap))*(1.-smoothstep(.8,1.42,abs(panel.x)));
+  vec3 tint=mix(vec3(.035,.001,.009),vec3(.001,.005,.033),smoothstep(1.82,2.89,z));
+  float aisle=smoothstep(0.,1.6,abs(local.x));
+  outgoingLight*=(.36+.22*aisle)*(1.-.42*smoothstep(3.,4.3,abs(local.y)));
+  outgoingLight+=gate*tint+vec3(.19,.176,.153)*(lightwell*aisle+spill);
+  float fleck=smoothstep(.082,.43,diffuseColor.r);
+  outgoingLight+=vec3(.098,.094,.091)*fleck;
+  float along=smoothstep(-144.,-135.8,site.x);
+  float across=1.-smoothstep(3.1,4.4,abs(local.y));
+  outgoingLight*=mix(1.,(.32+.39*along)*(.64+.36*across),smoothstep(-161.5,-155.5,site.x));`,
  towerSkin:`
   vec2 p=abs(site.xz-vec2(.8,0.));
   float along=min(p.x,p.y);
@@ -241,6 +420,21 @@ const finishes={
   }`
 }
 const tiles=new Map(),materials=[]
+const platformMarkings=new Map()
+function tileMaterial(key,id){
+ const m=world.mats[id]
+ if(/^-3_-[34]~?$/.test(key)&&['safetyYellow','u11Studs'].includes(m.name)){
+  if(!platformMarkings.has(id)){
+   const surface=material(m)
+   surface.polygonOffset=true
+   surface.polygonOffsetFactor=m.name==='u11Studs'?-1.2:-1
+   surface.polygonOffsetUnits=m.name==='u11Studs'?-10:-8
+   platformMarkings.set(id,surface)
+  }
+  return platformMarkings.get(id)
+ }
+ return materials[id]??=material(m)
+}
 let busy=0
 async function load(key){
  busy++
@@ -248,7 +442,7 @@ async function load(key){
  try{
   const buf=await read(key),view=new DataView(buf),bytes=new Uint8Array(buf),group=new T.Group()
   const addMesh=(id,g)=>{
-   const mat=materials[id]??=material(world.mats[id])
+   const mat=tileMaterial(key,id)
    if(key==='promenade'){
     const trees=world.station.trees[world.mats[id].variant]
     const rows=new Map()
@@ -356,6 +550,7 @@ function stream(){
 }
 let drawStation,escalators
 const b1Ramps=[]
+let u11
 const grid=new Map(),cell=v=>Math.floor(v/8)
 function index(){
  for(const s of world.solids){
@@ -439,7 +634,7 @@ function syncLift(lift){
   const closed=height!==stops[i]||lift.moving
   doors[i].visible=closed
   world.solids[index][0]=closed?stops[i]:-60
-  world.solids[index][1]=closed?stops[i]+2.13:-59
+  world.solids[index][1]=closed?stops[i]+(lift.doorHeight??2.13):-59
  }
  dirty=true
 }
@@ -493,7 +688,7 @@ function move(dt){
  const riding=updateLifts(dt)
  if(fly){x+=dx;z+=dz;y+=(input.lift+k('KeyE')-k('KeyQ')+f*Math.sin(pitch))*d}
  else if(!riding){
-  const belt=escalators.velocity(x,y,z)
+  const belt=u11.velocity(x,y,z)||escalators.velocity(x,y,z)
   const radius=belt ? .001 : .12
   if(belt){
    const a=x+belt[0]*dt,b=z+belt[1]*dt
@@ -516,9 +711,11 @@ function move(dt){
 }
 function map(){
  ctx.clearRect(0,0,360,360)
+ if(!fly&&drawU11(ctx,x,y,z,yaw))return
  // TFT and the underground station use different levels from the exhibition halls.
  const inTFT=x>=-255&&x<=-134&&z>=-338&&z<=-221
- const level=y< -4&&z< -530?'B1':inTFT&&y>30?'9F':inTFT&&y>=11?'3F':y<4?'1F':y<12?'2F':'4F'
+ const onPlatform=x>=-207&&x<=-151.6&&z>=-178.9&&z<=-171.4&&y>=11
+ const level=onPlatform?'3F':y< -4&&z< -530?'B1':inTFT&&y>30?'9F':inTFT&&y>=11?'3F':y<4?'1F':y<12?'2F':'4F'
  if(!fly&&drawStation(ctx,x,z,yaw,level))return
  ctx.save();ctx.translate(180,180)
  ctx.strokeStyle='#78a9ffcc';ctx.lineWidth=2;ctx.fillStyle='#4589ff33'
@@ -573,6 +770,8 @@ async function start(){
  pmrem.dispose()
  probe.dispose()
  index()
+ const stationRamps=world.solids.filter(([, , ,r])=>r[6]>0&&r[0]>=-164&&r[0]<=-140&&r[1]>-200&&r[1]<-149)
+ u11=stationEscalators(scene,stationRamps,true)
  const syncFlaps=stationFlaps(world.station.flaps)
  drawStation=stationMap(world,b1Ramps)
  escalators=stationEscalators(scene,b1Ramps)
@@ -600,6 +799,7 @@ async function start(){
   move(dt);last=now
   syncFlaps()
   if(escalators.update(dt,x,y,z,camera))dirty=true
+  if(u11.update(dt,x,y,z,camera))dirty=true
   if(now>tick){stream();map();tick=now+140}
   const state=[x,y,z,yaw,pitch].join()
   if((dirty||state!==previous)&&(!busy||now-lastRender>400)){renderer.render(scene,camera);previous=state;dirty=false;lastRender=now}

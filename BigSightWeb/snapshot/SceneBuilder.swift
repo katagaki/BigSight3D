@@ -120,11 +120,12 @@ enum SceneBuilder {
     }
 
     static func deckShade(_ meshes:[MeshBuilder],bounds b:CGRect,height:CGFloat,scale:CGFloat,
-                          wellEdges:[(V3,V3,V3,V3)] = [], feet:[P2] = [], furniture:[PrismItem] = [], cloth:MeshBuilder? = nil) -> NSImage {
+                          wellEdges:[(V3,V3,V3,V3)] = [], feet:[P2] = [], furniture:[PrismItem] = [], cloth:MeshBuilder? = nil,
+                          projection:P2? = nil) -> NSImage {
         let light = SCNNode()
         light.eulerAngles = sunAngles
         let ray = light.simdWorldFront
-        let slope = P2(ray.x,ray.z) / -ray.y
+        let slope = projection ?? (P2(ray.x,ray.z) / -ray.y)
         return bitmap(width:Int(b.width*scale),height:Int(b.height*scale)) { rect in
             NSColor.white.setFill()
             rect.fill()
@@ -752,7 +753,7 @@ enum SceneBuilder {
     private static func handrailMaterial() -> SCNMaterial {
         let rubber = material(for:.dark)
         rubber.roughness.contents = 0.34
-        rubber.diffuse.contents = bitmap(width:128,height:1024) { rect in
+        rubber.diffuse.contents = bitmap(width:256,height:1024) { rect in
             rgb(0.105,0.112,0.125).setFill()
             rect.fill()
             // Slightly polished contact strip with mould seams and wear.
@@ -761,6 +762,8 @@ enum SceneBuilder {
                 let value = 0.09+0.091*exp(-dx*dx)+0.009*sin(CGFloat(i)*1.43)
                 rgb(value,value+0.008,value+0.016).setFill()
                 CGRect(x:i,y:0,width:1,height:1024).fill()
+                rgb(value*0.64,value+0.28,value+0.58).setFill()
+                CGRect(x:i+128,y:0,width:1,height:1024).fill()
             }
             for i in 0..<90 {
                 let x = (i*37)%124, y = (i*193)%1024
@@ -769,9 +772,9 @@ enum SceneBuilder {
             }
             for y in [185,697] {
                 rgb(0.055,0.059,0.065).setFill()
-                CGRect(x:0,y:y,width:128,height:4).fill()
+                CGRect(x:0,y:y,width:256,height:4).fill()
                 rgb(0.28,0.28,0.29).setFill()
-                CGRect(x:0,y:y+4,width:128,height:1).fill()
+                CGRect(x:0,y:y+4,width:256,height:1).fill()
             }
         }
         rubber.diffuse.wrapT = .repeat
@@ -841,6 +844,14 @@ enum SceneBuilder {
         // Integrate the narrow worn lip across a pixel as the steps recede.
         float drop = (_surface.diffuseTexcoord.y-0.1)*0.5;
         float footprint = max(0.001,fwidth(drop));
+        if (treadP.x< -162.99 && treadP.x> -175.13 && abs(treadP.z+175.15)<1.47) {
+            float edge = saturate((0.022-drop)/footprint+0.5)*min(1.0,0.022/footprint);
+            float paint = smoothstep(0.06,0.22,_surface.diffuse.r-_surface.diffuse.b);
+            _output.color.rgb *= 0.12+0.88*paint;
+            if (abs(treadN.y)<0.5) {
+                _output.color.rgb += float3(0.53,0.29,0.015)*edge;
+            }
+        }
         if (abs(treadP.x+10.5)<1.61 && treadP.z>97.94 && treadP.z<125.46) {
             float paint = smoothstep(0.06,0.22,_surface.diffuse.r-_surface.diffuse.b);
             _output.color.rgb *= mix(float3(0.39,0.36,0.31),float3(1.0),paint);
@@ -872,7 +883,7 @@ enum SceneBuilder {
                     abs(start.x-WestLongTruss.axis)<0.82 && abs(min(start.y,ramp.rampB.y)-WestLongTruss.foot)<0.01
                 rails.handBelts(start:V3(start.x,y,start.y),direction:direction,
                                 run:simd_distance(ramp.rampA,ramp.rampB),rise:rise,
-                                paired:!ramp.oneWay,glass:galleria ? walkGlass : (westLong ? inclineGlass : glass),trim:trim)
+                                paired:!ramp.oneWay,blue:ramp.rampA == P2(-163,-175.15),glass:galleria ? walkGlass : (westLong ? inclineGlass : glass),trim:trim)
                 node.name = "Moving treads"
                 node.simdPosition = V3(start.x,y,start.y)
                 node.simdEulerAngles.y = atan2(direction.x,direction.y)
@@ -964,6 +975,11 @@ enum SceneBuilder {
         }.sorted { $0.pts[0].x < $1.pts[0].x }
         for (prismIndex,p) in world.prisms.enumerated() {
             if glazedRuns.contains(prismIndex) { continue }
+            if p.mat == .u11Enamel && p.pts.count == 10 {
+                let center = (p.pts[0]+p.pts[5])/2
+                builder(p.mat).prism(p.pts,y0:p.y0,y1:p.y1,radialCenter:center)
+                continue
+            }
             if p.mat == .rinkaiGlassBlocks {
                 builder(p.mat).glassBlocks(p)
                 continue
@@ -1071,6 +1087,21 @@ enum SceneBuilder {
         for sign in world.signs where sign.text == entranceName {
             entranceLetters(sign,builder(.rinkaiLetter))
         }
+        for wheel in world.u11Wheels {
+            let offset = V3(0,0,0.13)
+            builder(.dark).tube(wheel-offset,wheel+offset,diameter:0.62)
+            for side:Float in [-1,1] {
+                let center = wheel+offset*side
+                for j in 0..<12 {
+                    let angle = Float(j)*Float.pi/6
+                    let next = angle+side*Float.pi/6
+                    let a = V3(cos(angle),sin(angle),0), b = V3(cos(next),sin(next),0)
+                    builder(.dark).quad(center+a*0.18,center+a*0.31,center+b*0.31,center+b*0.18)
+                    builder(.steel).tri(center,center+a*0.18,center+b*0.18)
+                }
+            }
+        }
+        for (a,b,c,d,mat) in world.u11CabFaces { builder(mat).quad(a,b,c,d) }
         for (a,b,c,d,mat) in world.bridgeFaces { builder(mat).quad(a,b,c,d) }
         for (a,b,c) in world.eventSkylights { builder(.clearPane).tri(a,b,c) }
         for (a,b,c,mat) in world.westApproachPanels { builder(mat).tri(a,b,c) }
@@ -1097,7 +1128,7 @@ enum SceneBuilder {
                 glass.quad(end,high,V3(high.x,52.64,high.z),V3(end.x,52.64,end.z))
             }
         }
-        for (a,b,c,d) in world.stationVault { builder(.stationGlazing).quad(a,b,c,d) }
+        for (a,b,c,d) in world.stationVault { builder(.u11ExitGlass).quad(a,b,c,d) }
         for (a,b,c) in world.southRooflight { builder(.pierPane).tri(a,b,c) }
         for (a,b,c) in world.roofLantern { builder(.westEave).tri(a,b,c) }
         for (a,b,c) in world.roofFolds { builder(.canopy).tri(a,b,c) }
@@ -1296,7 +1327,7 @@ enum SceneBuilder {
         }
         for r in world.ribbons { builder(r.mat).ribbon(r.line, width: r.width, y: r.y, thickness: r.thickness) }
 
-        let flat: Set<Mat> = [.rinkaiShopGlass,.arcadeGlass,.eventStone,.receptionGlass,.eastOuterGlass,.eastClerestory,.eastRoofHalo,.atriumHalo,.westClerestory,.galleryWindow,.southConcrete,.southPit,.southLamp,.southHalo,.westSkylight,.westTerraceSlope,.westTerracePane,.westEave,.westSash,.crossingBrick,.forecourtStone,.walkBrick,.warningStuds,.gardenLawn,.stationPavers,.stationApron,.parkPavers,.parkSand,.linkFloor, .linkBand, .terminalRoad, .lotAsphalt, .lotStripe, .annexFloor, .annexChannel, .annexOutlet, .eastLampHalo, .eastDaylight, .eastLamp, .westLamp, .eastGlow, .eastConcrete, .eastPit, .bridgeTile, .towerIncline, .escalatorPane, .towerBay, .pierPane, .plazaTile, .plazaInlay, .columnShade, .water, .ground, .asphalt, .paving, .portalTile, .portalThreshold, .portalStripe, .portalInlay, .grass, .path, .hallFloor, .lobbyFloor, .atriumFloor, .atriumGlass, .triPaving, .chevron, .hallStone, .northStone, .northGlass, .concourseStone, .terrazzo, .pastelCarpet, .roomCarpet, .meetingCarpet, .glass, .entryGlass, .clearPane,
+        let flat: Set<Mat> = [.u11Pavers,.rinkaiShopGlass,.arcadeGlass,.eventStone,.receptionGlass,.eastOuterGlass,.eastClerestory,.eastRoofHalo,.atriumHalo,.westClerestory,.galleryWindow,.southConcrete,.southPit,.southLamp,.southHalo,.westSkylight,.westTerraceSlope,.westTerracePane,.westEave,.westSash,.crossingBrick,.forecourtStone,.walkBrick,.warningStuds,.gardenLawn,.stationPavers,.stationApron,.parkPavers,.parkSand,.linkFloor, .linkBand, .terminalRoad, .lotAsphalt, .lotStripe, .annexFloor, .annexChannel, .annexOutlet, .eastLampHalo, .eastDaylight, .eastLamp, .westLamp, .eastGlow, .eastConcrete, .eastPit, .bridgeTile, .towerIncline, .escalatorPane, .towerBay, .pierPane, .plazaTile, .plazaInlay, .columnShade, .water, .ground, .asphalt, .paving, .portalTile, .portalThreshold, .portalStripe, .portalInlay, .grass, .path, .hallFloor, .lobbyFloor, .atriumFloor, .atriumGlass, .triPaving, .chevron, .hallStone, .northStone, .northGlass, .concourseStone, .terrazzo, .pastelCarpet, .roomCarpet, .meetingCarpet, .glass, .entryGlass, .clearPane,
                               .light]
         let casters = Mat.allCases.compactMap { flat.contains($0) ? nil : builders[$0] }
         let feet = world.beams.compactMap { b -> P2? in
@@ -1376,6 +1407,9 @@ enum SceneBuilder {
                 applyDeckShade(shade,bounds:garage,to:surface)
             } else if mat == .lotAsphalt || mat == .lotStripe {
                 applyDeckShade(lotShade,bounds:lotBounds,to:surface)
+            } else if mat == .u11Pavers {
+                let bounds = CGRect(x:-230,y:-202,width:100,height:54)
+                applyDeckShade(deckShade(casters,bounds:bounds,height:0.08,scale:19,projection:P2(0.19,-0.36)),bounds:bounds,to:surface)
             } else if mat == .stationPavers || mat == .stationApron {
                 applyDeckShade(promenadeShadow,bounds:promenadeBounds,to:surface)
             } else if mat == .crossingBrick || mat == .forecourtStone || mat == .walkBrick || mat == .warningStuds || mat == .parkPavers || mat == .gardenLawn || mat == .terminalRoad || mat == .asphalt || mat == .path || mat == .ground || mat == .paving {
@@ -2175,6 +2209,36 @@ enum SceneBuilder {
         """]
         m.setValue(NSNumber(value:Float(1)),forKey:"eastBounce")
     }
+
+    private static let platformSun = """
+        float3 deckHit = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
+        float2 deckLocal = deckHit.xz+float2(211.6,175.15);
+        float2 raySlope = float2(-0.363,0.125);
+        float2 ridgeHit = deckLocal+raySlope*(17.12-deckHit.y);
+        float bayCenter = clamp(floor((ridgeHit.x-13.2)/4.4+0.5),0.0,10.0)*4.4+13.2;
+        float2 pane = float2(ridgeHit.x-bayCenter,abs(ridgeHit.y)-3.25);
+        float aperture = 1.0-smoothstep(0.864,0.956,max(abs(pane.x)*1.092,abs(pane.y)));
+        float2 peak = float2(0.174,-sign(ridgeHit.y)*0.06);
+        float2 spoke = pane-peak;
+        float2 diagonalEnd = sign(spoke)*float2(0.92,1.0)-peak;
+        float diagonal = abs(spoke.x*diagonalEnd.y-spoke.y*diagonalEnd.x)*0.707;
+        float glassFrame = smoothstep(0.052,0.126,diagonal)*smoothstep(0.036,0.092,abs(spoke.y));
+        float2 fork = deckLocal+raySlope*(15.96-deckHit.y);
+        float braceX = abs(fract(fork.x/4.4+0.5)-0.5)*4.4;
+        float postX = 0.92-braceX;
+        float braceZ = abs(fork.y)-3.08;
+        float brace = min(abs(braceZ+braceX*0.902),abs(braceZ-braceX*1.272));
+        float shade = mix(1.0,smoothstep(0.048,0.129,brace),smoothstep(0.20,0.40,postX));
+        float head = abs(pane.x+0.04*pane.y);
+        float header = smoothstep(0.083,0.168,head);
+        float shaft = aperture*glassFrame*header;
+            float outside = smoothstep(2.79,3.82,-deckLocal.y);
+            shaft *= 1.0-0.58*outside;
+        float floorLight = smoothstep(13.0,13.04,deckHit.y)*(1.0-smoothstep(13.1,13.15,deckHit.y));
+        float sillLight = smoothstep(4.27,4.35,-deckLocal.y)*(1.0-smoothstep(4.53,4.65,-deckLocal.y));
+        float spill = floorLight+0.47*sillLight*smoothstep(13.08,13.18,deckHit.y)*(1.0-smoothstep(13.46,13.64,deckHit.y));
+        _surface.emission.rgb += float3(1.19,1.105,1.01)*shaft*shade*spill;
+        """
 
     private static func material(for mat: Mat, skyline:[SkylineBlock] = [], frontage:[Frontage] = [], banks:[EastBank] = [], roofs:[EastRoof] = []) -> SCNMaterial {
         let m = SCNMaterial()
@@ -5105,8 +5169,382 @@ enum SceneBuilder {
             }
             """]
             m.setValue(NSNumber(value:Float(1)),forKey:"stationReflection")
+        case .u11StoreGlass:
+            m.diffuse.contents = rgb(0.029,0.057,0.065)
+            m.transparency = 0.46
+            m.transparencyMode = .singleLayer
+            m.blendMode = .alpha
+            m.writesToDepthBuffer = false
+            m.roughness.contents = 0.19
+            m.isDoubleSided = true
+            m.shaderModifiers = [.surface: """
+            #pragma body
+            float3 store = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
+            float3 view = normalize(store-scn_frame.inverseViewTransform[3].xyz);
+            float3 aim = float3(view.x,view.y,-view.z);
+            float3 hit = store+aim*((9.14-store.y)/max(0.035,aim.y));
+            float slot = 1.0-smoothstep(0.03,0.115,abs(abs(hit.z+175.15)-4.21));
+            float2 cove = abs(hit.xz+float2(136.5,175.55))-float2(3.1,1.86);
+            float panel = 1.0-smoothstep(-0.08,0.08,max(cove.x,cove.y));
+            float ceiling = step(0.035,aim.y)*smoothstep(-162.0,-159.0,hit.x);
+            _surface.emission.rgb += float3(0.41,0.45,0.52)*(slot+0.59*panel)*ceiling;
+            """]
+        case .u11GateSteel:
+            m.diffuse.contents = rgb(0.43,0.408,0.38)
+            m.roughness.contents = 0.36
+            m.metalness.contents = 0.7
+            m.shaderModifiers = [.fragment: """
+            #pragma body
+            float3 cabinet = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
+            float base = smoothstep(5.66,6.43,cabinet.y);
+            float glint = 1.0-smoothstep(0.02,0.25,abs(cabinet.y-6.38));
+            _output.color.rgb *= float3(1.0,0.93,0.84)*(0.43+0.49*base+0.36*glint);
+            """]
+        case .u11GateBlack:
+            m.diffuse.contents = rgb(0.026,0.021,0.036)
+            m.roughness.contents = 0.32
+            m.metalness.contents = 0.78
+            m.shaderModifiers = [.fragment: "#pragma body\n_output.color.rgb *= 0.18;"]
+        case .u11Soffit:
+            m.diffuse.contents = rgb(0.79,0.736,0.666)
+            m.metalness.contents = 0.39
+            m.roughness.contents = 0.44
+        case .u11Crate:
+            m.diffuse.contents = rgb(0.017,0.396,0.155)
+            m.roughness.contents = 0.49
+        case .u11Floor:
+            tiled(bitmap(width:512,height:512) { rect in
+                rgb(0.092,0.074,0.098).setFill()
+                rect.fill()
+                for i in 1...253 {
+                    let x = (i*239+i*i*19)%509, y = (i*397+i*i*11)%503
+                    let shade:CGFloat = i%3==0 ? 0.98 : 0.76
+                    rgb(shade,shade,shade-0.034,0.93).setFill()
+                    CGRect(x:x,y:y,width:2+i%11,height:2+i%9).fill()
+                }
+                rgb(0.47,0.445,0.43).setFill()
+                for q in [0,256] {
+                    CGRect(x:0,y:q,width:512,height:3).fill()
+                    CGRect(x:q,y:0,width:3,height:512).fill()
+                }
+            },size:1.2)
+            m.roughness.contents = 0.48
+            m.metalness.contents = 0.46
+            m.shaderModifiers = [.surface: """
+            #pragma body
+            float3 floorPoint = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
+            float3 viewRay = floorPoint-scn_frame.inverseViewTransform[3].xyz;
+            float2 local = floorPoint.xz+float2(136.8,175.15);
+            float2 pitch = local+viewRay.xz/max(0.2,-viewRay.y)*3.83;
+            float2 edge = abs(pitch-float2(0.3,-0.4))-float2(3.1,1.86);
+            float skylight = 1.0-smoothstep(-0.7,1.1,max(edge.x,edge.y));
+            float2 falloff = (local-float2(4.23,-0.4))/float2(1.96,1.68);
+            float spill = 1.0-smoothstep(0.12,1.24,length(falloff));
+            float2 panel = local+viewRay.xz/max(0.2,-viewRay.y)*0.62;
+            float gateZ = abs(panel.y);
+            float distanceZ = min(abs(gateZ-4.11),abs(gateZ-clamp(floor(gateZ/1.12),0.0,2.0)*1.12-0.56));
+            float gate = (1.0-smoothstep(0.05,0.34,distanceZ))*(1.0-smoothstep(0.8,1.42,abs(panel.x)));
+            float3 tint = mix(float3(0.035,0.001,0.009),float3(0.001,0.005,0.033),smoothstep(1.82,2.89,gateZ));
+            float wall = smoothstep(3.0,4.3,abs(local.y));
+            float aisle = smoothstep(0.0,1.6,abs(local.x));
+            _surface.diffuse.rgb *= (0.36+0.22*aisle)*(1.0-0.42*wall);
+            _surface.emission.rgb += gate*tint+float3(0.19,0.176,0.153)*(skylight*aisle+spill);
+            float fleck = smoothstep(0.082,0.43,_surface.diffuse.r);
+            _surface.emission.rgb += float3(0.098,0.094,0.091)*fleck;
+            """, .fragment: """
+            #pragma body
+            float3 ft = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
+            float along = smoothstep(-144.0,-135.8,ft.x);
+            float cross = 1.0-smoothstep(3.1,4.4,abs(ft.z+175.15));
+            _output.color.rgb *= mix(1.0,(0.32+0.39*along)*(0.64+0.36*cross),smoothstep(-161.5,-155.5,ft.x));
+            """]
+        case .u11CabGlass:
+            m.diffuse.contents = rgb(0.025,0.09,0.14)
+            m.roughness.contents = 0.13
+            m.metalness.contents = 0.48
+            m.isDoubleSided = true
+            m.shaderModifiers = [.surface: """
+            #pragma body
+            float3 cabPos = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
+            float3 cabNormal = normalize((scn_frame.inverseViewTransform * float4(_surface.normal,0.0)).xyz);
+            float3 reflected = reflect(normalize(cabPos-scn_frame.inverseViewTransform[3].xyz),cabNormal);
+            float sky = smoothstep(-0.25,0.54,reflected.y);
+            float canopy = smoothstep(0.08,0.38,reflected.y)*smoothstep(0.28,0.64,abs(reflected.z));
+            float backing = smoothstep(0.9,0.98,abs(cabNormal.z))*step(cabPos.z,-170.0);
+            float line = 1.0-smoothstep(0.012,0.036,abs(cabPos.y-14.875+reflected.y*0.39));
+            _surface.emission.rgb += mix(float3(0.009,0.014,0.016),float3(0.049,0.098,0.124),sky)*(1.0-0.7*canopy)*(1.0-0.78*backing);
+            _surface.specular.rgb *= 1.0-0.72*backing;
+            _surface.emission.rgb += float3(0.16,0.155,0.135)*line*backing;
+            """]
+        case .u11Locker:
+            m.diffuse.contents = rgb(0.5,0.503,0.49)
+            m.metalness.contents = 0.29
+            m.roughness.contents = 0.43
+        case .u11Stone:
+            panel(rgb(0.69,0.64,0.58),rgb(0.4,0.37,0.34),size:0.56,lineWidth:2,noise:0.044)
+            m.shaderModifiers = [.surface: """
+            #pragma body
+            float3 stone = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
+            float wash = smoothstep(7.7,9.1,stone.y);
+            float cove = smoothstep(0.0,0.4,-179.23-stone.z);
+            float passage = smoothstep(-166.0,-159.0,stone.x);
+            _surface.diffuse.rgb *= 0.61-0.34*passage;
+            _surface.emission.rgb += float3(0.135,0.107,0.08)*(wash+cove*0.52)*(1.0-0.72*passage);
+            """]
+        case .u11Ceiling:
+            panel(rgb(0.44,0.416,0.395),rgb(0.185,0.17,0.16),size:0.9,lineWidth:2,noise:0.02)
+            m.shaderModifiers = [.fragment: """
+            #pragma body
+            float3 panelPos = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
+            _output.color.rgb *= 0.31+0.69*smoothstep(-148.0,-141.0,panelPos.x);
+            """]
+        case .u11Pink, .u11Blue:
+            m.shaderModifiers = [.fragment: """
+            #pragma body
+            float3 point = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
+            if (abs(point.x+136.8)<1.2 && point.y<6.68) {
+                _output.color.rgb *= 0.28+0.34*smoothstep(5.74,6.56,point.y);
+            }
+            """]
+            m.diffuse.contents = mat == .u11Pink ? rgb(0.71,0.095,0.31) : rgb(0.04,0.25,0.57)
+            m.roughness.contents = 0.32
+        case .u11Enamel:
+            m.diffuse.contents = rgb(0.84,0.80,0.74)
+            m.roughness.contents = 0.58
+        case .u11Pier, .u11Underside, .u11Road:
+            m.diffuse.contents = mat == .u11Pier ? rgb(0.221,0.199,0.19) :
+                (mat == .u11Road ? rgb(0.126,0.134,0.154) : rgb(0.116,0.105,0.115))
+            m.roughness.contents = mat == .u11Underside ? 0.36 : 0.81
+            m.shaderModifiers = [.fragment: "#pragma body\n_output.color.rgb *= 0.54;"]
+        case .u11Bridge:
+            m.diffuse.contents = rgb(0.91,0.868,0.817)
+            m.roughness.contents = 0.47
+            m.emission.contents = rgb(0.25,0.23,0.22)
+        case .u11Cladding, .u11Portal:
+            m.diffuse.contents = mat == .u11Portal ? rgb(0.828,0.752,0.687) : rgb(0.609,0.58,0.552)
+            m.roughness.contents = 0.44
+            m.metalness.contents = 0.24
+        case .u11Step:
+            m.diffuse.contents = rgb(0.385,0.345,0.294)
+            m.roughness.contents = 0.64
+            m.shaderModifiers = [.fragment: """
+            #pragma body
+            float3 stepPos = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
+            float edge = abs(abs(stepPos.z+175.1)-21.6);
+            float slot = 1.0-smoothstep(0.015,0.12,abs(edge-0.745));
+            _output.color.rgb *= 0.37+0.41*slot+0.48*smoothstep(0.83,1.08,edge);
+            """]
+        case .u11ExitGlass:
+            m.diffuse.contents = rgb(0.059,0.096,0.1)
+            m.isDoubleSided = true
+            m.transparency = 0.56
+            m.transparencyMode = .singleLayer
+            m.roughness.contents = 0.29
+            m.writesToDepthBuffer = false
+        case .u11StreetGlass:
+            m.diffuse.contents = rgb(0.046,0.091,0.117)
+            m.isDoubleSided = true
+            m.transparency = 0.82
+            m.transparencyMode = .singleLayer
+            m.roughness.contents = 0.22
+            m.writesToDepthBuffer = false
+        case .u11Pavers:
+            tiled(bitmap(width:768,height:768) { rect in
+                rgb(0.46,0.435,0.406).setFill()
+                rect.fill()
+                let palette = [rgb(0.81,0.775,0.724),rgb(0.77,0.735,0.707),rgb(0.767,0.661,0.592),
+                               rgb(0.74,0.743,0.719),rgb(0.85,0.816,0.787),rgb(0.77,0.72,0.68)]
+                for row in 0..<24 {
+                    for col in -1..<12 {
+                        let x = col*64 + (row.isMultiple(of:2) ? 0 : 32)
+                        let seed = row*73+col*37+row*col*19+431
+                        palette[(seed*seed/17+seed/7)%palette.count].setFill()
+                        CGRect(x:x,y:row*32,width:63,height:31).fill()
+                    }
+                }
+            },size:2.4)
+            m.roughness.contents = 0.88
+            m.shaderModifiers = [.fragment: """
+            #pragma body
+            float3 paving = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
+            float shade = smoothstep(-146.0,-145.65,paving.x)*(1.0-smoothstep(1.99,2.11,abs(abs(paving.z+175.1)-22.53)));
+            _output.color.rgb *= float3(1.55,1.51,1.47)*(1.0-0.87*shade);
+            """]
+        case .u11Rib:
+            m.diffuse.contents = rgb(0.79,0.74,0.69)
+            m.roughness.contents = 0.61
+            m.metalness.contents = 0.19
+        case .u11Sash:
+            m.diffuse.contents = rgb(0.33,0.32,0.31)
+            m.roughness.contents = 0.32
+            m.metalness.contents = 0.64
+            m.shaderModifiers = [.surface: "#pragma body\n"+platformSun]
+        case .u11Screen, .u11ShadePane:
+            let backed = mat == .u11ShadePane
+            tiled(bitmap(width:16,height:16) { rect in
+                (backed ? rgb(0.012,0.041,0.031,0.73) : rgb(0.85,0.93,0.99,0.18)).setFill()
+                rect.fill(using:.copy)
+            },size:1)
+            m.isDoubleSided = true
+            m.blendMode = .alpha
+            m.writesToDepthBuffer = false
+            m.roughness.contents = 0.28
+            m.shaderModifiers = [.surface: """
+            #pragma body
+            float3 panePoint = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
+            float3 paneRay = normalize(panePoint-scn_frame.inverseViewTransform[3].xyz);
+            float grazing = 1.0-abs(paneRay.z);
+            float clearSide = 1.0-step(-175.15,panePoint.z);
+            _surface.specular.rgb *= mix(0.06,0.64,clearSide);
+            _surface.diffuse.rgb *= mix(0.48,1.0,clearSide);
+            _surface.emission.rgb += float3(0.191,0.216,0.237)*clearSide;
+            float3 paneHit = panePoint+float3(paneRay.x,paneRay.y,-paneRay.z)*((16.82-panePoint.y)/max(0.05,paneRay.y));
+            float strip = 1.0-smoothstep(0.035,0.16,abs(abs(paneHit.z+175.15)-2.18));
+            float joint = abs(fract((paneHit.x+211.89)/2.2)-0.5);
+            float glow = strip*(1.0-smoothstep(0.42,0.48,joint))*step(0.05,paneRay.y);
+            float3 mirror = float3(paneRay.x,paneRay.y,-paneRay.z);
+            float3 opposite = panePoint+mirror*(7.54/max(0.06,abs(mirror.z)));
+            float spacing = abs(fract((opposite.x+211.6)/4.4+0.5)-0.5)*4.4;
+            float upright = (1.0-smoothstep(0.13,0.22,spacing))*step(13.0,opposite.y)*step(opposite.y,15.4);
+            float header = 1.0-smoothstep(0.12,0.19,abs(opposite.y-15.425));
+            float extent = step(-207.0,opposite.x)*step(opposite.x,-151.6)*step(0.7,abs(panePoint.z+175.15));
+            _surface.emission.rgb += (float3(0.12,0.117,0.107)*upright+float3(0.014,0.029,0.067)*header)*extent;
+            float reflectedBay = abs(fract((opposite.x+203.9)/4.4+0.5)-0.5)*4.4;
+            float edge = min(min(reflectedBay,2.2-reflectedBay),abs(reflectedBay-0.87));
+            float daylight = smoothstep(0.062,0.135,edge)*smoothstep(13.6,13.74,opposite.y);
+            daylight *= 1.0-smoothstep(15.09,15.26,opposite.y);
+            float strand = 1.0-smoothstep(0.012,0.045,abs(opposite.y-14.61));
+            _surface.emission.rgb += (float3(0.024,0.064,0.071)*daylight+float3(0.056,0.06,0.061)*strand)*extent*(1.0-clearSide)*grazing;
+            _surface.emission.rgb += float3(0.8,0.76,0.68)*glow*grazing;
+            """]
+            if backed {
+                m.shaderModifiers?[.fragment] = "#pragma body\n_output.color.rgb *= float3(0.41,0.49,0.45);"
+            }
+        case .u11Skylight:
+            m.diffuse.contents = rgb(0.82,0.88,0.9)
+            m.emission.contents = rgb(0.84,0.85,0.84)
+            m.shaderModifiers = [.surface: """
+            #pragma body
+            float3 skyPoint = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
+            float skylightTop = smoothstep(-0.15,0.15,normalize(scn_frame.inverseViewTransform[3].xyz-skyPoint).y);
+            _surface.emission.rgb *= 1.0-skylightTop;
+            _surface.diffuse.rgb *= mix(float3(1.0),float3(0.23,0.26,0.29),skylightTop);
+            """]
+            m.transparency = 0.69
+            m.transparencyMode = .singleLayer
+            m.isDoubleSided = true
+            m.roughness.contents = 0.62
+        case .u11Glass:
+            m.diffuse.contents = rgb(0.46,0.62,0.59)
+            m.transparency = 0.76
+            m.transparencyMode = .singleLayer
+            m.isDoubleSided = true
+            m.roughness.contents = 0.22
+        case .u11BinLid:
+            m.diffuse.contents = rgb(0.148,0.16,0.161)
+            m.metalness.contents = 0.56
+            m.roughness.contents = 0.39
+            m.isDoubleSided = true
+            m.shaderModifiers = [.fragment: """
+            #pragma body
+            float3 lid = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
+            float3 eye = normalize(scn_frame.inverseViewTransform[3].xyz-lid);
+            float wing = step(lid.z,-175.15);
+            float band = abs(fract((lid.x+153.99)/0.42+0.5)-0.5);
+            float sheen = smoothstep(0.08,0.48,band)*wing*(1.0-abs(eye.z));
+            _output.color.rgb *= mix(float3(0.17,0.18,0.19),float3(0.52,0.6,0.65),wing);
+            _output.color.rgb += float3(0.035,0.049,0.059)*sheen;
+            """]
+        case .u11BenchCap:
+            m.diffuse.contents = rgb(0.63,0.57,0.52)
+            m.metalness.contents = 0.72
+            m.roughness.contents = 0.42
+            m.isDoubleSided = true
+            m.shaderModifiers = [.fragment: """
+            #pragma body
+            float3 cap = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
+            float end = abs(fract((cap.x+155.2)/0.64+0.5)-0.5);
+            float ridge = 1.0-smoothstep(0.003,0.022,abs(abs(cap.z+175.15)-0.085));
+            _output.color.rgb *= (1.0-0.52*smoothstep(0.39,0.49,end))*(0.55+0.45*ridge);
+            """]
+        case .u11BinInterior:
+            m.diffuse.contents = rgb(0.025,0.026,0.03)
+            m.lightingModel = .constant
+            m.isDoubleSided = true
+        case .u11Studs, .u11Bench:
+            let tile = mat == .u11Studs
+            tiled(bitmap(width:128,height:128) { rect in
+                (tile ? rgb(0.86,0.67,0.31) : rgb(0.245,0.203,0.168)).setFill()
+                rect.fill()
+                let pitch:CGFloat = tile ? 25.6 : 128.0/6
+                for i in (tile ? 0 : -1)..<(tile ? 5 : 6) {
+                    for j in 0..<(tile ? 5 : 6) {
+                        let shift:CGFloat = tile || j%2==0 ? 0 : 0.5
+                        let dot = CGRect(x:(CGFloat(i)+shift+0.5)*pitch-7.5,y:(CGFloat(j)+0.5)*pitch-7.5,width:15,height:15)
+                        (tile ? rgb(0.58,0.38,0.09) : rgb(0.055,0.055,0.055)).setFill()
+                        NSBezierPath(ovalIn:tile ? dot : dot.insetBy(dx:-0.25,dy:-0.25)).fill()
+                        if tile {
+                            rgb(0.97,0.8,0.44).setFill()
+                            NSBezierPath(ovalIn:dot.offsetBy(dx:1,dy:2)).fill()
+                        }
+                    }
+                }
+            },size:tile ? 0.3 : 0.087)
+            if !tile {
+                m.metalness.contents = 0.42
+                m.roughness.contents = 0.52
+                m.shaderModifiers = [.fragment: """
+                #pragma body
+                float3 seat = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
+                float rim = smoothstep(0.37,0.5,abs(fract((seat.x+155.2)/0.64+0.5)-0.5));
+                float nose = smoothstep(0.49,0.63,abs(seat.z+175.15));
+                _output.color.rgb *= 0.45+0.44*rim+0.31*nose;
+                """]
+            }
+            if tile {
+                m.shaderModifiers = [.surface: "#pragma body\n"+platformSun+"""
+
+                _surface.diffuse.rgb *= mix(float3(1.0),float3(0.57,0.54,0.75),floorLight);
+                """]
+            }
         case .platformTile:
-            panel(rgb(0.48,0.48,0.46),rgb(0.31,0.32,0.33),size:0.4,lineWidth:4,noise:0.018)
+            panel(rgb(0.413,0.386,0.372),rgb(0.14,0.13,0.115),size:0.4,lineWidth:5,noise:0.055,roughness:0.78)
+            m.shaderModifiers = [.surface: """
+            #pragma body
+            float3 tilePoint = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
+            float3 tileRay = tilePoint-scn_frame.inverseViewTransform[3].xyz;
+            float2 aislePos = tilePoint.xz+float2(211.6,175.15);
+            float lateral = abs(aislePos.y);
+            float bay = abs(fract(aislePos.x/4.4+0.5)-0.5)*4.4;
+            float post = length(float2(bay,lateral-3.08));
+            float foot = smoothstep(0.16,0.54,post);
+            float edgeShade = smoothstep(2.81,4.45,lateral);
+            float2 seatDist = abs(aislePos-float2(56.4,0.0))-float2(0.96,0.62);
+            float2 binDist = abs(aislePos-float2(58.03,0.0))-float2(0.63,0.29);
+            float2 guardDist = abs(aislePos-float2(43.05,0.0))-float2(6.65,1.5);
+            float plinth = min(length(max(binDist,float2(0.0))),length(max(guardDist,float2(0.0))));
+            float contact = smoothstep(0.0,0.67,plinth);
+            float bounce = smoothstep(0.17,1.55,lateral)*smoothstep(-0.7,2.8,aislePos.y);
+            float seatShade = 1.0-smoothstep(-0.15,0.56,max(seatDist.x,seatDist.y));
+            float grain = sin(dot(floor(tilePoint.xz/0.4),float2(31.91,77.73)));
+            _surface.diffuse.rgb *= (0.78+0.088*grain)*(0.26+0.74*foot)*(1.0-0.59*edgeShade)*(1.0-0.79*seatShade);
+            _surface.diffuse.rgb *= (0.21+0.79*contact)*mix(float3(1.03,0.99,0.94),float3(0.83,0.97,1.24),bounce);
+            float exitDistance = (aislePos.y+4.46)/max(0.05,-tileRay.z);
+            float windowHeight = -tileRay.y*exitDistance;
+            float windowX = aislePos.x+tileRay.x*exitDistance;
+            float opening = smoothstep(0.28,0.86,windowHeight)*(1.0-smoothstep(1.7,2.58,windowHeight));
+            float frame = abs(fract((windowX-7.7)/4.4+0.5)-0.5)*4.4;
+            float mullion = min(abs(frame-0.81),min(frame,2.2-frame));
+            float lightBand = smoothstep(0.0,0.31,mullion)*opening*step(0.05,-tileRay.z);
+            float daylight = lightBand*foot*contact*(1.0-seatShade)*smoothstep(-0.1,1.5,-aislePos.y);
+            _surface.emission.rgb += float3(0.023,0.026,0.032)*daylight;
+            float2 mirror = aislePos+tileRay.xz*(4.12/max(0.1,-tileRay.y));
+            float roofGlow = 1.0-smoothstep(0.35,1.48,abs(abs(mirror.y)-3.25));
+            float roofBay = clamp(floor((mirror.x-13.2)/4.4+0.5),0.0,10.0)*4.4+13.2;
+            float endFade = 1.0-smoothstep(0.54,1.86,abs(mirror.x-roofBay));
+            _surface.emission.rgb += float3(0.026,0.028,0.032)*roofGlow*endFade*foot*contact*(1.0-seatShade);
+            \(platformSun)
+            """]
         case .stationBlue:
             m.diffuse.contents = rgb(0.035,0.105,0.24)
         case .stationGlazing:
@@ -5527,18 +5965,50 @@ enum SceneBuilder {
             _surface.diffuse.rgb = finish;
             _surface.emission.rgb += 0.24*finish;
             """]
-        case .frontierFacade, .tftFacade, .skylineBalcony:
-            let frontier = mat == .frontierFacade
+        case .frontierFacade:
+            let glazing = bitmap(width:960,height:960) { rect in
+                rgb(0.075,0.123,0.205).setFill()
+                rect.fill()
+                for row in 0...4 {
+                    let y = row*240-22
+                    for col in 0..<10 {
+                        let x = col*96
+                        let tone = CGFloat((row*17+col*29+row*col*3+26)%13)/236
+                        rgb(0.014+tone,0.287+tone,0.623+tone).setFill()
+                        CGRect(x:x+2,y:y,width:92,height:240).fill()
+                        rgb(0.012+tone,0.088+tone,0.201+tone).setFill()
+                        CGRect(x:x+2,y:y+192,width:92,height:42).fill()
+                        rgb(0.38,0.52,0.64).setFill()
+                        CGRect(x:x,y:y,width:2,height:240).fill()
+                    }
+                    for offset in [0,66,134,201] {
+                        rgb(0.051,0.09,0.161).setFill()
+                        CGRect(x:0,y:y+offset,width:960,height:12).fill()
+                        rgb(0.95,0.955,0.963).setFill()
+                        CGRect(x:0,y:y+offset+5,width:960,height:6).fill()
+                    }
+                }
+            }
+            tiled(glazing,size:15.60)
+            m.emission.contents = glazing
+            m.emission.contentsTransform = m.diffuse.contentsTransform
+            m.emission.wrapS = .repeat
+            m.emission.wrapT = .repeat
+            m.emission.mipFilter = .linear
+            m.emission.intensity = 0.42
+            m.roughness.contents = 0.26
+            m.metalness.contents = 0.16
+        case .tftFacade, .skylineBalcony:
             let balcony = mat == .skylineBalcony
-            m.roughness.contents = frontier ? 0.23 : 0.53
-            m.metalness.contents = frontier ? 0.33 : 0.09
+            m.roughness.contents = 0.53
+            m.metalness.contents = 0.09
             m.shaderModifiers = [.surface: """
             #pragma body
             float3 p = (scn_frame.inverseViewTransform*float4(_surface.position,1.0)).xyz;
             float3 n = abs((scn_frame.inverseViewTransform*float4(_surface.normal,0.0)).xyz);
             float horizontal = n.x>n.z ? p.z : p.x;
-            float pitch = \(frontier ? "4.5" : (balcony ? "3.45" : "4.55"));
-            float2 cell = float2(horizontal/\(frontier ? "1.6" : "3.25"),(p.y-2.2)/pitch);
+            float pitch = \(balcony ? "3.45" : "4.55");
+            float2 cell = float2(horizontal/3.25,(p.y-2.2)/pitch);
             float2 uv = abs(fract(cell)-0.5);
             float2 aa = min(fwidth(cell),float2(0.18));
             float2 pane = 1.0-smoothstep(float2(0.47,0.36)-aa,float2(0.485,0.39)+aa,uv);
@@ -5546,16 +6016,11 @@ enum SceneBuilder {
             float sky = smoothstep(0.0,90.0,p.y);
             float3 glass = mix(float3(0.046,0.086,0.128),float3(0.21,0.37,0.50),sky);
             glass *= 0.84+0.22*variation;
-            float3 stone = \(frontier ? "float3(0.21,0.25,0.28)" : "float3(0.51,0.50,0.46)");
+            float3 stone = float3(0.51,0.50,0.46);
             float mask = pane.x*pane.y;
             if (\(balcony ? "true" : "false")) {
                 mask *= 0.57+0.43*pane.y;
                 stone *= 0.68+0.32*pane.x;
-            }
-            if (\(frontier ? "true" : "false")) {
-                float edge = min(abs(p.x+53.0),abs(p.x+89.7));
-                float corner = n.z>0.65 ? edge : min(abs(p.z+295.6),abs(p.z+242.7));
-                glass *= 0.60+0.40*smoothstep(1.4,3.1,corner);
             }
             float3 finish = mix(stone,glass,mask);
             _surface.diffuse.rgb = finish;
@@ -12969,6 +13434,183 @@ enum SceneBuilder {
         }
     }
 
+    private static func platformIndicator(_ text:String) -> NSImage {
+        let ink = rgb(0.028,0.04,0.065)
+        func label(_ value:String,_ x:CGFloat,_ y:CGFloat,_ pt:CGFloat,_ color:NSColor) {
+            (value as NSString).draw(at:CGPoint(x:x,y:y),withAttributes:[
+                .font:NSFont.boldSystemFont(ofSize:pt),.foregroundColor:color])
+        }
+        if text == "U11 clock" {
+            return bitmap(width:360,height:360) { rect in
+                ink.setFill()
+                rect.fill()
+                let green = rgb(0.64,0.94,0.24)
+                rgb(0.045,0.14,0.045).setFill()
+                NSBezierPath(ovalIn:rect.insetBy(dx:5,dy:5)).fill()
+                func point(_ tick:Int,_ radius:CGFloat) -> CGPoint {
+                    let theta = CGFloat(tick)*CGFloat.pi/30
+                    return CGPoint(x:180+radius*sin(theta),y:180+radius*cos(theta))
+                }
+                green.setStroke()
+                for tick in 0..<60 {
+                    let mark = NSBezierPath()
+                    mark.move(to:point(tick,164))
+                    mark.line(to:point(tick,tick%5==0 ? 148 : 158))
+                    mark.lineWidth = tick%5==0 ? 5 : 2
+                    mark.stroke()
+                    if tick%5==0 {
+                        let c = point(tick,122), n = tick==0 ? 12 : tick/5
+                        label(String(n),c.x-(n>9 ? 19 : 10),c.y-19,31,green)
+                    }
+                }
+                for (tick,length) in [(0,Float(107)),(10,78)] {
+                    let hand = NSBezierPath()
+                    hand.move(to:point(tick,-11))
+                    hand.line(to:point(tick,CGFloat(length)))
+                    hand.lineWidth = tick==0 ? 6 : 10
+                    hand.stroke()
+                }
+                green.setFill()
+                NSBezierPath(ovalIn:CGRect(x:172,y:172,width:16,height:16)).fill()
+            }
+        }
+        if text.hasPrefix("U11 emergency ") {
+            return bitmap(width:240,height:320) { rect in
+                rgb(0.055,0.17,0.41).setFill()
+                rect.fill()
+                rgb(0.77,0.055,0.085).setFill()
+                CGRect(x:0,y:129,width:240,height:191).fill()
+                label("非常停止",27,255,46,.white)
+                label("STOP",39,199,51,.white)
+                label("↓",91,129,67,.white)
+                label(String(text.suffix(1)),90,27,81,.white)
+                label("のりば",69,5,31,.white)
+            }
+        }
+        let left = text.hasSuffix("left"), toyosu = text.hasPrefix("U11 departures 1")
+        return bitmap(width:1470,height:380) { rect in
+            rgb(0.87,0.87,0.85).setFill()
+            rect.fill()
+            let x:CGFloat = left ? 275 : 42
+            label(toyosu ? "1" : "2",left ? 57 : 1240,23,277,rgb(0.045,0.13,0.29))
+            for (dx,jp,en) in [(CGFloat(0),"発車時刻","Departure time"),(330,"種別","Classification"),(720,"行先","Destination")] {
+                label(jp,x+dx,332,37,ink)
+                label(en,x+dx,298,31,ink)
+            }
+            ink.setFill()
+            CGRect(x:x-8,y:28,width:1158,height:264).fill()
+            let green = rgb(0.46,0.95,0.23)
+            for row in 0...1 {
+                let y = CGFloat(161-row*127)
+                let minute = (toyosu ? 2 : 1)+5*row
+                label("14:0"+String(minute),x+3,y,104,rgb(1,0.65,0.18))
+                label("普通",x+338,y,103,green)
+                label(toyosu ? "豊　洲" : "新　橋",x+728,y,103,green)
+            }
+            rgb(0.012,0.012,0.019,0.48).setFill()
+            for i in 0..<228 { CGRect(x:x+CGFloat(i)*5,y:32,width:1,height:256).fill() }
+            for i in 0..<51 { CGRect(x:x,y:32+CGFloat(i)*5,width:1140,height:1).fill() }
+        }
+    }
+
+    private static func yurikamomeBoard(_ text:String) -> NSImage {
+        let gate = text == "U11 gate", name = text.hasPrefix("U11")
+        let width = gate ? 2340 : text == "U11 facade" ? 584 : name ? 1048 : 570
+        return bitmap(width:width,height:120) { rect in
+            let navy = rgb(0.04,0.1,0.24)
+            (gate ? rgb(0.08,0.08,0.09) : name ? navy : .white).setFill()
+            rect.fill()
+            func label(_ value:String,_ x:CGFloat,_ y:CGFloat,_ size:CGFloat,_ color:NSColor) {
+                (value as NSString).draw(at:CGPoint(x:x,y:y),withAttributes:[
+                    .font:NSFont.boldSystemFont(ofSize:size),.foregroundColor:color])
+            }
+            if text.hasPrefix("U11 next ") {
+                let ariake = text.hasSuffix("U12")
+                for (x,number) in [(CGFloat(44),"11"),(CGFloat(767),ariake ? "12" : "10")] {
+                    let ring = NSBezierPath(ovalIn:CGRect(x:x,y:13,width:94,height:94))
+                    rgb(0.025,0.21,0.43).setFill()
+                    ring.fill()
+                    NSColor.white.setStroke()
+                    ring.lineWidth = 2
+                    ring.stroke()
+                    label("U",x+36,60,26,.white)
+                    label(number,x+21,13,42,.white)
+                }
+                label("東京ビッグサイト",156,44,57,.white)
+                label("とうきょうびっぐさいと",160,10,29,.white)
+                label("→",669,17,72,.white)
+                label(ariake ? "有明" : "青海",876,46,49,.white)
+                label(ariake ? "ありあけ" : "あおみ",878,12,27,.white)
+                rgb(0.28,0.31,0.36).setFill()
+                CGRect(x:640,y:0,width:2,height:120).fill()
+            } else if text == "U11 facade" || text == "U11 entrance" {
+                let facade = text == "U11 facade"
+                let blue = rgb(0,0.52,0.78)
+                if facade {
+                    NSColor.white.setFill()
+                    rect.fill()
+                    blue.setFill()
+                    CGRect(x:0,y:91,width:1048,height:29).fill()
+                    label("ゆりかもめ    YURIKAMOME",24,94,18,.white)
+                } else {
+                    rgb(0.035,0.21,0.47).setFill()
+                    rect.fill()
+                    let arc = NSBezierPath()
+                    arc.move(to:CGPoint(x:21,y:55))
+                    arc.curve(to:CGPoint(x:94,y:55),controlPoint1:CGPoint(x:24,y:107),controlPoint2:CGPoint(x:86,y:107))
+                    NSColor.white.setStroke()
+                    arc.lineWidth = 6
+                    arc.stroke()
+                    label("ゆりかもめ",108,45,36,.white)
+                    label("YURIKAMOME",112,18,24,.white)
+                }
+                let ink:NSColor = facade ? navy : .white
+                let x:CGFloat = facade ? 34 : 435
+                let ring = NSBezierPath(ovalIn:CGRect(x:x,y:6,width:80,height:80))
+                if facade {
+                    blue.setFill()
+                    ring.fill()
+                } else {
+                    NSColor.white.setStroke()
+                    ring.lineWidth = 3
+                    ring.stroke()
+                }
+                label("U",x+31,49,23,.white)
+                label("11",x+16,7,38,.white)
+                label("東京ビッグサイト駅",x+98,37,46,ink)
+                label("Tokyo Big Sight Station",x+101,4,27,ink)
+            } else if name {
+                let x:CGFloat = gate ? 1010 : 176
+                if gate {
+                    label("ゆりかもめ",x-279,51,49,.white)
+                    label("YURIKAMOME",x-273,7,32,.white)
+                }
+                let badge = NSBezierPath(ovalIn:CGRect(x:x,y:6,width:108,height:108))
+                rgb(0,0.39,0.65).setFill()
+                badge.fill()
+                NSColor.white.setStroke()
+                badge.lineWidth = 3
+                badge.stroke()
+                label("U",x+41,65,31,.white)
+                label("11",x+23,10,48,.white)
+                label(gate ? "東京ビッグサイト駅" : "東京ビッグサイト",x+133,46,56,.white)
+                label(gate ? "Tokyo Big Sight Station" : "とうきょうびっぐさいと   Tokyo Big Sight",x+137,4,31,.white)
+            } else {
+                let toyosu = text.hasPrefix("1")
+                for i in 0..<2 {
+                    let x:CGFloat = (toyosu ? 79 : 426)+CGFloat(i)*57
+                    navy.setFill()
+                    NSBezierPath(ovalIn:CGRect(x:x,y:35,width:51,height:51)).fill()
+                    label("U",x+19,59,15,.white)
+                    label(toyosu ? ["12","16"][i] : ["01","10"][i],x+11,35,22,.white)
+                }
+                label(toyosu ? "1" : "2",toyosu ? 493 : 15,1,98,rgb(0.04,0.18,0.39))
+                label(toyosu ? "豊洲 方面" : "台場・新橋 方面",toyosu ? 268 : 97,46,43,navy)
+                label(toyosu ? "for Toyosu" : "for Daiba, Shimbashi",toyosu ? 310 : 98,16,25,navy)
+            }
+        }
+    }
+
     private static func storefront(_ title:String, aspect:CGFloat, keepCPU:Bool = false) -> NSImage? {
         let blue = rgb(0,0.46,0.76), green = rgb(0,0.48,0.30), red = rgb(0.84,0.07,0.11)
         let gold = rgb(1,0.82,0), cream = rgb(1,0.94,0.78), ink = rgb(0.095,0.07,0.06)
@@ -13345,6 +13987,355 @@ enum SceneBuilder {
         let aspect = size.width / (s.height.map { CGFloat($0) } ?? size.height)
         if let image = storefront(s.text,aspect:aspect) {
             m.diffuse.contents = image
+        } else if ["U11 men","U11 women","U11 all"].contains(s.text) {
+            m.diffuse.contents = bitmap(width:184,height:272) { rect in
+                let all = s.text == "U11 all", women = s.text == "U11 women"
+                (all ? rgb(0.07,0.07,0.08) : women ? rgb(0.71,0.095,0.31) : rgb(0.04,0.25,0.57)).setFill()
+                rect.fill()
+                NSColor.white.setFill()
+                for cx:CGFloat in all ? [46,138] : [92] {
+                    NSBezierPath(ovalIn:CGRect(x:cx-15,y:215,width:30,height:30)).fill()
+                    NSBezierPath(roundedRect:CGRect(x:cx-23,y:133,width:46,height:76),xRadius:12,yRadius:12).fill()
+                    if women || cx==46 {
+                        let skirt = NSBezierPath()
+                        skirt.move(to:CGPoint(x:cx-12,y:193))
+                        skirt.line(to:CGPoint(x:cx-34,y:121))
+                        skirt.line(to:CGPoint(x:cx+34,y:121))
+                        skirt.line(to:CGPoint(x:cx+12,y:193))
+                        skirt.fill()
+                    }
+                    for dx:CGFloat in [-15,4] { CGRect(x:cx+dx,y:61,width:12,height:83).fill() }
+                }
+                let label = all ? "男女共用" : women ? "女子" : "男子"
+                (label as NSString).draw(at:CGPoint(x:all ? 33 : 63,y:10),withAttributes:[
+                    .font:NSFont.boldSystemFont(ofSize:29),.foregroundColor:NSColor.white])
+            }
+        } else if s.text == "U11 enter" || s.text == "U11 closed" {
+            let enter = s.text == "U11 enter"
+            m.diffuse.contents = bitmap(width:148,height:284) { rect in
+                NSColor.black.setFill()
+                rect.fill()
+                let color = enter ? rgb(0.18,0.96,0.56) : rgb(1,0.19,0.12)
+                color.setFill()
+                NSBezierPath(ovalIn:CGRect(x:9,y:142,width:130,height:130)).fill()
+                NSColor.black.setFill()
+                if enter {
+                    let arrow = NSBezierPath()
+                    arrow.move(to:CGPoint(x:74,y:256))
+                    for (x,y) in [(119,206),(87,206),(87,161),(61,161),(61,206),(29,206)] {
+                        arrow.line(to:CGPoint(x:x,y:y))
+                    }
+                    arrow.close()
+                    arrow.fill()
+                } else {
+                    CGRect(x:22,y:194,width:104,height:26).fill()
+                }
+                let text = enter ? "進入可" : "進入禁止"
+                let attrs:[NSAttributedString.Key:Any] = [.font:NSFont.boldSystemFont(ofSize:34),.foregroundColor:color]
+                let width = (text as NSString).size(withAttributes:attrs).width
+                (text as NSString).draw(at:CGPoint(x:(148-width)/2,y:58),withAttributes:attrs)
+            }
+            m.emission.contents = m.diffuse.contents
+            m.emission.intensity = 0.45
+        } else if s.text == "U11 information" {
+            m.diffuse.contents = bitmap(width:480,height:560) { rect in
+                rgb(0.035,0.39,0.245).setFill()
+                rect.fill()
+                NSColor.white.setFill()
+                NSBezierPath(ovalIn:CGRect(x:80,y:186,width:320,height:320)).fill()
+                let ink = rgb(0.05,0.1,0.17)
+                ink.setFill()
+                NSBezierPath(ovalIn:CGRect(x:208,y:413,width:54,height:54)).fill()
+                for r in [CGRect(x:213,y:237,width:53,height:156),CGRect(x:183,y:373,width:58,height:20),
+                          CGRect(x:181,y:229,width:117,height:20)] { r.fill() }
+                for (text,y,pt) in [("臨海副都心エリアマップ",86,36),("Tokyo Waterfront City Area Map",46,28)] {
+                    (text as NSString).draw(at:CGPoint(x:33,y:y),withAttributes:[
+                        .font:NSFont.boldSystemFont(ofSize:CGFloat(pt)),.foregroundColor:NSColor.white])
+                }
+            }
+        } else if s.text == "U11 waterfront" {
+            m.diffuse.contents = bitmap(width:900,height:1054) { rect in
+                let ink = rgb(0.06,0.23,0.47), green = rgb(0.47,0.65,0.35)
+                func fill(_ x:CGFloat,_ y:CGFloat,_ w:CGFloat,_ h:CGFloat,_ color:NSColor) {
+                    color.setFill()
+                    CGRect(x:x,y:y,width:w,height:h).fill()
+                }
+                func label(_ text:String,_ x:CGFloat,_ y:CGFloat,_ size:CGFloat,_ color:NSColor) {
+                    (text as NSString).draw(at:CGPoint(x:x,y:y),withAttributes:[
+                        .font:NSFont.boldSystemFont(ofSize:size),.foregroundColor:color])
+                }
+                rgb(0.97,0.96,0.915).setFill()
+                rect.fill()
+                for i in 0...1 {
+                    let y = CGFloat(888-i*166)
+                    ink.setStroke()
+                    let frame = NSBezierPath(roundedRect:CGRect(x:6,y:y+4,width:888,height:156),xRadius:37,yRadius:37)
+                    frame.lineWidth = 4
+                    frame.stroke()
+                    label(i==0 ? "↓" : "↑",54,y+52,88,ink)
+                    label(i==0 ? "600m" : "230m",35,y+14,32,ink)
+                    fill(167,y+21,124,124,ink)
+                    if i==0 {
+                        NSColor.white.setFill()
+                        NSBezierPath(roundedRect:CGRect(x:191,y:y+51,width:76,height:79),xRadius:14,yRadius:14).fill()
+                        fill(199,y+85,60,29,ink)
+                        for x:CGFloat in [205,253] {
+                            ink.setFill()
+                            NSBezierPath(ovalIn:CGRect(x:x-5,y:y+62,width:10,height:10)).fill()
+                            fill(x-4,y+37,8,17,.white)
+                        }
+                    } else {
+                        fill(211,y+87,36,20,.white)
+                        fill(223,y+104,9,21,.white)
+                        let hull = NSBezierPath()
+                        hull.move(to:CGPoint(x:182,y:y+81))
+                        for (x,b) in [(276,81),(257,55),(200,55)] { hull.line(to:CGPoint(x:CGFloat(x),y:y+CGFloat(b))) }
+                        NSColor.white.setFill()
+                        hull.fill()
+                        fill(187,y+43,84,5,.white)
+                    }
+                    label(i==0 ? "国際展示場駅" : "有明客船ターミナル",326,y+75,62,ink)
+                    label(i==0 ? "Kokusai-tenjijo Sta." : "Ariake Passenger Ship Terminal",326,y+22,34,ink)
+                }
+                fill(8,10,679,705,rgb(0.84,0.8,0.7))
+                for a in 0..<8 {
+                    for b in 0..<8 {
+                        let x = CGFloat(14+a*84), y = CGFloat(16+b*87)
+                        fill(x,y,78,80,.white)
+                        fill(x+4,y+4,70,72,(a+b*3)%9==0 ? green : rgb(0.76,0.73,0.68))
+                    }
+                }
+                fill(268,386,162,329,rgb(0.39,0.62,0.79))
+                fill(254,364,211,20,green)
+                fill(12,308,670,27,.white)
+                fill(203,12,20,696,.white)
+                fill(12,132,663,21,.white)
+                fill(379,12,18,355,.white)
+                fill(16,168,161,114,rgb(0.9,0.85,0.78))
+                label("TFT",55,219,23,ink)
+                label("東京ビッグサイト",244,264,21,ink)
+                label("国際展示場駅",289,42,20,ink)
+                label("有明客船ターミナル",263,342,16,ink)
+                NSColor.systemRed.setFill()
+                NSBezierPath(ovalIn:CGRect(x:208,y:215,width:26,height:26)).fill()
+                label("現在地",243,217,20,.systemRed)
+                for (i,name) in ["有明","Ariake","東京ビッグサイト","Tokyo Big Sight","TFT","国際展示場駅","Kokusai-tenjijo","ゆりかもめ","Yurikamome","りんかい線","Rinkai Line"].enumerated() {
+                    let y = CGFloat(677-i*42)
+                    fill(704,y,12,16,i==0 ? .systemRed : ink)
+                    label(name,726,y-3,18,ink)
+                }
+            }
+        } else if s.text == "U11 lift exit" {
+            m.diffuse.contents = bitmap(width:468,height:164) { rect in
+                rgb(1,0.79,0.1).setFill()
+                rect.fill()
+                ("↓ 出口  Exit" as NSString).draw(at:CGPoint(x:52,y:63),withAttributes:[
+                    .font:NSFont.boldSystemFont(ofSize:68),.foregroundColor:NSColor.black])
+                ("エレベーター   Elevator" as NSString).draw(at:CGPoint(x:24,y:9),withAttributes:[
+                    .font:NSFont.boldSystemFont(ofSize:40),.foregroundColor:NSColor.black])
+            }
+        } else if s.text == "U11 clock" || s.text.hasPrefix("U11 departures ") || s.text.hasPrefix("U11 emergency ") {
+            m.diffuse.contents = platformIndicator(s.text)
+        } else if s.text == "U11 display" {
+            m.diffuse.contents = bitmap(width:720,height:410) { rect in
+                rgb(0.05,0.08,0.14).setFill()
+                rect.fill()
+                func label(_ value:String,_ x:CGFloat,_ y:CGFloat,_ pt:CGFloat,_ color:NSColor) {
+                    (value as NSString).draw(at:CGPoint(x:x,y:y),withAttributes:[
+                        .font:NSFont.boldSystemFont(ofSize:pt),.foregroundColor:color])
+                }
+                label("運行情報",22,330,42,.white)
+                label("Train Information",24,300,20,.white)
+                for i in 0...1 {
+                    let y = CGFloat(198-i*111)
+                    rgb(0.09,0.3,0.56).setFill()
+                    CGRect(x:20,y:y,width:48,height:48).fill()
+                    label(String(i+1),33,y+3,32,.white)
+                    label(i==0 ? "豊洲方面" : "新橋方面",82,y+15,25,.white)
+                    label(i==0 ? "Toyosu" : "Shimbashi",82,y-10,19,.white)
+                }
+                rgb(0.86,0.91,0.95).setFill()
+                CGRect(x:226,y:56,width:486,height:346).fill()
+                let blue = rgb(0.04,0.29,0.57)
+                label("東京ビッグサイト",259,319,38,blue)
+                label("Tokyo Big Sight",261,277,28,blue)
+                blue.setFill()
+                CGRect(x:251,y:165,width:436,height:12).fill()
+                for i in 0...6 {
+                    let side:CGFloat = i==3 ? 46 : 25
+                    NSBezierPath(ovalIn:CGRect(x:265+CGFloat(i)*68-side/2,y:171-side/2,width:side,height:side)).fill()
+                }
+                label("U11",446,97,24,blue)
+                label("ゆりかもめ    YURIKAMOME",22,11,24,.white)
+            }
+        } else if s.text == "U11 end" {
+            m.diffuse.contents = bitmap(width:480,height:492) { rect in
+                rgb(0.05,0.19,0.46).setFill()
+                rect.fill()
+                let circle = NSBezierPath(ovalIn:CGRect(x:172,y:323,width:136,height:136))
+                NSColor.white.setStroke()
+                circle.lineWidth = 4
+                circle.stroke()
+                func label(_ value:String,_ y:CGFloat,_ size:CGFloat) {
+                    let attrs:[NSAttributedString.Key:Any] = [.font:NSFont.boldSystemFont(ofSize:size),.foregroundColor:NSColor.white]
+                    let width = (value as NSString).size(withAttributes:attrs).width
+                    (value as NSString).draw(at:CGPoint(x:(480-width)/2,y:y),withAttributes:attrs)
+                }
+                label("U",389,44)
+                label("11",315,72)
+                label("東京ビッグサイト",247,49)
+                label("Tokyo Big Sight",197,36)
+                for i in 0..<16 {
+                    for j in 0..<6 {
+                        rgb(0.43+CGFloat((i*3+j*7)%5)*0.06,0.21,0.48+CGFloat((i+j)%3)*0.055).setFill()
+                        CGRect(x:30*i,y:30*j,width:30,height:30).fill()
+                    }
+                }
+            }
+        } else if let label = [
+            "U11 cans":"Cans, Bottles, Plastic Bottles","U11 cans ja":"ビン・カン",
+            "U11 paper":"Newspapers/Magazines","U11 paper ja":"新聞・雑誌",
+            "U11 waste":"Combustible Waste","U11 waste ja":"もえるごみ"
+        ][s.text] {
+            let japanese = s.text.hasSuffix(" ja")
+            m.diffuse.contents = bitmap(width:600,height:116) { rect in
+                (japanese ? rgb(0.15,0.16,0.16) : rgb(0.79,0.79,0.76)).setFill()
+                rect.fill()
+                let value = label as NSString
+                let size:CGFloat = japanese ? 68 : (label.count>23 ? 36 : 44)
+                let style:[NSAttributedString.Key:Any] = [
+                    .font:NSFont.systemFont(ofSize:size,weight:.medium),
+                    .foregroundColor:japanese ? rgb(0.83,0.83,0.79) : rgb(0.05,0.1,0.17)]
+                let bounds = value.size(withAttributes:style)
+                value.draw(at:CGPoint(x:(600-bounds.width)/2,y:(116-bounds.height)/2),withAttributes:style)
+            }
+        } else if s.text == "U11 door-warning" {
+            m.diffuse.contents = bitmap(width:360,height:435) { rect in
+                rgb(0.95,0.95,0.91).setFill()
+                rect.fill()
+                let red = rgb(0.78,0.09,0.085)
+                let ink = rgb(0.08,0.12,0.14)
+                for (index,symbol) in ["✋","↔","🏃","☂","🛄"].enumerated() {
+                    let x = CGFloat(index<3 ? 70+index*110 : 125+(index-3)*110)
+                    let y = CGFloat(index<3 ? 349 : 223)
+                    let mark = (symbol+"︎") as NSString
+                    let style:[NSAttributedString.Key:Any] = [.font:NSFont.systemFont(ofSize:51),.foregroundColor:ink]
+                    let size = mark.size(withAttributes:style)
+                    mark.draw(at:CGPoint(x:x-size.width/2,y:y-size.height/2),withAttributes:style)
+                    red.setStroke()
+                    let border = NSBezierPath(ovalIn:CGRect(x:x-43,y:y-43,width:86,height:86))
+                    border.move(to:CGPoint(x:x-30,y:y+30))
+                    border.line(to:CGPoint(x:x+30,y:y-30))
+                    border.lineWidth = 8
+                    border.stroke()
+                }
+                ("ドアにご注意" as NSString).draw(at:CGPoint(x:36,y:80),withAttributes:[
+                    .font:NSFont.boldSystemFont(ofSize:48),.foregroundColor:ink])
+                ("Watch the doors" as NSString).draw(at:CGPoint(x:53,y:35),withAttributes:[
+                    .font:NSFont.boldSystemFont(ofSize:31),.foregroundColor:ink])
+            }
+        } else if s.text.hasPrefix("U11 door ") {
+            let numbers = s.text.split(separator:" ").suffix(2)
+            m.diffuse.contents = bitmap(width:310,height:180) { rect in
+                rgb(0.96,0.96,0.95).setFill()
+                rect.fill()
+                let ink = rgb(0.07,0.08,0.1)
+                func label(_ value:String,_ x:CGFloat,_ y:CGFloat,_ pt:CGFloat,_ color:NSColor) {
+                    (value as NSString).draw(at:CGPoint(x:x,y:y),withAttributes:[
+                        .font:NSFont.boldSystemFont(ofSize:pt),.foregroundColor:color])
+                }
+                let car = String(numbers.first!), door = String(numbers.last!)
+                label(car,18,66,79,ink)
+                label("号車",72,77,32,ink)
+                label(door,144,66,79,ink)
+                label("番ドア",201,77,29,ink)
+                ink.setFill()
+                CGRect(x:0,y:0,width:310,height:59).fill()
+                label("Car "+car+"     Door "+door,37,10,33,.white)
+            }
+        } else if s.text == "U11 lift path" {
+            m.diffuse.contents = bitmap(width:256,height:512) { rect in
+                rgb(0.032,0.032,0.05).setFill()
+                rect.fill()
+                for (text,x,y,size) in [("↑",51,278,156),("階段",72,199,54),("エレベーター",22,143,35),("Stairs / Elevator",21,98,26)] {
+                    (text as NSString).draw(at:CGPoint(x:CGFloat(x),y:CGFloat(y)),withAttributes:[
+                        .font:NSFont.boldSystemFont(ofSize:CGFloat(size)),.foregroundColor:NSColor.white])
+                }
+            }
+        } else if s.text == "U11 service" {
+            m.diffuse.contents = bitmap(width:512,height:140) { rect in
+                rgb(0.039,0.034,0.044).setFill()
+                rect.fill()
+                ("運行情報" as NSString).draw(at:CGPoint(x:199,y:26),withAttributes:[
+                    .font:NSFont.boldSystemFont(ofSize:68),.foregroundColor:rgb(1,0.72,0.095)])
+            }
+            m.emission.contents = m.diffuse.contents
+            m.emission.intensity = 0.65
+        } else if s.text == "U11 IC" {
+            m.diffuse.contents = textImage("IC",width:128,height:128,background:rgb(0.035,0.08,0.45),color:.white)
+            m.emission.contents = m.diffuse.contents
+            m.emission.intensity = 0.42
+        } else if s.text == "U11 office" {
+            m.diffuse.contents = textImage("駅務室",width:300,height:420,background:rgb(0.03,0.28,0.63),color:.white)
+        } else if s.text == "U11 machine" {
+            m.diffuse.contents = bitmap(width:480,height:320) { rect in
+                rgb(0.8,0.88,0.9).setFill()
+                rect.fill()
+                rgb(0.04,0.18,0.34).setFill()
+                CGRect(x:0,y:258,width:480,height:62).fill()
+                ("きっぷ   Tickets" as NSString).draw(at:CGPoint(x:20,y:265),withAttributes:[
+                    .font:NSFont.boldSystemFont(ofSize:32),.foregroundColor:NSColor.white])
+                for i in 0..<6 {
+                    let x = 16+i%3*152, y = 18+i/3*114
+                    (i==4 ? rgb(0.03,0.5,0.56) : NSColor.white).setFill()
+                    NSBezierPath(roundedRect:CGRect(x:x,y:y,width:140,height:107),xRadius:7,yRadius:7).fill()
+                    let label = ["お台場海浜公園","台場","東京国際クルーズターミナル","新橋","豊洲","有明"][i]
+                    (label as NSString).draw(in:CGRect(x:x+6,y:y+11,width:128,height:80),withAttributes:[
+                        .font:NSFont.boldSystemFont(ofSize:21),.foregroundColor:i==4 ? NSColor.white : NSColor.black])
+                }
+            }
+        } else if s.text.hasPrefix("U11 pillar ") {
+            m.diffuse.contents = bitmap(width:120,height:512) { rect in
+                let ink = rgb(0.04,0.1,0.24)
+                rgb(0.94,0.94,0.93).setFill()
+                rect.fill()
+                (String(s.text.suffix(1)) as NSString).draw(at:CGPoint(x:31,y:395),withAttributes:[
+                    .font:NSFont.boldSystemFont(ofSize:96),.foregroundColor:ink])
+                ink.setFill()
+                CGRect(x:53,y:31,width:12,height:342).fill()
+                for i in 0..<16 {
+                    let y = 27+22*i
+                    let station = s.text.hasSuffix("1") ? i+1 : 16-i
+                    (station==11 ? rgb(0,0.53,0.76) : ink).setFill()
+                    NSBezierPath(ovalIn:CGRect(x:49,y:y,width:20,height:20)).fill()
+                    NSColor.white.setFill()
+                    NSBezierPath(ovalIn:CGRect(x:54,y:y+5,width:10,height:10)).fill()
+                    (String(format:"%02d",station) as NSString).draw(at:CGPoint(x:73,y:y-1),withAttributes:[
+                        .font:NSFont.boldSystemFont(ofSize:17),.foregroundColor:ink])
+                }
+            }
+        } else if s.text == "U11 entry arrow" || s.text == "U11 no entry" {
+            let entry = s.text == "U11 entry arrow"
+            m.diffuse.contents = bitmap(width:128,height:128) { rect in
+                (entry ? rgb(0.035,0.095,0.44) : .white).setFill()
+                rect.fill()
+                NSColor.white.setFill()
+                if entry {
+                    let arrow = NSBezierPath()
+                    arrow.move(to:CGPoint(x:16,y:65))
+                    for (x,y) in [(64,114),(112,65),(90,65),(90,20),(38,20),(38,65)] {
+                        arrow.line(to:CGPoint(x:x,y:y))
+                    }
+                    arrow.fill()
+                } else {
+                    rgb(0.76,0.042,0.12).setFill()
+                    NSBezierPath(ovalIn:rect.insetBy(dx:12,dy:12)).fill()
+                    NSColor.white.setFill()
+                    CGRect(x:22,y:53,width:84,height:22).fill()
+                }
+            }
+            m.emission.contents = m.diffuse.contents
+            m.emission.intensity = entry ? 0.5 : 0.12
         } else if s.text == "Pier caution" {
             m.diffuse.contents = bitmap(width:480,height:320) { rect in
                 rgb(0.96,0.83,0.29).setFill()
@@ -13521,10 +14512,12 @@ enum SceneBuilder {
             m.diffuse.contents = plazaDirectoryImage(plan:s.text=="Plaza site plan")
         } else if s.text == "館内案内  Hall Guide" {
             m.diffuse.contents = directoryImage(inbound:s.yaw<0)
-        } else if s.text.hasPrefix("U11 ") {
-            m.diffuse.contents = textImage(s.text,width:1536,height:160,background:rgb(0.035,0.105,0.24),color:.white)
-        } else if s.text == "2  新橋方面  Shimbashi" || s.text == "1  豊洲方面  Toyosu" {
-            m.diffuse.contents = textImage(s.text,width:1024,height:266,background:rgb(0.98,0.98,0.96),color:rgb(0.04,0.12,0.31))
+        } else if s.text.hasPrefix("U11 ") || s.text == "2  新橋方面  Shimbashi" || s.text == "1  豊洲方面  Toyosu" {
+            m.diffuse.contents = yurikamomeBoard(s.text)
+            if s.text == "U11 gate" {
+                m.emission.contents = m.diffuse.contents
+                m.emission.intensity = 0.61
+            }
         } else if s.text == "Women WC" || s.text == "Men WC" {
             let women = s.text == "Women WC"
             m.diffuse.contents = bitmap(width:256,height:256) { rect in
@@ -14906,7 +15899,7 @@ enum SceneBuilder {
                     center.position = SCNVector3(0.063,e.compactDoors ? 0 : -0.28,0)
                     node.addChildNode(center)
                 }
-                if e.yagura || e.rinkai {
+                if e.yagura || e.rinkai || e.u11 {
                     // Two inset panes in the moving landing assembly.
                     node.geometry = nil
                     let brushed = e.rinkai ? pbr(rgb(0.11,0.19,0.42),roughness:0.4,metalness:0.23)

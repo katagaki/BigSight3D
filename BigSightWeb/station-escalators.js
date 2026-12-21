@@ -3,22 +3,22 @@ import * as T from 'three'
 const pitch=.4
 const clamp=(v,limit)=>Math.max(0,Math.min(v,limit))
 
-function treadSurface(){
+function treadSurface(underCover=false){
  const canvas=document.createElement('canvas')
  canvas.width=1024
  canvas.height=384
  const ctx=canvas.getContext('2d')
- ctx.fillStyle='#24262b'
+ ctx.fillStyle=underCover?'#0b0b10':'#24262b'
  ctx.fillRect(0,0,1024,384)
  for(let i=0;i<1024;i+=8){
-  ctx.fillStyle='#4f5257'
+  ctx.fillStyle=underCover?'#1a1b21':'#4f5257'
   ctx.fillRect(i,0,4,384)
-  ctx.fillStyle='#7a7d80'
+  ctx.fillStyle=underCover?'#333238':'#7a7d80'
   ctx.fillRect(i,0,1,384)
  }
  ctx.fillStyle='#d19c1f'
  for(const x of [0,1012])ctx.fillRect(x,0,12,384)
- ctx.fillRect(0,377,1024,7)
+ ctx.fillRect(0,underCover?365:377,1024,underCover?19:7)
  const map=new T.CanvasTexture(canvas)
  map.colorSpace=T.SRGBColorSpace
  map.anisotropy=8
@@ -27,22 +27,21 @@ function treadSurface(){
 
 function guard(run,rise,side,material){
  const path=new T.Shape()
- const profile=(r,back)=>{
+ const edge=r=>{
+  const points=[]
   for(let i=0;i<=24;i++){
-   const a=Math.PI*(back ? 24-i : i)/24
-   const x=run+1.3+r*Math.sin(a),y=rise+.58-r*Math.cos(a)
-   if(i===0&&!back)path.moveTo(x,y)
-   else path.lineTo(x,y)
+   const a=Math.PI*i/24
+   points.push(new T.Vector2(run+1.3+r*Math.sin(a),rise+.58-r*Math.cos(a)))
   }
-  path.lineTo(run,rise+.58+r)
-  path.lineTo(0,.58+r)
+  points.push(new T.Vector2(run,rise+.58+r),new T.Vector2(0,.58+r))
   for(let i=0;i<=24;i++){
-   const a=Math.PI*(back ? 24-i : i)/24
-   path.lineTo(-1.3-r*Math.sin(a),.58+r*Math.cos(a))
+   const a=Math.PI*i/24
+   points.push(new T.Vector2(-1.3-r*Math.sin(a),.58+r*Math.cos(a)))
   }
+  return points
  }
- profile(.445,false)
- profile(.384,true)
+ path.setFromPoints([...edge(.445),...edge(.384).reverse()])
+ path.closePath()
  const panel=new T.Shape()
  panel.moveTo(-1.3,.16)
  panel.lineTo(0,.16)
@@ -97,14 +96,15 @@ function flight(ramp,lane,material){
  return {group,advance,steps,bounds}
 }
 
-export function stationEscalators(scene,ramps){
+export function stationEscalators(scene,ramps,elevated=false){
  const material={
   rubber:new T.MeshLambertMaterial({color:0x1c1e22}),
   glass:new T.MeshLambertMaterial({color:0x839697,transparent:true,opacity:.22,depthWrite:false}),
   tread:treadSurface()
  }
  const belts=ramps.map(s=>s[3]).filter(r=>r[6]>0)
- const lanes=belts.flatMap(r=>r[7] ? [flight(r,0,material)] : [flight(r,0,material),flight(r,1,material)])
+ const paired=elevated ? {...material,tread:treadSurface(true),rubber:new T.MeshLambertMaterial({color:0x2863ab})} : material
+ const lanes=belts.flatMap(r=>r[7] ? [flight(r,0,material)] : [flight(r,0,paired),flight(r,1,paired)])
  for(const lane of lanes)scene.add(lane.group)
  const frustum=new T.Frustum(),projection=new T.Matrix4()
  let elapsed=0
@@ -116,11 +116,11 @@ export function stationEscalators(scene,ramps){
   }
   let active=false
   for(const lane of lanes){
-   lane.group.visible=y<2&&Math.abs(z-lane.group.position.z)<16&&
+   lane.group.visible=(elevated ? y>=-1&&y<24 : y<2)&&Math.abs(z-lane.group.position.z)<16&&
     x>lane.bounds.min.x-60&&x<lane.bounds.max.x+60&&(!camera||frustum.intersectsBox(lane.bounds))
    if(!lane.group.visible)continue
    lane.advance(elapsed)
-   if(y<-.05 || (x>lane.bounds.min.x-5&&x<lane.bounds.max.x+5&&Math.abs(z-lane.group.position.z)<5))active=true
+   if((!elevated&&y<-.05) || (x>lane.bounds.min.x-5&&x<lane.bounds.max.x+5&&Math.abs(z-lane.group.position.z)<5))active=true
   }
   return active
  }

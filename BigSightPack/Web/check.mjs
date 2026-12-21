@@ -89,6 +89,7 @@ if (i >= 0) {
     }
     await session.streamer.loadAll(session.walker.eyePosition)
     session.update(0)
+    if (pose) session.renderer.camera.position = [pose.x, pose.y, pose.z]
     const target = device.createTexture({ size: [width, height], format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC })
     session.renderer.render(target.createView(), width, height)
     const row = Math.ceil(width * 4 / 256) * 256

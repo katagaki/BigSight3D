@@ -1877,7 +1877,7 @@ final class MeshBuilder {
 
     // Both rails are built looking along the direction of travel. The
     // centre divider on a paired flight carries two opposing belts.
-    func handBelts(start:V3, direction:P2, run:Float, rise:Float, paired:Bool,
+    func handBelts(start:V3, direction:P2, run:Float, rise:Float, paired:Bool, blue:Bool,
                    glass:MeshBuilder, trim:MeshBuilder) {
         let axis = V3(direction.x,0,direction.y)
         let across = V3(direction.y,0,-direction.x)
@@ -1903,7 +1903,8 @@ final class MeshBuilder {
                     let t = profile[(i+1)%profile.count]-profile[(i+profile.count-1)%profile.count]
                     let n = simd_normalize(across*t.y-normal*t.x)
                     push(center+across*profile[i].x+normal*profile[i].y,n)
-                    uvs[uvs.count-1] = CGPoint(x:CGFloat(j)/CGFloat(profile.count),y:CGFloat(distance))
+                    let u = CGFloat(j)/CGFloat(profile.count)
+                    uvs[uvs.count-1] = CGPoint(x:(blue ? 0.5 : 0)+0.5*u,y:CGFloat(distance))
                 }
                 if let previous {
                     for j in 0..<Int32(stride-1) {

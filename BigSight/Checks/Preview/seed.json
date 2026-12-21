@@ -1,4 +1,436 @@
 {
+  "u11-toyosu": {
+    "x": -175.28,
+    "y": 14.58,
+    "z": -177.34,
+    "yaw": 1.57,
+    "pitch": 0.229,
+    "fov": 29,
+    "closed": false
+  },
+  "u11-shimbashi": {
+    "x": -175.28,
+    "y": 14.58,
+    "z": -172.96,
+    "yaw": 1.57,
+    "pitch": 0.229,
+    "fov": 29,
+    "closed": false
+  },
+  "u11-return": {
+    "x": -183.46,
+    "y": 14.58,
+    "z": -173.12,
+    "yaw": -1.57,
+    "pitch": 0.18,
+    "fov": 33,
+    "closed": false
+  },
+  "u11-stop": {
+    "x": -173.5,
+    "y": 14.58,
+    "z": -172.84,
+    "yaw": 1.79,
+    "pitch": 0.11,
+    "fov": 40,
+    "closed": false
+  },
+  "u11-bridge": {
+    "x": -124,
+    "y": 7.21,
+    "z": -197.3,
+    "yaw": -1.57,
+    "pitch": 0.07,
+    "fov": 58,
+    "closed": false
+  },
+  "u11-guide": {
+    "x": -124.2,
+    "y": 7.21,
+    "z": -173.5,
+    "yaw": -1.57,
+    "pitch": -0.09,
+    "fov": 58,
+    "closed": false
+  },
+  "u11-frontier": {
+    "x": -89,
+    "y": 7.21,
+    "z": -196.5,
+    "yaw": -0.38,
+    "pitch": -0.04,
+    "fov": 58,
+    "closed": false
+  },
+  "u11-up": {
+    "x": -159.1,
+    "y": 7.23,
+    "z": -175.15,
+    "yaw": 1.571,
+    "pitch": 0.12,
+    "fov": 70,
+    "closed": false
+  },
+  "u11-down": {
+    "x": -179.2,
+    "y": 14.63,
+    "z": -175.15,
+    "yaw": -1.571,
+    "pitch": -0.34,
+    "fov": 65,
+    "closed": false
+  },
+  "u11-car": {
+    "x": -178.4,
+    "y": 14.62,
+    "z": -175.15,
+    "yaw": 1.571,
+    "pitch": 0.19,
+    "fov": 67,
+    "closed": false
+  },
+  "u11-rail": {
+    "x": -159.85,
+    "y": 14.61,
+    "z": -177.42,
+    "yaw": 1.21,
+    "pitch": -0.12,
+    "fov": 67,
+    "closed": false
+  },
+  "u11-ride": {
+    "x": -169.2,
+    "y": 11.0,
+    "z": -175.82,
+    "yaw": -1.571,
+    "pitch": -0.38,
+    "fov": 65,
+    "closed": false
+  },
+  "u11-cab": {
+    "x": -210.4,
+    "y": 14.22,
+    "z": -169.8,
+    "yaw": -1.57,
+    "pitch": -0.066,
+    "fov": 50,
+    "closed": false
+  },
+  "u11-nose": {
+    "x": -149.35,
+    "y": 14.36,
+    "z": -167.62,
+    "yaw": 1.13,
+    "pitch": -0.08,
+    "fov": 51,
+    "closed": false
+  },
+  "u11-end": {
+    "x": -126,
+    "y": 14.45,
+    "z": -180.32,
+    "yaw": 1.57,
+    "pitch": -0.02,
+    "fov": 52,
+    "closed": false
+  },
+  "u11-west": {
+    "x": -233,
+    "y": 14.47,
+    "z": -169.73,
+    "yaw": -1.57,
+    "pitch": 0.0,
+    "fov": 55,
+    "closed": false
+  },
+  "u11-ariake": {
+    "x": -156.65,
+    "y": 14.62,
+    "z": -175.7,
+    "yaw": 0,
+    "pitch": 0.165,
+    "fov": 54,
+    "closed": false
+  },
+  "u11-aomi": {
+    "x": -165.39,
+    "y": 14.62,
+    "z": -174.38,
+    "yaw": 3.14159,
+    "pitch": 0.18,
+    "fov": 55,
+    "closed": false
+  },
+  "u11-seat": {
+    "x": -152.02,
+    "y": 14.62,
+    "z": -173.79,
+    "yaw": 1.07,
+    "pitch": -0.34,
+    "fov": 76,
+    "closed": false
+  },
+  "u11-roof": {
+    "x": -178.6,
+    "y": 55,
+    "z": -174.65,
+    "yaw": 0,
+    "pitch": -1.56,
+    "fov": 64,
+    "closed": false
+  },
+  "u11-span": {
+    "x": -111,
+    "y": 23.2,
+    "z": -165.8,
+    "yaw": 1.328,
+    "pitch": -0.28,
+    "fov": 52,
+    "closed": false
+  },
+  "u11-glass": {
+    "x": -155.53,
+    "y": 14.62,
+    "z": -177.53,
+    "yaw": 0,
+    "pitch": -0.17,
+    "fov": 55,
+    "closed": false
+  },
+  "u11-shop": {
+    "x": -128.07,
+    "y": 7.13,
+    "z": -176,
+    "yaw": 0.63,
+    "pitch": 0.042,
+    "fov": 64,
+    "closed": false
+  },
+  "u11-monitor": {
+    "x": -129.08,
+    "y": 7.13,
+    "z": -172.88,
+    "yaw": 1.79,
+    "pitch": 0.26,
+    "fov": 54,
+    "closed": false
+  },
+  "u11-shared": {
+    "x": -192.32,
+    "y": 7.11,
+    "z": -177.16,
+    "yaw": 0.19,
+    "pitch": -0.13,
+    "fov": 64,
+    "closed": false
+  },
+  "u11-reader": {
+    "x": -133.8,
+    "y": 7.11,
+    "z": -175.3,
+    "yaw": 1.55,
+    "pitch": -0.27,
+    "fov": 56,
+    "closed": false
+  },
+  "u11-cove": {
+    "x": -168.9,
+    "y": 7.11,
+    "z": -177.61,
+    "yaw": 1.37,
+    "pitch": -0.035,
+    "fov": 58,
+    "closed": false
+  },
+  "u11-renewal": {
+    "x": -127.9,
+    "y": 7.17,
+    "z": -176.1,
+    "yaw": 1.639,
+    "pitch": -0.044,
+    "fov": 52,
+    "closed": false
+  },
+  "u11-lockers": {
+    "x": -144.06,
+    "y": 7.1,
+    "z": -175.49,
+    "yaw": 2.72,
+    "pitch": -0.12,
+    "fov": 59,
+    "closed": false
+  },
+  "u11-passage": {
+    "x": -161,
+    "y": 7.1,
+    "z": -177.28,
+    "yaw": 1.535,
+    "pitch": -0.082,
+    "fov": 58,
+    "closed": false
+  },
+  "u11-waterfront": {
+    "x": -151.28,
+    "y": 1.58,
+    "z": -195.48,
+    "yaw": -3.04,
+    "pitch": -0.035,
+    "fov": 71,
+    "closed": false
+  },
+  "u11-street": {
+    "x": -156.454,
+    "y": 1.641,
+    "z": -196,
+    "yaw": -1.7882,
+    "pitch": 0.2261,
+    "fov": 54.573,
+    "closed": false
+  },
+  "u11-street-2a": {
+    "x": -154.25,
+    "y": 1.61,
+    "z": -156.65,
+    "yaw": -1.55,
+    "pitch": 0.236,
+    "fov": 57,
+    "closed": false
+  },
+  "u11-elevation": {
+    "x": -149,
+    "y": 1.6,
+    "z": -201,
+    "yaw": 2.385,
+    "pitch": 0.269,
+    "fov": 53,
+    "closed": false
+  },
+  "u11-threshold": {
+    "x": -138,
+    "y": 2.81,
+    "z": -196.7,
+    "yaw": 1.57,
+    "pitch": -0.16,
+    "fov": 57,
+    "closed": false
+  },
+  "u11-machines": {
+    "x": -130.4,
+    "y": 7.14,
+    "z": -171.36,
+    "yaw": 1.88,
+    "pitch": -0.05,
+    "fov": 66,
+    "closed": false
+  },
+  "u11-office": {
+    "x": -131.5,
+    "y": 7.13,
+    "z": -175.8,
+    "yaw": 1.98,
+    "pitch": -0.045,
+    "fov": 61,
+    "closed": false
+  },
+  "u11-portal": {
+    "x": -168,
+    "y": 7.12,
+    "z": -177.32,
+    "yaw": 1.29,
+    "pitch": -0.025,
+    "fov": 64,
+    "closed": false
+  },
+  "u11-photo": {
+    "x": -151.96,
+    "y": 14.48,
+    "z": -175.15,
+    "yaw": 1.552,
+    "pitch": -0.015,
+    "fov": 51.938,
+    "closed": false
+  },
+  "u11-turn": {
+    "x": -191,
+    "y": 7.18,
+    "z": -172.05,
+    "yaw": 1.57,
+    "pitch": 0.19,
+    "fov": 66,
+    "closed": false
+  },
+  "u11-stair": {
+    "x": -188,
+    "y": 14.58,
+    "z": -175.15,
+    "yaw": 1.5708,
+    "pitch": -0.33,
+    "fov": 66,
+    "closed": false
+  },
+  "u11-gate": {
+    "x": -128,
+    "y": 7.18,
+    "z": -175.15,
+    "yaw": 1.570796,
+    "pitch": 0.06,
+    "fov": 68,
+    "closed": false
+  },
+  "u11-platform": {
+    "x": -154,
+    "y": 14.58,
+    "z": -177.5,
+    "yaw": 1.72,
+    "pitch": 0.1,
+    "fov": 67,
+    "closed": false
+  },
+  "u11-hall": {
+    "x": -159,
+    "y": 7.18,
+    "z": -177.9,
+    "yaw": 1.68,
+    "pitch": 0.06,
+    "fov": 68,
+    "closed": false
+  },
+  "u11-entry": {
+    "x": -120.98,
+    "y": 7.18,
+    "z": -175,
+    "yaw": 1.57,
+    "pitch": 0.13,
+    "fov": 64,
+    "closed": false
+  },
+  "u11-outside": {
+    "x": -144,
+    "y": 2,
+    "z": -129,
+    "yaw": 0.62,
+    "pitch": 0.19,
+    "fov": 64,
+    "closed": false
+  },
+  "u11-island": {
+    "x": -155.94,
+    "y": 14.58,
+    "z": -175.15,
+    "yaw": 1.5708,
+    "pitch": 0.09,
+    "fov": 64,
+    "closed": false
+  },
+  "u11-lift": {
+    "x": -178.1,
+    "y": 7.18,
+    "z": -175.15,
+    "yaw": 1.57,
+    "pitch": 0.05,
+    "fov": 64,
+    "closed": false
+  },
   "south-step-approach": {
     "x": -99,
     "y": 16.58,

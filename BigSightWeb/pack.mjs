@@ -134,12 +134,52 @@ function emitChunk(parts, matId, ids, a, n) {
   return chunks
 }
 
+// Kilometre-wide ground triangles can hide pavement at shallow viewing angles.
+function groundMesh(data, n, indices) {
+  const points = Array.from({length:n}, (_, i) => [
+    ...data.subarray(i*3, i*3+3),
+    ...data.subarray(n*3+i*3, n*3+i*3+3),
+    ...data.subarray(n*6+i*2, n*6+i*2+2)
+  ])
+  const ids = [], midpoints = new Map()
+  function span(a, b) {
+    return Math.max(Math.abs(points[a][0]-points[b][0]), Math.abs(points[a][2]-points[b][2]))
+  }
+  function append(a, b, c) {
+    const ab = span(a,b), bc = span(b,c), ca = span(c,a)
+    if (Math.max(ab,bc,ca) <= 80 || points[a][4] < 0.9) {
+      ids.push(a, b, c)
+      return
+    }
+    if (bc > ab && bc >= ca) [a,b,c] = [b,c,a]
+    else if (ca > ab) [a,b,c] = [c,a,b]
+    const m = midpoint(a, b)
+    append(a, m, c)
+    append(m, b, c)
+  }
+  function midpoint(a, b) {
+    const key = Math.min(a,b) + ':' + Math.max(a,b)
+    if (!midpoints.has(key)) {
+      midpoints.set(key, points.length)
+      points.push(points[a].map((v,i) => (v+points[b][i])/2))
+    }
+    return midpoints.get(key)
+  }
+  for (let i=0; i<indices.length; i+=3) append(indices[i],indices[i+1],indices[i+2])
+  const vertices = new Float32Array(points.length*8)
+  points.forEach((p,i) => {
+    vertices.set(p.slice(0,3), i*3)
+    vertices.set(p.slice(3,6), points.length*3+i*3)
+    vertices.set(p.slice(6), points.length*6+i*2)
+  })
+  return [ids, vertices, points.length]
+}
+
 let total = 0
 for (let m = 0; m < world.mats.length; m++) {
   const buf = fs.readFileSync('raw/' + m), n = buf.readUInt32LE(0)
   const a = new Float32Array(buf.buffer, buf.byteOffset + 4, n * 8)
   const idx = new Uint32Array(buf.buffer, buf.byteOffset + 4 + n * 32, (buf.length - 4 - n * 32) / 4)
-  total += idx.length / 3
   const groups = new Map()
   const detail = world.mats[m].name !== 'rinkaiLetter'
   for (let i = 0; i < idx.length; i += 3) {
@@ -158,7 +198,10 @@ for (let m = 0; m < world.mats.length; m++) {
   for (const [key, ids] of groups) {
     if (!tiles.has(key)) tiles.set(key, { count: 0, parts: [] })
     const entry = tiles.get(key)
-    entry.count += emitChunk(entry.parts, m, ids, a, n)
+    const mesh = key === 'base' && world.mats[m].name === 'ground'
+      ? groundMesh(a, n, ids) : [ids, a, n]
+    total += mesh[0].length / 3
+    entry.count += emitChunk(entry.parts, m, ...mesh)
   }
 }
 

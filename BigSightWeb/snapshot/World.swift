@@ -37,6 +37,7 @@ enum Mat: Int, CaseIterable {
     case rinkaiGuides, rinkaiQueue1, rinkaiQueue2, rinkaiWomen, rinkaiSlats, rinkaiCove, rinkaiVent, rinkaiStuds, rinkaiAccent, rinkaiWave, rinkaiStripe, rinkaiBlue, rinkaiShell, rinkaiShopGlass, rinkaiGlazing, rinkaiFarGlass, rinkaiStrap, rinkaiJamb, rinkaiPriorityGrip, rinkaiUpholstery, rinkaiPrioritySeat, rinkaiCabWindow
     case rinkaiBarrier, rinkaiStopPlate, rinkaiSill, rinkaiCabinetBase, rinkaiLetter, rinkaiMullion, rinkaiArchRed, rinkaiSoffitTrim
     case rinkaiPaidFloor, rinkaiPaidGuides, rinkaiPaidStuds, stationApron
+    case u11Floor, u11Ceiling, u11Pink, u11Blue, u11Glass, u11Studs, u11Bench, u11Stone, u11CabGlass, u11Skylight, u11Enamel, u11Rib, u11Sash, u11Screen, u11ShadePane, u11Pavers, u11StreetGlass, u11BinInterior, u11BinLid, u11BenchCap, u11GateSteel, u11GateBlack, u11Soffit, u11Crate, u11StoreGlass, u11Locker, u11Pier, u11Underside, u11Cladding, u11Portal, u11Bridge, u11Road, u11Step, u11ExitGlass
 }
 
 enum SidePortal {
@@ -204,7 +205,8 @@ final class Elevator {
     static let rinkaiDoorWidth:Float = 1.18
     static let yaguraGroundWidth:Float = 0.9
     var yagura = false
-    var compactDoors: Bool { parkingCar || shipTerminal || southArrival || westArrival || rinkai || yagura || southHall != nil }
+    var u11 = false
+    var compactDoors: Bool { parkingCar || shipTerminal || southArrival || westArrival || rinkai || yagura || u11 || southHall != nil }
     var parkingCar = false
     var bankNumber: Int?
     var half: Float = 4.5
@@ -745,6 +747,8 @@ final class World {
     var signs: [Sign] = []
     var teleports: [Teleport] = []
     var galleryScreens: [(P2,P2,P2)] = []
+    var u11Wheels: [V3] = []
+    var u11CabFaces: [(V3,V3,V3,V3,Mat)] = []
     var bridgeFaces: [(V3,V3,V3,V3,Mat)] = []
     var eventSkylights: [(V3,V3,V3)] = []
     var westApproachPanels: [(V3,V3,V3,Mat)] = []
@@ -872,7 +876,7 @@ final class World {
             let back = min(run,front+tread)
             let top = base+rise*Float(i+1)
             prism(band(front,back),hollow ? top-0.3 : base,top,finish,solid:false)
-            prism(band(front-0.004,front+grip),top-returnDepth,top+0.004,finish == .yaguraStep ? .yaguraGrip : .dark,solid:false)
+            prism(band(front-0.004,front+grip),top-returnDepth,top+0.004,finish == .yaguraStep ? .yaguraGrip : (finish == .u11Step ? .u11GateBlack : .dark),solid:false)
         }
         guard standardRails else { return }
         let lanes = max(1, Int((width / 7.5).rounded(.up)))

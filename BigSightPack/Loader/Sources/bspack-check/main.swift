@@ -243,6 +243,7 @@ if let i = arguments.firstIndex(of: "--render"), i + 1 < arguments.count {
         }
         try session.streamer.loadAll(eye: session.walker.eyePosition)
         session.update(dt: 0)
+        if let pose = poses[name] { session.renderer.camera.position = SIMD3(pose.x, pose.y, pose.z) }
         let buffer = queue.makeCommandBuffer()!
         session.renderer.render(commandBuffer: buffer, target: target)
         buffer.commit()

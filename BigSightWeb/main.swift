@@ -78,9 +78,10 @@ scene.rootNode.enumerateChildNodes { node,_ in
  guard let g=node.geometry as? SCNPlane, let m=g.firstMaterial else {return}
  autoreleasepool {
  let t=node.worldTransform
+ let u11 = (-205 ... -146).contains(t.m43) && (-213 ... -120).contains(t.m41)
  let station = (-570 ... -514).contains(t.m43) && (-13 ... 194).contains(t.m41)
  let promenade = (-374 ... -342).contains(t.m43) && (31 ... 38).contains(t.m41)
- var s=material(m,"sign",limit:station ? 4096 : (promenade ? 1536 : 384))
+ var s=material(m,"sign",limit:station ? 4096 : (u11 ? 2340 : (promenade ? 1536 : 384)))
  s["matrix"]=[t.m11,t.m12,t.m13,t.m14,t.m21,t.m22,t.m23,t.m24,t.m31,t.m32,t.m33,t.m34,t.m41,t.m42,t.m43,t.m44]
  if m.name == "Rinkai operator mark" { s["blend"]=true }
  s["size"]=[g.width,g.height]
@@ -116,9 +117,9 @@ func liftParts(_ name:String) -> [[String:Any]] {
  return parts(node)
 }
 let lifts:[[String:Any]] = w.elevators.enumerated().compactMap { i,e in
- guard e.rinkai || e.yagura else { return nil }
+ guard e.rinkai || e.yagura || e.u11 || e.center == P2(-46.1,-117.8) else { return nil }
  let name="elevator-\(i)"
- return ["center":[e.center.x,e.center.y],"half":e.half,"stops":e.stops,"car":e.car,"barriers":e.barriers,
+ return ["doorHeight":e.compactDoors ? 2.13 : 3.0,"center":[e.center.x,e.center.y],"half":e.half,"stops":e.stops,"car":e.car,"barriers":e.barriers,
          "cabin":liftParts(name),"doors":e.stops.indices.map { liftParts(name+"-door-"+String($0)) }]
 }
 let flapMaterials = SceneBuilder.flapMaterials()

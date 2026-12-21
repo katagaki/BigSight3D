@@ -1131,39 +1131,268 @@ walk("car park 5F -> South 4F gallery", from: V3(-80, World.upper, 404), [(-94,4
 walk("car park 2F -> South 2F", from: V3(-80, World.deck, 404), [(-96, 404), (-96.7, 393), (-96.05, 390.8), (-94, 389.6), (-94, 385)], expectY: World.deck, area: "South Concourse 2F")
 for side:Float in [-1,1] {
     let lane = Float(-175.15)+side*2.38
+    let seats = world.beams.filter { $0.mat == .u11Bench && ($0.p0.z+175.15)*side>0 }
+    verify(seats.count==3 && seats.allSatisfy { $0.p1.y>$0.p0.y && abs($0.p0.z+175.15)<0.2 },
+           "U11 three inclined seat backs on side \(side)")
+    let shells = world.bridgeFaces.filter { $0.4 == .u11Bench && ($0.0.z+175.15)*side>0 }
+    verify(shells.count == 18 && shells.allSatisfy { f in
+        simd_cross(f.1-f.0,f.2-f.0).y > 0
+    } && seats.allSatisfy { seat in
+        shells.contains { f in simd_distance((f.0+f.3)/2,seat.p0)<0.001 }
+    },"U11 curved seat surfaces meet the three backs on side \(side)")
+    let caps = world.bridgeFaces.filter { $0.4 == .u11BenchCap && ($0.0.z+175.15)*side>0 }
+    verify(caps.count == 48 && caps.filter { abs($0.0.x-$0.2.x)<0.001 }.count == 24,
+           "U11 closed metal backrest caps on side \(side)")
+    let liners = world.bridgeFaces.filter { f in
+        f.4 == .u11BinInterior && (f.0.z+175.15)*side>0 && abs(f.0.y-f.2.y)<0.001 && abs(f.0.x-f.2.x)>0.4
+    }
+    verify(liners.count==3 && liners.allSatisfy { $0.0.y>13.66 && $0.0.y<13.67 },
+           "U11 bin liners above the cabinet tops on side \(side)")
+    let cutouts = world.bridgeFaces.filter { f in
+        f.4 == .u11BinInterior && (f.0.z+175.15)*side>0 && f.0.y-f.3.y>0.1
+    }
+    for (name,count) in [("U11 cans",48),("U11 paper",24),("U11 waste",24)] {
+        let labels = world.signs.filter { $0.text==name && ($0.pos.z+175.15)*side>0 }
+        verify(labels.count == 1 && labels.allSatisfy { label in
+            cutouts.filter { abs($0.0.x-label.pos.x)<0.2 }.count == count &&
+            world.signs.contains { $0.text==name+" ja" && $0.yaw==label.yaw && abs($0.pos.x-label.pos.x)<0.001 }
+        },"\(name) recessed openings and bilingual labels on side \(side)")
+    }
+    if side > 0 {
+        let hangers = world.prisms.filter { item in
+            item.mat == .steel && item.y1 > 17 && item.y0 < 16.75 &&
+            item.pts.allSatisfy { (-207 ... -151.6).contains($0.x) && abs($0.y+175.15)<1.2 }
+        }
+        verify(hangers.count == 10 && hangers.allSatisfy { item in
+            let r = item.pts.reduce(Float(0)) { $0+$1.y+175.15 } / Float(item.pts.count)
+            return abs(item.y1-(17.32-0.019*r*r))<0.001
+        },"U11 stair, lamp and lift hangers terminate at the roof soffit")
+    }
+    let glazing = world.beams.filter { $0.mat == .u11Skylight && ($0.p0.z+175.15)*side>0 }
+    let apertures = Dictionary(grouping:glazing,by:{ $0.p1.x })
+    let centers = apertures.keys.sorted()
+    verify(centers.count == 11 && zip(centers,centers.dropFirst()).allSatisfy { abs($1-$0-4.4)<0.001 } &&
+           apertures.values.allSatisfy { pair in
+               pair.count==2 && pair[0].p1==pair[1].p1 && abs(pair[0].p0.z-pair[1].p0.z)==2 &&
+               pair.allSatisfy { abs($0.width-1.84)<0.001 && $0.p1.y>$0.p0.y }
+           },"U11 eleven separate skylights on side \(side)")
+    let braces = world.beams.filter {
+        $0.mat == .portalRod && abs($0.p0.y-15.48)<0.001 && abs(($0.p0.z+175.15)*side-3.08)<0.001
+    }
+    verify(glazing.allSatisfy { pane in
+        [-0.5,0.5].allSatisfy { (offset:Float) in
+            let corner = pane.p0+V3(offset*pane.width,-0.37,0)
+            return braces.contains { abs($0.p0.x-pane.p0.x)<0.001 && simd_distance($0.p1,corner)<0.001 }
+        }
+    },"U11 column braces meet all skylight corner sockets on side \(side)")
     walk("U11 full boarding aisle",from:V3(-206,13,lane),[(-152.5,lane)],expectY:13,area:"Platform",worldSpace:true)
     walk("U11 screen wall",from:V3(-186.3,13,lane),[(-186.3,lane+side*2.5)],barrier:true,expectY:13,area:"Platform",worldSpace:true)
     verify(!world.prisms.contains { item in
         item.mat == .rail && abs(item.y1-14.12)<0.005 &&
-        item.pts.contains { abs($0.y+175.15-side*3.75)<0.2 } && abs(Poly.area(item.pts))>3
+        item.pts.contains { abs($0.y+175.15-side*4.46)<0.2 } && abs(Poly.area(item.pts))>3
     },"No extra deck rail along platform screens \(side)")
+    let track = side > 0 ? "2" : "1"
+    let displays = world.signs.filter { $0.text.hasPrefix("U11 departures ") && ($0.pos.z+175.15)*side>0 }
+    let clocks = world.signs.filter { $0.text=="U11 clock" && ($0.pos.z+175.15)*side>0 }
+    verify(displays.count == 2 && clocks.count == 2 && displays.allSatisfy { display in
+        let facing = sin(display.yaw)
+        let end = facing*side>0 ? "left" : "right"
+        return display.text == "U11 departures "+track+" "+end && display.pos.y > 15.3 &&
+            abs(display.pos.x+178.7)<0.15 && clocks.contains { clock in
+                abs(clock.pos.x-display.pos.x)<0.04 && clock.yaw == display.yaw &&
+                (display.pos.z-clock.pos.z)*side>(display.width+clock.width)/2
+            }
+    } && sin(displays[0].yaw)*sin(displays[1].yaw) < -0.99,
+    "U11 track "+track+" displays and clocks face both approaches")
+    let markers = world.signs.filter { $0.text=="U11 emergency "+track }
+    verify(markers.count==3 && markers.allSatisfy { ($0.pos.z+175.15)*side>2.8 && abs($0.pos.x+176.4)<0.25 },
+           "U11 emergency marker on track "+track)
     let pads = world.prisms.filter { p in
-        p.mat == .safetyYellow && abs(p.y1-13.08)<0.001 && abs(Poly.area(p.pts)-0.85)<0.01 &&
-        p.pts.allSatisfy { abs($0.y+175.15-side*3.2)<0.27 }
+        p.mat == .u11Studs && abs(p.y1-13.08)<0.001 && abs(Poly.area(p.pts)-1.58*0.48)<0.01 &&
+        p.pts.allSatisfy { abs($0.y+175.15-side*3.11)<0.25 } &&
+        p.pts.contains { abs($0.y+175.15-side*2.72)<=0.15 }
     }
     verify(pads.count == 12,"U11 two boarding positions per car on side \(side)")
-    let strips = world.prisms.filter { p in
-        p.mat == .light && abs(p.y1-12.18)<0.002 &&
-        p.pts.allSatisfy { $0.x > -201 && $0.x < -164 && (1.64...3.61).contains(($0.y+175.15)*side) }
+    let doors = pads.map { pad in pad.pts.reduce(Float(0)) { $0+$1.x }/4 }.sorted(by:>)
+    if doors.count == 12 {
+        if side > 0 {
+            let runningStrips = world.prisms.filter { strip in
+                strip.mat == .asphalt && abs(strip.y1-12.21)<0.001 && strip.pts.allSatisfy { $0.y > -175.15 }
+            }
+            verify(world.u11Wheels.count == 24 && doors.allSatisfy { door in
+                let wheels = world.u11Wheels.filter { abs($0.x-door)<0.001 }
+                return wheels.count == 2 && wheels.allSatisfy { wheel in
+                    runningStrips.contains { strip in
+                        abs(strip.y1+0.31-wheel.y)<0.001 && Poly.contains(strip.pts,P2(wheel.x,wheel.z))
+                    }
+                }
+            },"U11 every axle meets both running strips at a boarding position")
+        }
+        let kickPlates = world.prisms.filter { item in
+            item.mat == .u11Sash && abs(item.y1-13.674)<0.001 &&
+            item.pts.allSatisfy { abs(($0.y+175.15)*side-4.46)<0.06 }
+        }
+        verify(kickPlates.count == 24 && kickPlates.allSatisfy { item in
+            item.pts.allSatisfy { point in doors.allSatisfy { abs($0-point.x)>0.81 } }
+        },"U11 fixed screen panels clear every boarding opening on side \(side)")
+        let labels = world.signs.filter {
+            $0.text.hasPrefix("U11 door ") && ($0.pos.z+175.15)*side>0
+        }.sorted { $0.pos.x>$1.pos.x }
+        let aligned = zip(labels,doors).enumerated().allSatisfy { index,pair in
+            let (label,door) = pair
+            return label.text == "U11 door "+String(index/2+1)+" "+String(index%2+1) &&
+                abs(label.pos.x-door)<0.65 && abs((label.pos.z+175.15)*side-4.41)<0.03 &&
+                cos(label.yaw)*side < -0.99
+        }
+        verify(labels.count == 12 && aligned,"U11 car and door sequence from the Toyosu end on side \(side)")
+        let warnings = world.signs.filter { $0.text == "U11 door-warning" && ($0.pos.z+175.15)*side>0 }
+        verify(warnings.count == 12 && labels.allSatisfy { label in
+            warnings.contains { warning in
+                guard let height = warning.height, let labelHeight = label.height else { return false }
+                let fits = warning.pos.y+height/2 < label.pos.y-labelHeight/2
+                return fits && abs(warning.pos.x-label.pos.x)<0.001 && warning.yaw==label.yaw
+            }
+        },"U11 warning below each door number on side \(side)")
+        let boards = world.signs.filter { $0.text.hasPrefix("U11 next ") && ($0.pos.z+175.15)*side>0 }
+        let stop = side>0 ? "U11 next U10" : "U11 next U12"
+        verify(boards.count == 6 && boards.allSatisfy { $0.text == stop && cos($0.yaw)*side < -0.99 },
+               "U11 next station on side \(side)")
+        let access = world.solids.filter { $0.isRamp && abs($0.rampYB-13)<0.01 && abs($0.rampB.y+175.15)<0.01 }
+        for (index,name) in [(4,"escalator"),(6,"lift"),(8,"stair")] {
+            let near: (Float) -> Bool = { abs($0-doors[index])<2.2 }
+            let match = index == 6 ? world.elevators.contains { near($0.door.x) && abs($0.door.y+175.15)<0.01 } :
+                access.contains { near($0.rampB.x) && ($0.conveyor != 0) == (index == 4) }
+            verify(match,"U11 \(name) by car \(index/2+1) door 1 on side \(side)")
+        }
     }
-    verify(strips.count == 6,"U11 ceiling lights stay under platform slab \(side)")
+    for end:Float in [-212,-145.6] {
+        let rails = world.ribbons.filter { strip in
+            guard strip.mat == .asphalt, abs(strip.y-12.21)<0.001, let first = strip.line.first else { return false }
+            return abs(first.x-end)<0.01 && (first.y+175.15)*side>0
+        }
+        let far:Float = end < -200 ? -291.45 : -39.9
+        let track:Float = end < -200 ? -174.7+side*2.1 : -175.45+side*2.25
+        let ordered = rails.sorted { $0.line[0].y<$1.line[0].y }
+        let joined = ordered.count == 2 && ordered.enumerated().allSatisfy { i,strip in
+            let offset:Float = i==0 ? -0.85 : 0.85
+            let start = P2(end,-175.15+side*5.9+offset)
+            guard let last = strip.line.last else { return false }
+            return simd_distance(strip.line[0],start)<0.01 && simd_distance(last,P2(far,track+offset))<0.01 &&
+                zip(strip.line,strip.line.dropFirst()).allSatisfy { abs($0.y-$1.y)<0.4 && abs($0.x-$1.x)<3.5 }
+        }
+        verify(joined,"U11 paired running strips at end \(end) on side \(side)")
+    }
+    let strips = world.prisms.filter { p in
+        p.mat == .light && abs(p.y1-(d+3.54))<0.002 &&
+        p.pts.allSatisfy { $0.x > -194.5 && $0.x < -161.4 && (2.98...3.14).contains(($0.y+175.15)*side) }
+    }
+    verify(strips.count == 9 && strips.allSatisfy { lamp in
+        world.prisms.contains { ceiling in
+            ceiling.mat == .u11Ceiling && abs(ceiling.y0-lamp.y1)<0.002 &&
+            lamp.pts.allSatisfy { Poly.contains(ceiling.pts,$0) }
+        }
+    },"U11 nine fixtures meet the concourse ceiling on side \(side)")
 }
+verify(world.elevators.contains { lift in
+    lift.u11 && lift.compactDoors && lift.stops == [d,13] && lift.barriers.count==2 && lift.barriers.allSatisfy { index in
+        let barrier = world.solids[index]
+        return simd_distance(barrier.hi-barrier.lo,P2(0.24,1.56))<0.001
+    }
+},"U11 lift barrier fits the opening")
+for (name,side) in [("U11 enter",Float(1)),("U11 closed",Float(-1))] {
+    let indicators = world.signs.filter { $0.text==name }
+    verify(indicators.count==2 && indicators.allSatisfy {
+        ($0.pos.z+175.15)*side*($0.pos.y>13 ? -1 : 1)>1.25
+    },"U11 landing markers "+name)
+}
+verify(world.signs.contains { sign in
+    sign.text=="U11 gate" && simd_distance(P2(sign.pos.x,sign.pos.z),P2(-136.8,-175.5))<0.25
+},"U11 gate header aligns with the mapped ticket barrier")
+walk("U11 deck to extended concourse",from:V3(-123.5,d,-175),
+     [(-128.5,-175),(-140,-175),(-158,-175)],expectY:d,area:"Station",worldSpace:true)
+walk("U11 street to terminal deck",from:V3(-42.84,0.24,-114.92),
+     [(-42.84,-117.8),(-46.1,-117.8)],wait:6,expectY:d,area:"Terminal Lift",worldSpace:true,tolerance:0.22)
+walk("U11 step-free deck to wide gate",from:nil,
+     [(-42.84,-117.8),(-42.84,-100),(-46.8,-99.5),(-97.6,-152.5),(-123.5,-152.5),(-123.5,-175),
+      (-127.85,-175),(-129.5,-171.69),(-138.7,-171.69)],expectY:d,area:"Station",worldSpace:true,tolerance:0.25)
+walk("U11 wide gate to island by lift",from:nil,
+     [(-139.5,-172.65),(-179,-172.65),(-179,-175.15),(-183.2,-175.15)],wait:8,expectY:13,area:"Platform",worldSpace:true)
+walk("U11 return lift to wide gate",from:nil,[(-179,-175.15),(-183.2,-175.15)],wait:6,expectY:d,area:"Station",worldSpace:true)
+walk("U11 step-free return to street",from:nil,
+     [(-179,-175.15),(-179,-172.65),(-139.5,-172.65),(-138.7,-171.69),(-129.5,-171.69),(-127.85,-175),
+      (-123.5,-175),(-123.5,-152.5),(-97.6,-152.5),(-46.8,-99.5),(-42.84,-100),(-42.84,-117.8),(-46.1,-117.8)],
+     wait:6,expectY:0.24,area:"Terminal Lift",worldSpace:true,tolerance:0.22)
+walk("U11 1B to Ariake Frontier",from:V3(-128,d,-175),
+     [(-123.5,-175),(-123.5,-197.4),(-85.2,-197.4),(-85.2,-205.5)],expectY:d,area:"Ariake Frontier Link",worldSpace:true)
+walk("U11 Frontier entrance limit",from:nil,[(-85.2,-209)],barrier:true,expectY:d,area:"Ariake Frontier Link",worldSpace:true)
+walk("U11 Frontier return to tactile map",from:nil,
+     [(-85.2,-197.4),(-123.5,-197.4),(-123.5,-173.5),(-121.05,-173.5)],expectY:d,area:"Station Walkway",worldSpace:true,tolerance:0.23)
+walk("U11 tactile map barrier",from:nil,[(-119,-173.5)],barrier:true,expectY:d,area:"Station Walkway",worldSpace:true)
 walk("platform->gates->plaza->entrance hall", from: V3(-204, 13, -177.7),
      [(-177, -177.7), (-176, -175.9), (-161, -175.9), (-158, -175.1), (-153, -175.1), (-123.5, -175), (-123.5, -154),
       (-110, -152.6), (-97.6, -152.5), (-46.8, -99.5), (-25, -80), (-21, -70.2), (0.6, -70.2), (0.6, -53), (0, -50), (0, -30), (21, -14), (33, -9.15), (43, -9.15), (56, -4), (100, -4)], expectY: d, area: "Entrance Hall")
-walk("concourse->stairs->platform", from: V3(-150, d, -175), [(-153, -175.1), (-158, -175.1), (-170, -182), (-179, -182), (-179, -175.15), (-198.3, -175.15), (-198.3, -177.6)],
-     expectY: 13, area: "Platform")
+walk("concourse->stairs->platform", from: V3(-130.5,d,-175), [(-133.5,-175.1),(-138.5,-175.1),(-161,-172.05),(-193,-172.05),
+     (-201.3,-172.05),(-201.3,-175.15),(-189,-175.15),(-189,-177.6)],expectY:13,area:"Platform")
 for (exit,z,side) in [("2A",Float(-153.5),Float(1)),("1A",-196.7,-1)] {
+    let panels = world.bridgeFaces.filter { f in
+        f.4 == .u11Rib && abs(f.0.z-z-side*0.93)<2.17 && f.0.x >= -145 && f.0.x <= -126.48
+    }
+    verify(panels.count == 60 && panels.allSatisfy { f in
+        simd_cross(f.1-f.0,f.2-f.0).y > 0
+    },exit+" six opaque vaulted roof bays")
+    let panes = world.stationVault.filter { abs($0.0.z-z-side*0.93)<2.17 }
+    verify(panes.count == 10 && panes.allSatisfy { f in
+        abs(f.0.z-f.2.z)<0.001
+    },exit+" glazing confined to the side walls")
     let motor = z+side*2.1
+    walk(exit+" street approach",from:V3(-152,0,z),[(-144.5,z),(-143.76,z)],expectY:0,area:"Station Exit "+exit,worldSpace:true,tolerance:0.12)
     walk(exit+" stairs up",from:V3(-145,0,z),[(-123.5,z),(-123.5,-175)],expectY:d,area:"Station Walkway",worldSpace:true)
     walk(exit+" stairs down",from:nil,[(-123.5,z),(-145,z)],expectY:0,area:"-",worldSpace:true)
     walk(exit+" ride from street",from:V3(-142.8,0,motor),[(-141.2,motor)],wait:19,expectY:d,area:"Station Exit "+exit,worldSpace:true,tolerance:0.1)
-    walk(exit+" escalator exit to gates",from:nil,[(-123.5,motor),(-123.5,-175),(-150,-175)],expectY:d,area:"Station",worldSpace:true)
+    walk(exit+" escalator exit to gates",from:nil,[(-123.5,motor),(-123.5,-175),(-129,-175)],expectY:d,area:"Station",worldSpace:true)
     for (x,h) in [(Float(-133.44),d-1.92),(-138.88,d-3.84)] {
         verify([-0.6,0,0.6].allSatisfy { abs(world.ground(P2(x+$0,z),y:h)-h)<0.01 },exit+" flat landing at x=\(x)")
         walk(exit+" landing divider",from:V3(x,h,z),[(x,motor)],barrier:true,expectY:h,area:"Station Exit "+exit,worldSpace:true)
     }
 }
+walk("U11 1A past the waterfront map and lamp",from:V3(-156,0,-194.35),
+     [(-150.91,-194.35),(-145,-194.35),(-140,-194.35)],expectY:0,area:"-",worldSpace:true)
+walk("U11 1A map to stair handrails",from:V3(-150.91,0,-194.35),
+     [(-146.9,-194.35),(-146.9,-196.28),(-143.76,-196.28)],expectY:0,area:"Station Exit 1A",worldSpace:true,tolerance:0.12)
+walk("U11 1A map to escalator",from:V3(-150.91,0,-194.35),
+     [(-146.9,-194.35),(-146.9,-198.8),(-143.88,-198.8)],expectY:0,area:"Station Exit 1A",worldSpace:true,tolerance:0.12)
+for side:Float in [-1,1] {
+    let marks = world.signs.filter { abs($0.pos.x+136.8-side*1.11)<0.05 && abs($0.pos.y-d-0.684)<0.01 }
+    verify(marks.filter { $0.text=="U11 IC" }.count==2 &&
+           marks.filter { $0.text=="U11 entry arrow" }.count==2 &&
+           marks.filter { $0.text=="U11 no entry" }.count==4,
+           "U11 ticket slots, IC legends and closed lane indicators on side \(side)")
+    for (lane,z) in [Float(-178.525),-177.36,-176.285,-175.13,-174.03,-172.935,-171.635].enumerated() {
+        walk("U11 gate lane \(lane+1) from side \(side)",from:V3(-136.8+side*2.35,d,z),
+             [(-136.8-side*2.35,z)],barrier:[0,1,2,4].contains(lane),expectY:d,area:"Station",worldSpace:true)
+    }
+}
+verify(world.u11Wheels.count == 24 && world.u11Wheels.allSatisfy { wheel in
+    let tread = P2(wheel.x,wheel.z)
+    return world.prisms.contains {
+        $0.mat == .asphalt && abs($0.y1-wheel.y+0.31)<0.002 && Poly.contains($0.pts,tread)
+    }
+},"U11 all six cars rest on the two running strips")
+walk("U11 locker payment panel approach",from:V3(-145.42,d,-175.15),[(-145.42,-172.23)],
+     expectY:d,area:"Station",worldSpace:true,tolerance:0.08)
+walk("U11 lockers stop passage through cabinet",from:V3(-145.42,d,-172.23),[(-145.42,-171.1)],
+     barrier:true,expectY:d,area:"Station",worldSpace:true,tolerance:0.08)
+walk("U11 clear aisle beside shop trolley",from:V3(-138.25,d,-178.525),[(-140.32,-178.525)],
+     expectY:d,area:"Station",worldSpace:true,tolerance:0.08)
+walk("U11 trolley stops passage into crates",from:V3(-138.94,d,-178.31),[(-138.94,-179.42)],
+     barrier:true,expectY:d,area:"Station",worldSpace:true,tolerance:0.08)
+walk("U11 shop approach",from:V3(-128.5,d,-175.15),[(-130.7,-175.15),(-130.7,-179.02)],expectY:d,area:"Station")
+walk("U11 shared entry back wall",from:V3(-192.91,d,-180.6),[(-192.91,-182.55)],barrier:true,expectY:d,area:"Station")
+walk("U11 ticket machines",from:V3(-125,d,-175),[(-128.5,-175),(-129.5,-170),(-132.5,-170)],expectY:d,area:"Station")
+walk("U11 north passage to men's entrance",from:V3(-158,d,-175.15),[(-160.2,-175.15),(-160.2,-177.8),(-172.72,-177.8),(-172.72,-180.6)],expectY:d,area:"Station")
+walk("U11 women's entrance",from:V3(-179,d,-177.8),[(-187.36,-177.8),(-187.36,-180.6)],expectY:d,area:"Station")
+walk("U11 shared entrance",from:V3(-187.36,d,-177.8),[(-192.91,-177.8),(-192.91,-180.6)],expectY:d,area:"Station")
+walk("U11 return from north passage",from:V3(-188,d,-177.8),[(-160,-177.8),(-159,-175.15),(-139,-175.15),(-128.5,-175.15)],expectY:d,area:"Station")
 walk("station steps to ground", from: V3(-123.5, d, -160), [(-125, -153.5), (-152, -153.5)], expectY: 0, area: "-")
 walk("rail holds on plaza edge", from: V3(22, d, -90), [(60, -90)], barrier: true, expectY: d, area: "Entrance Approach")
 walk("yagura bridge to ground", from: V3(-25, d, -100), [(3, -112), (3, -262)], expectY: 0, area: "Yagura Forecourt")
@@ -2021,14 +2250,22 @@ walk("S gallery void rail", from: V3(-94, u, 320), [(-99, 320)], barrier: true, 
 walk("S gallery->South 4", from: nil, [(-94, 277.2), (-84, 277.2), (-94, 277.2), (-94, 347.8), (-70, 347.8)], expectY: u, area: "South 4")
 walk("S 1F east truck door 2-A", from: V3(-3, 0, 349), [(-30, 349)], expectY: 0, area: "South 2")
 walk("S 1F west truck door 1-B", from: V3(-96, 0, 279), [(-70, 279)], expectY: 0, area: "South 1")
-walk("T station up", from: V3(-150, d, -175), [(-153, -175.1), (-158, -175.1), (-162, -175.9), (-177, -175.9), (-180, -177.7)], expectY: 13, area: "Platform")
-walk("T station up centre", from: V3(-159, d, -175.15), [(-177, -175.15)], expectY: 13, area: "Platform")
-walk("T stairs down", from: V3(-199, 13, -175.15), [(-183, -175.15), (-180, -175.15), (-180, -181)], expectY: d, area: "Station")
+walk("T station deck to stair landing", from: V3(-125, d, -175.15), [(-130.5, -175.15), (-139.5, -175.15), (-161, -172.05), (-193, -172.05), (-201.3, -172.05), (-201.3, -175.15), (-189, -175.15)], expectY: 13, area: "Platform")
+walk("T station closed lane", from: V3(-133.5,d,-176.27), [(-139.5,-176.27)], barrier:true, expectY:d, area:"Station")
+walk("T station gate cabinet", from: V3(-133.5, d, -175.71), [(-139.5, -175.71)], barrier: true, expectY: d, area: "Station")
+walk("T station screen door", from: V3(-168.7, 13, -177.52), [(-168.7, -180)], barrier: true, expectY: 13, area: "Platform")
+walk("T station up", from: V3(-130.5, d, -175), [(-133.5, -175.1), (-138.5, -175.1), (-162, -175.9), (-177, -175.9), (-180, -177.7)], expectY: 13, area: "Platform")
+walk("T station divider", from: V3(-159, d, -175.15), [(-162, -175.15)], barrier: true, expectY: d, area: "Station")
+walk("T station up from centre", from: V3(-159, d, -175.15), [(-160.3,-174.48),(-177,-174.48),(-178,-175.15)], expectY: 13, area: "Platform")
+walk("T stairs down", from: V3(-188, 13, -175.15), [(-201.3, -175.15), (-201.3, -172.05), (-192, -172.05), (-178, -172.05)], expectY: d, area: "Station")
 walk("W fire stair E1 1F->4F", from: V3(52.65, 0, 68.50), [(52.65, 68.50), (52.65, 66.00), (52.02, 65.90), (52.02, 62.80), (53.28, 62.80), (53.28, 66.00), (52.02, 65.90), (52.02, 62.80), (53.28, 62.80), (53.28, 66.00), (52.02, 65.90), (52.02, 62.80), (53.28, 62.80), (53.28, 66.00), (52.02, 65.90), (52.02, 62.80), (53.28, 62.80), (53.28, 66.00), (52.02, 65.90), (52.02, 62.80), (53.28, 62.80), (53.28, 66.00), (52.65, 66.00), (52.65, 68.50)], expectY: u, area: "West 3")
 walk("W fire stair E2 1F->4F", from: V3(52.65, 0, 103.20), [(52.65, 103.20), (52.65, 105.70), (52.02, 105.80), (52.02, 108.90), (53.28, 108.90), (53.28, 105.70), (52.02, 105.80), (52.02, 108.90), (53.28, 108.90), (53.28, 105.70), (52.02, 105.80), (52.02, 108.90), (53.28, 108.90), (53.28, 105.70), (52.02, 105.80), (52.02, 108.90), (53.28, 108.90), (53.28, 105.70), (52.02, 105.80), (52.02, 108.90), (53.28, 108.90), (53.28, 105.70), (52.65, 105.70), (52.65, 103.20)], expectY: u, area: "West 3")
 walk("W fire stair W1 1F->4F", from: V3(-36.35, 0, 103.20), [(-36.35, 103.20), (-36.35, 105.70), (-36.98, 105.80), (-36.98, 108.90), (-35.72, 108.90), (-35.72, 105.70), (-36.98, 105.80), (-36.98, 108.90), (-35.72, 108.90), (-35.72, 105.70), (-36.98, 105.80), (-36.98, 108.90), (-35.72, 108.90), (-35.72, 105.70), (-36.98, 105.80), (-36.98, 108.90), (-35.72, 108.90), (-35.72, 105.70), (-36.98, 105.80), (-36.98, 108.90), (-35.72, 108.90), (-35.72, 105.70), (-36.35, 105.70), (-36.35, 103.20)], expectY: u, area: "Rooftop")
 walk("W fire stair W2 1F->4F", from: V3(-34.75, 0, 68.50), [(-34.75, 68.50), (-34.75, 66.00), (-35.38, 65.90), (-35.38, 62.80), (-34.12, 62.80), (-34.12, 66.00), (-35.38, 65.90), (-35.38, 62.80), (-34.12, 62.80), (-34.12, 66.00), (-35.38, 65.90), (-35.38, 62.80), (-34.12, 62.80), (-34.12, 66.00), (-35.38, 65.90), (-35.38, 62.80), (-34.12, 62.80), (-34.12, 66.00), (-35.38, 65.90), (-35.38, 62.80), (-34.12, 62.80), (-34.12, 66.00), (-34.75, 66.00), (-34.75, 68.50)], expectY: u, area: "Rooftop")
-walk("T station lift up", from: V3(-198.5, d, -175.15), [(-201.8, -175.15)], wait: 8, expectY: 13, area: "Platform")
+walk("T station lift up", from: V3(-129.5, d, -171.69), [(-138.7, -171.69), (-139.5, -172.65), (-179, -172.65), (-179, -175.15), (-183.2, -175.15)], wait: 8, expectY: 13, area: "Platform")
+walk("T station lift exit onto platform", from:nil,[(-179,-175.15)],expectY:13,area:"Platform")
+walk("T station lift down", from:nil,[(-183.2,-175.15)],wait:5,expectY:d,area:"Station")
+walk("T station lift exit into concourse", from:nil,[(-179,-175.15)],expectY:d,area:"Station")
 walk("T esc down from stairs side", from: V3(-180, 13, -175.15), [(-160, -175.9)], expectY: d, area: "Station")
 walk("T esc down up-lane", from: V3(-180, 13, -175.15), [(-160, -174.4)], expectY: d, area: "Station")
 walk("T east platform around escalator", from: V3(-156, 13, -175.15), [(-158, -177.6), (-177, -177.6), (-178, -175.15)], expectY: 13, area: "Platform")
@@ -8833,7 +9070,7 @@ shot("yagura-grade",V3(9,Player.eye,-202.4),yaw:1.47,pitch:0.115,worldSpace:true
 shot("bridge-shadow",V3(0.6,d+23,-180),yaw:.pi,pitch:-1.49,worldSpace:true)
 shot("plaza-shelter",V3(-44,d+Player.eye,-108),yaw:.pi,pitch:0.09,worldSpace:true)
 shot("plaza-platform",V3(-154,13+Player.eye,-175.15),yaw:.pi/2,pitch:0.14,worldSpace:true)
-shot("plaza-stair-down",V3(-196,14.1,-175.15),yaw: -.pi/2,pitch: -0.41,worldSpace:true)
+shot("plaza-stair-down",V3(-189,14.1,-175.15),yaw: .pi/2,pitch: -0.41,worldSpace:true)
 shot("plaza-platform-gates",V3(-178.8,13+Player.eye,-175.16),yaw:-0.52,pitch:0.02,worldSpace:true)
 shot("plaza-platform-end",V3(-136,16.3,-175.15),yaw:.pi/2,pitch:-0.07,worldSpace:true)
 shot("plaza-2a",V3(-124.35,d+Player.eye,-152.64),yaw:.pi/2,pitch:-0.19,worldSpace:true)
