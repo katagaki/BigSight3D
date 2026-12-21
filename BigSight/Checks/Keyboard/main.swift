@@ -191,7 +191,7 @@ for hidden in [true,false] {
     let expected = hidden ? roofShades.exposed : roofShades.covered
     precondition(roofShades.isHidden == hidden && roofShades.geometry != nil && expected != nil)
     precondition(roofShades.surfaces.count == 6 && roofShades.surfaces.allSatisfy {
-        ($0.multiply.contents as? NSImage) === expected
+        ($0.multiply.contents as AnyObject) === SceneBuilder.expectedContents(for: expected)
     })
     print("PASS Galleria roof menu, fabric and floor shadow hidden",hidden)
 }
@@ -274,7 +274,7 @@ precondition(simd_distance(camera.simdPosition,arrival)<0.01)
 print("PASS South Solar Roofs climb and descent")
 
 for (destination, height) in [("TFT Skybridge",World.deck),("TFT Hall 1000",World.deck),
-                              ("TFT 9F Meetings",32.8),("Rinkai Platform",-8)] {
+                              ("TFT 9F Meetings",32.8),("Rinkai Platform",-8+World.rinkaiRise(109))] {
     let menu = NSMenuItem()
     menu.tag = World.shared.teleports.firstIndex { $0.name == destination }!
     view.teleportFromMenu(menu)

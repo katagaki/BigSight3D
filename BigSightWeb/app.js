@@ -324,7 +324,7 @@ async function load(key){
    }
   }
   dirty=true;scene.add(group);tiles.set(key,group)
- }catch(e){fail(e)}finally{busy--}
+ }catch(e){fail(e)}finally{busy--;if(world)stream()}
 }
 const distance=key=>{
  if(key==='base')return -1
@@ -339,7 +339,7 @@ function stream(){
   dirty=true;scene.remove(g);for(const mesh of g.children){mesh.geometry.dispose();if(mesh.isInstancedMesh)mesh.dispose()}
   tiles.delete(key)
  }
- for(const key of nearby)if(busy<5&&!tiles.has(key))load(key)
+ for(const key of nearby)if(busy<12&&!tiles.has(key))load(key)
  const trees=tiles.get('promenade')
  if(trees)trees.visible=y>=-1
  for(const s of world.signs){
@@ -594,7 +594,7 @@ async function start(){
   keys.add(e.code)
  }
  onkeyup=e=>keys.delete(e.code)
- let last=performance.now(),tick=0,previous=""
+ let last=performance.now(),tick=0,lastRender=0,previous=""
  function frame(now){
   const dt=Math.min(.08,(now-last)/1000)
   move(dt);last=now
@@ -602,7 +602,7 @@ async function start(){
   if(escalators.update(dt,x,y,z,camera))dirty=true
   if(now>tick){stream();map();tick=now+140}
   const state=[x,y,z,yaw,pitch].join()
-  if(dirty||state!==previous){renderer.render(scene,camera);previous=state;dirty=false}
+  if((dirty||state!==previous)&&(!busy||now-lastRender>400)){renderer.render(scene,camera);previous=state;dirty=false;lastRender=now}
   requestAnimationFrame(frame)
  }
  requestAnimationFrame(frame)

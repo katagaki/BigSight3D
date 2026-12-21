@@ -54,6 +54,9 @@ final class GalleriaShades: SCNNode {
 
 enum SceneBuilder {
     static var textureDevice: MTLDevice?
+    static func expectedContents(for image: NSImage?) -> AnyObject? {
+        (image?.bsPackedMTLTexture ?? image) as AnyObject?
+    }
     private static var bitmapCache: [Data: NSImage] = [:]
     private static let exposureOffset:CGFloat = -0.35
     static func loadWorld() -> World {
