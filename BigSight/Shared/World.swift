@@ -37,7 +37,7 @@ enum Mat: Int, CaseIterable {
     case rinkaiGuides, rinkaiQueue1, rinkaiQueue2, rinkaiWomen, rinkaiSlats, rinkaiCove, rinkaiVent, rinkaiStuds, rinkaiAccent, rinkaiWave, rinkaiStripe, rinkaiBlue, rinkaiShell, rinkaiShopGlass, rinkaiGlazing, rinkaiFarGlass, rinkaiStrap, rinkaiJamb, rinkaiPriorityGrip, rinkaiUpholstery, rinkaiPrioritySeat, rinkaiCabWindow
     case rinkaiBarrier, rinkaiStopPlate, rinkaiSill, rinkaiCabinetBase, rinkaiLetter, rinkaiMullion, rinkaiArchRed, rinkaiSoffitTrim
     case rinkaiPaidFloor, rinkaiPaidGuides, rinkaiPaidStuds, stationApron
-    case u11Floor, u11Ceiling, u11Pink, u11Blue, u11Glass, u11Studs, u11Bench, u11Stone, u11CabGlass, u11Skylight, u11Enamel, u11Rib, u11Sash, u11Screen, u11ShadePane, u11Pavers, u11StreetGlass, u11BinInterior, u11BinLid, u11BenchCap, u11GateSteel, u11GateBlack, u11Soffit, u11Crate, u11StoreGlass, u11Locker, u11Pier, u11Underside, u11Cladding, u11Portal, u11Bridge, u11Road, u11Step, u11ExitGlass
+    case u11Floor, u11Ceiling, u11Pink, u11Blue, u11Glass, u11Studs, u11Bench, u11Stone, u11CabGlass, u11Skylight, u11Enamel, u11Rib, u11Sash, u11Screen, u11ShadePane, u11Pavers, u11StreetGlass, u11BinInterior, u11BinLid, u11BenchCap, u11GateSteel, u11GateBlack, u11Soffit, u11Crate, u11StoreGlass, u11Locker, u11Pier, u11Underside, u11Cladding, u11Portal, u11Bridge, u11Road, u11Step, u11ExitGlass, u11Siding, u11Reflector, u11Gutter, u11Accessible
 }
 
 enum SidePortal {

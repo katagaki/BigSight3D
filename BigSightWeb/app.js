@@ -115,7 +115,7 @@ const platformFloor=`
 const platformHeight='float h=site.y+8.-(site.x-86.8)*.005;'
 const platformSun=`
   vec3 deckHit = site;
-  vec2 deckLocal = deckHit.xz+vec2(211.6,175.15);
+  vec2 deckLocal = deckHit.xz+vec2(209.4,175.15);
   vec2 raySlope = vec2(-0.363,0.125);
   vec2 ridgeHit = deckLocal+raySlope*(17.12-deckHit.y);
   float bayCenter = clamp(floor((ridgeHit.x-13.2)/4.4+0.5),0.0,10.0)*4.4+13.2;
@@ -150,16 +150,16 @@ const screenReflection=`
   outgoingLight += vec3(0.191,0.216,0.237)*clearSide;
   vec3 paneHit = panePoint+vec3(paneRay.x,paneRay.y,-paneRay.z)*((16.82-panePoint.y)/max(0.05,paneRay.y));
   float strip = 1.0-smoothstep(0.035,0.16,abs(abs(paneHit.z+175.15)-2.18));
-  float joint = abs(fract((paneHit.x+211.89)/2.2)-0.5);
+  float joint = abs(fract((paneHit.x+209.69)/2.2)-0.5);
   float glow = strip*(1.0-smoothstep(0.42,0.48,joint))*step(0.05,paneRay.y);
   vec3 mirror = vec3(paneRay.x,paneRay.y,-paneRay.z);
   vec3 opposite = panePoint+mirror*(7.54/max(0.06,abs(mirror.z)));
-  float spacing = abs(fract((opposite.x+211.6)/4.4+0.5)-0.5)*4.4;
+  float spacing = abs(fract((opposite.x+209.4)/4.4+0.5)-0.5)*4.4;
   float upright = (1.0-smoothstep(0.13,0.22,spacing))*step(13.0,opposite.y)*step(opposite.y,15.4);
   float header = 1.0-smoothstep(0.12,0.19,abs(opposite.y-15.425));
-  float extent = step(-207.0,opposite.x)*step(opposite.x,-151.6)*step(0.7,abs(panePoint.z+175.15));
+  float extent = step(-204.8,opposite.x)*step(opposite.x,-149.4)*step(0.7,abs(panePoint.z+175.15));
   outgoingLight += (vec3(0.12,0.117,0.107)*upright+vec3(0.014,0.029,0.067)*header)*extent;
-  float reflectedBay = abs(fract((opposite.x+203.9)/4.4+0.5)-0.5)*4.4;
+  float reflectedBay = abs(fract((opposite.x+201.7)/4.4+0.5)-0.5)*4.4;
   float edge = min(min(reflectedBay,2.2-reflectedBay),abs(reflectedBay-0.87));
   float daylight = smoothstep(0.062,0.135,edge)*smoothstep(13.6,13.74,opposite.y);
   daylight *= 1.0-smoothstep(15.09,15.26,opposite.y);
@@ -178,7 +178,7 @@ const finishes={
   vec3 aim=vec3(view.x,view.y,-view.z);
   vec3 hit=site+aim*((9.14-site.y)/max(.035,aim.y));
   float slot=1.-smoothstep(.03,.115,abs(abs(hit.z+175.15)-4.21));
-  vec2 cove=abs(hit.xz+vec2(136.5,175.55))-vec2(3.1,1.86);
+  vec2 cove=abs(hit.xz+vec2(137.5,175.55))-vec2(4.2,1.86);
   float panel=1.-smoothstep(-.08,.08,max(cove.x,cove.y));
   float ceiling=step(.035,aim.y)*smoothstep(-162.,-159.,hit.x);
   outgoingLight+=vec3(.41,.45,.52)*(slot+.59*panel)*ceiling;`,
@@ -189,24 +189,22 @@ const finishes={
   outgoingLight*=vec3(1.,.93,.84)*(.43+.49*base+.36*glint);`,
  u11BinLid:`
   float wing = step(site.z,-175.15);
-  float band = abs(fract((site.x+153.99)/0.42+0.5)-0.5);
+  float band = abs(fract((site.x+151.79)/0.42+0.5)-0.5);
   float sheen = smoothstep(0.08,0.48,band)*wing*(1.0-abs(normalize(cameraPosition-site).z));
   outgoingLight *= mix(vec3(0.17,0.18,0.19),vec3(0.52,0.6,0.65),wing);
   outgoingLight += mix(vec3(0.029,0.032,0.033),vec3(0.062,0.076,0.082),wing);
   outgoingLight += vec3(0.035,0.049,0.059)*sheen;`,
  u11BenchCap:`
-  float end = abs(fract((site.x+155.2)/0.59+0.5)-0.5);
+  float end = abs(fract((site.x+153.0)/0.59+0.5)-0.5);
   float ridge = 1.0-smoothstep(0.003,0.022,abs(abs(site.z+175.15)-0.085));
   outgoingLight *= (1.0-0.52*smoothstep(0.39,0.49,end))*(0.55+0.45*ridge);`,
  u11Bench:`
-  float rim = smoothstep(0.40,0.49,abs(fract((site.x+155.2)/0.59+0.5)-0.5));
+  float rim = smoothstep(0.40,0.49,abs(fract((site.x+153.0)/0.59+0.5)-0.5));
   float nose = smoothstep(0.49,0.63,abs(site.z+175.15));
   outgoingLight *= (0.44+0.36*rim+0.26*nose)*mix(0.53,1.24,step(site.z,-175.15));`,
  u11Screen:screenReflection,
  u11ShadePane:screenReflection,
  u11Sash:platformSun,
- u11Pier:`outgoingLight*=.54;`,
- u11Road:`outgoingLight*=.54;`,
  u11Underside:`outgoingLight*=.54;`,
  u11Step:`
   float edge=abs(abs(site.z+175.1)-21.6);
@@ -224,7 +222,7 @@ const finishes={
  platformTile:`
   vec3 tilePoint = site;
   vec3 tileRay = tilePoint-cameraPosition;
-  vec2 aislePos = tilePoint.xz+vec2(211.6,175.15);
+  vec2 aislePos = tilePoint.xz+vec2(209.4,175.15);
   float lateral = abs(aislePos.y);
   float bay = abs(fract(aislePos.x/4.4+0.5)-0.5)*4.4;
   float post = length(vec2(bay,lateral-3.08));
@@ -232,7 +230,7 @@ const finishes={
   float edgeShade = smoothstep(2.81,4.45,lateral);
   vec2 seatDist = abs(aislePos-vec2(56.4,0.0))-vec2(0.96,0.62);
   vec2 binDist = abs(aislePos-vec2(58.03,0.0))-vec2(0.63,0.29);
-  vec2 guardDist = abs(aislePos-vec2(43.05,0.0))-vec2(6.65,1.5);
+  vec2 guardDist = abs(aislePos-vec2(45.8,0.0))-vec2(3.8,1.5);
   float plinth = min(length(max(binDist,vec2(0.0))),length(max(guardDist,vec2(0.0))));
   float contact = smoothstep(0.0,0.67,plinth);
   float bounce = smoothstep(0.17,1.55,lateral)*smoothstep(-0.7,2.8,aislePos.y);
@@ -714,7 +712,7 @@ function map(){
  if(!fly&&drawU11(ctx,x,y,z,yaw))return
  // TFT and the underground station use different levels from the exhibition halls.
  const inTFT=x>=-255&&x<=-134&&z>=-338&&z<=-221
- const onPlatform=x>=-207&&x<=-151.6&&z>=-178.9&&z<=-171.4&&y>=11
+ const onPlatform=x>=-204.8&&x<=-149.4&&z>=-178.9&&z<=-171.4&&y>=11
  const level=onPlatform?'3F':y< -4&&z< -530?'B1':inTFT&&y>30?'9F':inTFT&&y>=11?'3F':y<4?'1F':y<12?'2F':'4F'
  if(!fly&&drawStation(ctx,x,z,yaw,level))return
  ctx.save();ctx.translate(180,180)

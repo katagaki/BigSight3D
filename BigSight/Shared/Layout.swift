@@ -4092,7 +4092,7 @@ extension World {
             let mid = (inner+outer)/2, span = abs(outer-inner)
             part(-134.5,mid,14.8,span,3.54,0.14,.u11Ceiling)
             part(-134.5,cz+side*4.21,14.8,0.074,3.5,0.04,.light)
-            part(-136.5,inner,6.2,0.061,3.54,0.35,.light)
+            part(-137.5,inner,8.4,0.061,3.54,0.95,.light)
             for i in 0...12 {
                 let x = -127.2-Float(i)*1.22
                 part(x,mid,0.118,span,3.522,0.019,.u11GateBlack)
@@ -4102,31 +4102,31 @@ extension World {
             part(-151.65,cz+side*3.72,19.5,0.046,3.515,0.025,.light)
             for i in 0..<12 {
                 let x = Float(-142.7)-Float(i)*1.625
-                if side>0 { part(x,cz,0.071,3.1,3.518,0.022,.u11GateBlack) }
+                if side>0 && x > -156.6 { part(x,cz,0.071,3.1,3.518,0.022,.u11GateBlack) }
                 part(x,cz+side*4.97,0.071,6.84,3.518,0.022,.u11GateBlack)
                 part(x,cz+side*2.98,0.09,0.09,3.51,0.024,.light)
             }
-            part(-177.95,cz+side*4.97,33.1,6.84,3.54,0.14,.u11Ceiling)
-            part(-202.45,cz+side*4.97,15.9,6.84,5.94,0.14,.ceiling)
-            for i in 0..<9 {
+            let end:Float = side<0 ? -184.6 : -175.5
+            part((end-161.4)/2,cz+side*4.97,-161.4-end,6.84,3.54,0.14,.u11Ceiling)
+            for i in 0..<(side<0 ? 2 : 4) {
                 part(-162.8-Float(i)*3.5,cz+side*3.06,1.64,0.14,3.48,0.06,.light)
             }
         }
-        for (a,b) in [(Float(-210.4),Float(-202.9)),(-190.7,-184.5),(-181.9,-174),(-165,-141.9)] {
-            part((a+b)/2,cz,b-a,3.1,3.54,0.14,b == -141.9 ? .u11Ceiling : .ceiling)
+        for (a,b) in [(Float(-177.4),Float(-167.4)),(-156.6,-141.9)] {
+            part((a+b)/2,cz,b-a,3.1,3.54,0.14,.u11Ceiling)
         }
-        part(-136.5,well,6.2,3.72,3.89,0.1,.light)
-        part(-130.25,well,6.3,3.72,3.54,0.14,.u11Ceiling)
-        part(-140.75,well,2.3,3.72,3.54,0.14,.u11Ceiling)
-        for x:Float in [-139.6,-133.4] {
-            part(x,well,0.06,3.72,3.54,0.35,.light)
+        part(-137.5,well,8.4,3.72,4.49,0.1,.light)
+        part(-130.2,well,6.2,3.72,3.54,0.14,.u11Ceiling)
+        part(-141.8,well,0.2,3.72,3.54,0.14,.u11Ceiling)
+        for x:Float in [-141.7,-133.3] {
+            part(x,well,0.06,3.72,3.54,0.95,.light)
         }
         for z:Float in [well-0.61,well+0.61] {
             part(-130.25,z,6.3,0.014,3.53,0.011,.u11GateBlack)
         }
         part(-136.8,well,0.24,2.14,3.53,0.09,.steel)
         for offset:Float in [-0.34,0.34] {
-            part(-136.8,well+offset,0.047,0.047,3.62,0.28,.steel)
+            part(-136.8,well+offset,0.047,0.047,3.62,0.87,.steel)
         }
         for z in [well-0.77,well+0.77] {
             part(-136.8,z,0.12,0.12,3.48,0.055,.light)
@@ -4287,17 +4287,24 @@ extension World {
         part(-140.2,cz+3.938,0.51,0.025,1.67,0.052,.light)
         part(-140.2,cz+4.115,1.02,0.052,1.98,0.29,.safetyYellow)
         sign("精算機   Fare Adjustment",-140.2,d+2.13,cz+4.078,yaw:north,width:0.94,height:0.22)
-        for side:Float in [-1,1] {
-            let z = cz+side*4.86
-            part(-150.6,z,20,1.14,0,3.56,.u11Stone,true)
-            part(-150.6,z-side*0.58,20,0.047,0.07,0.126,.dark)
-            for i in 0..<13 {
-                part(-141.1-Float(i)*1.55,z-side*0.57,0.018,0.024,0.18,3.36,.truss)
-            }
+        part(-142.75,cz+4.86,4.3,1.14,0,3.56,.u11Stone,true)
+        part(-142.75,cz+4.28,4.3,0.047,0.07,0.126,.dark)
+        for i in 0..<3 { part(-141.1-Float(i)*1.55,cz+4.29,0.018,0.024,0.18,3.36,.truss) }
+        part(-148.95,cz-4.3,0.6,0.5,0.06,3.48,.u11Stone,true)
+        part(-150.2,cz+6.85,3.4,5,0.06,3.48,.u11Stone,true)
+        part(-150.2,cz+4.345,3.42,0.02,2.42,1.08,.u11Soffit)
+        part(-148.49,cz+6.85,0.02,5,2.42,1.08,.u11Soffit)
+        for y:Float in [0.62,1.18,1.74,2.3] {
+            part(-150.2,cz+4.345,3.4,0.01,y,0.012,.u11Sash)
+            part(-148.495,cz+6.85,0.01,5,y,0.012,.u11Sash)
         }
-        part(-143.72,cz-4.45,0.97,0.98,0.06,3.48,.u11Stone,true)
-        part(-141.77,cz+3.95,1.3,1.43,0.06,3.48,.u11Stone,true)
-        sign("U11 lift path",-141.1,d+1.86,cz+3.95,yaw:east,width:0.7,height:1.42)
+        for i in 0..<6 {
+            let x = -151.9+Float(i)*0.567
+            beams.append(Beam(p0:V3(x,d+2.42,cz+4.33),p1:V3(x+0.567,d+3.5,cz+4.33),width:0.012,height:0.014,mat:.u11Sash))
+            let z = cz+4.35+Float(i)*0.82
+            beams.append(Beam(p0:V3(-148.475,d+2.42,z),p1:V3(-148.475,d+3.5,z+0.82),width:0.012,height:0.014,mat:.u11Sash))
+        }
+        sign("U11 lift path",-148.47,d+1.86,cz+5.35,yaw:east,width:0.7,height:1.42)
         part(-136.8,-167.44,5.8,3.28,0,3.54,.wallPanel,true)
         sign("きっぷうりば  Tickets",-133.54,d+2.5,-169.53,yaw:east,width:3.45,height:0.37)
         for i in 0..<3 {
@@ -4313,14 +4320,14 @@ extension World {
             part(-133.36,z,0.31,0.91,0.83,0.08,.steel)
             part(-133.44,z,0.05,0.37,0.98,0.055,.teal)
         }
-        part(-135.1,-181.87,15.9,2.66,0,3.54,.dark,true)
-        for i in 0..<6 {
+        part(-138.05,-181.87,21.8,2.66,0,3.54,.dark,true)
+        for i in 0..<8 {
             let x = -128.5-Float(i)*2.56
             if i == 1 { continue }
             part(x,-180.44,2.32,0.18,0.18,1.86,.shopStock)
             for j in 0...5 { part(x,-180.31,2.34,0.12,0.17+Float(j)*0.37,0.045,.steel) }
         }
-        for (left,right) in [(Float(-143.05),Float(-132.03)),(-129.47,-127.15)] {
+        for (left,right) in [(Float(-148.65),Float(-132.03)),(-129.47,-127.15)] {
             let x = (left+right)/2, span = right-left
             part(x,-179.79,span,0.08,0,3.54,.u11StoreGlass,true)
             part(x,-179.64,span,0.14,2.48,0.47,.dark)
@@ -4328,13 +4335,21 @@ extension World {
             part(x,-179.64,span,0.04,1.14,0.08,.mastBlue)
             part(x,-179.64,span,0.04,1.22,0.07,.teal)
         }
-        for i in 0...12 where !(2...3).contains(i) {
+        for i in 0...16 where !(2...3).contains(i) {
             part(-127.2-Float(i)*1.31,-179.72,0.07,0.12,0,3.54,.dark)
         }
-        for i in 0..<5 {
+        for i in 0..<9 {
             let x = -135.16-Float(i)*1.31
             part(x,-179.87,1.24,0.046,1.27,1.2,.u11GateBlack)
             part(x,-179.88,1.24,0.056,0.45,0.68,.u11GateBlack)
+        }
+        for level in 0..<6 {
+            let y = 0.08+Float(level)*0.144
+            let color:Mat = level%3==0 ? .u11Blue : .u11Crate
+            for x:Float in [-134.42,-135.16] {
+                part(x,-179.33,0.68,0.453,y,0.136,color,true)
+                part(x,-179.33,0.71,0.477,y+0.121,0.023,color)
+            }
         }
         let cartX:Float = -138.94, cartZ:Float = -179.35
         part(cartX,cartZ,0.73,0.5,0.153,0.07,.u11GateSteel,true)
@@ -4379,9 +4394,9 @@ extension World {
             part(x,-179.52,1.24,0.04,1.03,0.05,.teal)
             part(x-hand*0.43,-179.47,0.06,0.075,1.01,0.51,.steel)
         }
-        let lockerFront = cz+3.54
+        let lockerFront = cz+8.6
         for i in 0..<14 {
-            let x = -142.78-Float(i)*0.44
+            let x = -159.12-Float(i)*0.44
             part(x,lockerFront+0.36,0.438,0.72,0.06,2.02,.u11GateSteel,true)
             part(x,lockerFront-0.013,0.438,0.029,2.02,0.06,.u11Sash)
             if i == 6 {
@@ -4401,32 +4416,16 @@ extension World {
                 part(x-0.142,lockerFront-0.033,0.089,0.006,y+pitch-0.083,0.039,.u11Sash)
             }
         }
-        for z:Float in [cz-1.5,cz+1.5] {
-            part(-161.57,z,0.22,0.19,0.06,1.13,.steel,true)
-            part(-161.43,z,0.07,0.18,0.57,0.51,.dark)
-            sign(z>cz ? "U11 entry arrow" : "U11 no entry",-161.38,d+0.91,z,yaw:east,width:0.17,height:0.17)
-        }
-        part(-149.18,cz+3.9,0.88,0.77,0,3.54,.u11Stone,true)
-        part(-149.18,cz+3.46,0.51,0.12,1.06,0.61,.red)
-        sign("AED",-149.18,d+1.39,cz+3.38,yaw:north,width:0.44,height:0.2)
-        for hand:Float in [-1,1] {
-            part(-145.2,cz+hand*3.69,9.5,0.036,3.48,0.03,.light)
-            if hand<0 { part(-157.82,cz-2.65,6.7,0.3,0.064,0.013,.safetyYellow) }
-            for x:Float in [-148.2,-156.8] {
-                if hand>0 && x == -148.2 { continue }
-                let z = cz+hand*4.185
-                part(x,z,0.91,0.077,0.07,2.39,.u11GateBlack)
-                part(x,z-hand*0.044,0.81,0.024,0.1,2.235,.u11GateSteel)
-                part(x+0.312,z-hand*0.071,0.033,0.055,0.83,0.26,.rail)
-            }
-        }
+        part(-150.75,cz+4.31,0.44,0.09,1.06,0.61,.red)
+        sign("AED",-150.75,d+1.39,cz+4.255,yaw:north,width:0.36,height:0.18)
+        for hand:Float in [-1,1] { part(-145.2,cz+hand*3.69,9.5,0.036,3.48,0.03,.light) }
         for offset:Float in [-1.33,0,1.33] {
             let z = cz+offset
             for sign:Float in [-1,1] {
                 let strip = z+sign*0.102
-                beams.append(Beam(p0:V3(-163,d+0.155,strip),p1:V3(-175.12,13.155,strip),width:0.026,height:0.019,mat:.light))
+                beams.append(Beam(p0:V3(-154.6,d+0.155,strip),p1:V3(-167.4,13.155,strip),width:0.026,height:0.019,mat:.light))
             }
-            part(-162.1,z,0.072,0.192,0.12,0.051,.light)
+            part(-153.7,z,0.072,0.192,0.12,0.051,.light)
         }
         for x:Float in [-132.17,-136.3] {
             for hand:Float in [-1,1] {
@@ -4435,17 +4434,36 @@ extension World {
             }
         }
         part(-132,cz+3.46,6.6,0.3,0.063,0.012,.safetyYellow)
+        let queue = [P2(-135,cz+3.02),P2(-131.95,cz+2.95),P2(-131.95,cz-0.05),P2(-134.35,cz-0.2)]
+        for (a,b) in zip(queue,queue.dropFirst()) {
+            let along = simd_normalize(b-a), across = P2(-along.y,along.x)
+            let l = a-along*0.15, r = b+along*0.15
+            overlay(Poly.normalized([l+across*0.15,r+across*0.15,r-across*0.15,l-across*0.15]),.stationBlue,y:d+0.061,t:0.006)
+            let count = Int(simd_distance(a,b)/0.62)
+            for i in 0..<count {
+                let c = a+along*(0.42+Float(i)*0.62)
+                for shift:Float in [0,0.085] {
+                    let tip = c+along*(0.07+shift)
+                    for hand:Float in [-1,1] {
+                        let tail = c+along*(shift-0.05)+across*(hand*0.1)
+                        beams.append(Beam(p0:V3(tail.x,d+0.069,tail.y),p1:V3(tip.x,d+0.069,tip.y),width:0.036,height:0.004,mat:.ivory))
+                    }
+                }
+            }
+        }
+        part(-134.75,cz-0.22,0.62,0.86,0.062,0.006,.stationBlue)
+        part(-134.75,cz-0.22,0.44,0.7,0.068,0.003,.ivory)
         part(-135.18,cz+3.46,0.44,1.28,0.064,0.012,.u11Studs)
         part(-128.7,-172.845,0.3,2.61,0.064,0.012,.safetyYellow)
         part(-127.9,-174,1.6,0.3,0.065,0.012,.safetyYellow)
         part(-138.7,cz+2.98,0.3,1.26,0.064,0.012,.safetyYellow)
-        part(-158.85,cz+2.5,40.3,0.3,0.063,0.012,.safetyYellow)
-        part(-179,cz+1.25,0.3,2.8,0.064,0.012,.safetyYellow)
-        part(-180.45,cz,2.9,0.3,0.065,0.012,.safetyYellow)
-        part(-169.7,cz-2.65,17.8,0.3,0.063,0.012,.safetyYellow)
-        part(-178.6,cz-1.325,0.3,2.95,0.064,0.012,.safetyYellow)
-        part(-160.95,cz,0.3,5.3,0.064,0.012,.safetyYellow)
-        for x:Float in [-160.95,-178.6] {
+        part(-155.55,cz+2.5,34,0.3,0.063,0.012,.safetyYellow)
+        part(-169.5,cz+1.25,0.3,2.8,0.064,0.012,.safetyYellow)
+        part(-172.9,cz,6.8,0.3,0.065,0.012,.safetyYellow)
+        part(-159.1,cz-2.65,19,0.3,0.063,0.012,.safetyYellow)
+        part(-168.6,cz-1.325,0.3,2.95,0.064,0.012,.safetyYellow)
+        part(-149.6,cz,0.3,5.3,0.064,0.012,.safetyYellow)
+        for x:Float in [-149.6,-168.6] {
             for z in [cz-2.65,cz+2.5] { part(x,z,0.6,0.6,0.078,0.008,.u11Studs) }
         }
     }
@@ -4458,7 +4476,7 @@ extension World {
     }
 
     private func platformIndicators(_ cz:Float,_ p:Float) {
-        let x:Float = -178.7
+        let x:Float = -176.5
         for side:Float in [-1,1] {
             let z = cz+side*2.425, clock = cz+side*1.49
             let track = side>0 ? "2" : "1"
@@ -4483,15 +4501,15 @@ extension World {
                 sign("U11 clock",x+dir*0.094,p+2.385,clock,yaw:yaw,width:0.427,height:0.427)
             }
             let pillar = cz+side*3.08
-            box(-176.622,-176.178,p+1.55,p+2.145,pillar-0.222,pillar+0.222,.stationBlue,solid:false)
+            box(-174.422,-173.978,p+1.55,p+2.145,pillar-0.222,pillar+0.222,.stationBlue,solid:false)
             let panel = pillar-side*0.216
-            box(-176.5,-176.3,p+1.04,p+1.4,panel-0.06,panel+0.06,.steel,solid:false)
-            box(-176.461,-176.339,p+1.16,p+1.28,panel-0.065,panel+0.065,.safetyYellow,solid:false)
-            box(-176.44,-176.36,p+1.18,p+1.26,panel-0.08,panel+0.08,.red,solid:false)
+            box(-174.3,-174.1,p+1.04,p+1.4,panel-0.06,panel+0.06,.steel,solid:false)
+            box(-174.261,-174.139,p+1.16,p+1.28,panel-0.065,panel+0.065,.safetyYellow,solid:false)
+            box(-174.24,-174.16,p+1.18,p+1.26,panel-0.08,panel+0.08,.red,solid:false)
             for dir:Float in [-1,1] {
-                sign("U11 emergency "+track,-176.4+dir*0.227,p+1.85,pillar,yaw:dir>0 ? east : west,width:0.444,height:0.59)
+                sign("U11 emergency "+track,-174.2+dir*0.227,p+1.85,pillar,yaw:dir>0 ? east : west,width:0.444,height:0.59)
             }
-            sign("U11 emergency "+track,-176.4,p+1.85,pillar-side*0.227,yaw:side>0 ? north : south,width:0.444,height:0.59)
+            sign("U11 emergency "+track,-174.2,p+1.85,pillar-side*0.227,yaw:side>0 ? north : south,width:0.444,height:0.59)
         }
     }
 
@@ -4507,7 +4525,7 @@ extension World {
         for (a,b) in [(start,x0),(x1,end)] {
             box(a,b,p-0.81,p,cz-platformHalfWidth,cz+platformHalfWidth,.concrete,solid:false)
         }
-        let lights = (0..<11).map { Float(-198.4)+Float($0)*4.4 }
+        let lights = (0..<11).map { Float(-196.2)+Float($0)*4.4 }
         let half:Float = 0.92
         let strips = zip([start]+lights.map { $0+half },lights.map { $0-half }+[end])
         for side:Float in [-1,1] {
@@ -4523,6 +4541,13 @@ extension World {
                     let lip = seam.z+side*0.036
                     box(a,b,seam.y-0.087,seam.y-0.028,lip-0.017,lip+0.017,.u11Rib,solid:false)
                     box(a,b,seam.y-0.079,seam.y-0.045,seam.z-0.016,seam.z+0.016,.u11Sash,solid:false)
+                }
+            }
+            beam(roof(start,side*10.05)-V3(0,0.03,0),roof(end,side*10.05)-V3(0,0.03,0),0.3,0.34,.u11Gutter)
+            for x in [start,end] {
+                for j in 0..<20 {
+                    let r = Float(j)*0.5
+                    beam(roof(x,side*r)+V3(0,0.03,0),roof(x,side*(r+0.5))+V3(0,0.03,0),0.3,0.3,.u11Gutter)
                 }
             }
             for r:Float in [2.25,4.25,10] {
@@ -4550,7 +4575,7 @@ extension World {
                 }
             }
             for i in 0...14 {
-                let x = -211.6+Float(i)*4.4
+                let x = -209.4+Float(i)*4.4
                 for j in 0..<10 {
                     let r = Float(j)*side
                     let drop = V3(0,0.21,0)
@@ -4622,7 +4647,7 @@ extension World {
             // Two pairs of leaves on each car side, with fixed lights
             // between them and a wider tactile strip at each threshold.
             for car in 0..<6 {
-                let c = -201.7+Float(car)*8.8
+                let c = -199.5+Float(car)*8.8
                 for offset:Float in [-2.2,2.2] {
                     let x = c+offset
                     for dx:Float in [-2.2,-0.81,0,0.81] {
@@ -4717,7 +4742,7 @@ extension World {
                     box(endX-0.042,endX+0.042,p+3.804,p+4.15,lightZ-0.074,lightZ+0.074,.steel,solid:false)
                 }
             }
-            for x:Float in [-198,-162.65] {
+            for x:Float in [-195.8,-160.45] {
                 let z = cz+side*2.64
                 box(x-0.05,x+0.05,p+2.965,p+3.075,min(cz,z),max(cz,z),.u11Enamel,solid:false)
                 box(x-0.05,x+0.05,p+2.595,p+3.075,z-0.79,z+0.79,.canopy,solid:false)
@@ -4869,19 +4894,25 @@ extension World {
                 overlay(pts(a,u-width/2,b,v-width/2,b,v+width/2,a,u+width/2),mat,y:y,t:0.006)
             }
             let edge:Float = northbound ? 8.8 : 5.71
-            strip(-228,-133.4,edge/2-1.465,edge+2.47,0.075,.u11Road)
+            strip(-228,northbound ? -119 : -133.4,edge/2-1.465,edge+2.47,0.075,.u11Road)
             strip(-228,-133.4,edge-0.6,0.125,0.085,.lotStripe)
-            strip(-228,-133.4,-2.28,0.12,0.085,.safetyYellow)
+            strip(-228,-133.4,northbound ? -0.35 : -2.28,0.12,0.085,.safetyYellow)
+            if northbound {
+                overlay(rect(-207,-126.7,-181.9,-167.6),.u11Road,y:0.08,t:0.02)
+                strip(-228,-133.4,4.7,0.12,0.085,.safetyYellow)
+                stationGuardrails { line($0,-1.95) }
+            }
             strip(-228,-133.4,edge+1.6,3.64,0.072,.u11Pavers)
             for i in 0..<12 {
                 let x = -228+Float(i)*8
                 strip(x,min(x+3.9,-133.4),edge-4.3,0.15,0.085,.lotStripe)
             }
-            for i in 0..<39 {
+            for i in 0..<(northbound ? 41 : 39) {
                 let x = -227+Float(i)*2.4
                 let z = line(x,edge)
-                box(x-0.085,x+0.085,0,0.72,z-0.085,z+0.085,.concrete)
-                box(x-0.095,x+0.095,0.7,0.77,z-0.095,z+0.095,.steel,solid:false)
+                columns(xs:[x],zs:[z],0,0.7,size:0.235,round:true,mat:.u11Gutter)
+                columns(xs:[x],zs:[z],0.7,0.76,size:0.2,round:true,mat:.u11Gutter)
+                columns(xs:[x],zs:[z],0.76,0.785,size:0.12,round:true,mat:.u11Gutter)
                 if i==0 { continue }
                 for y:Float in [0.31,0.625] {
                     beams.append(Beam(p0:V3(x-2.4,y,line(x-2.4,edge)),p1:V3(x,y,z),width:0.071,height:0.065,mat:.steel))
@@ -4912,37 +4943,69 @@ extension World {
         }
     }
 
-    private func stationSignal() {
-        let x:Float = -154.36, z:Float = -192.78
-        columns(xs:[x],zs:[z],0,2.83,size:0.408,round:true,mat:.u11Sash)
-        columns(xs:[x],zs:[z],2.83,10.68,size:0.344,round:true,mat:.u11Sash)
-        for y:Float in [2.77,5.54,6.27,7.27,8.34,10.24] {
-            columns(xs:[x],zs:[z],y,y+0.069,size:0.423,round:true,mat:.steel)
+    private func stationBelt() {
+        var i = 0
+        for (z,start) in [(Float(-153.6),Float(-160)),(-149.4,-162.2)] {
+            for x in stride(from:start,to:-226,by:-4.6) {
+                let t = Float(i)
+                gardenTrees.append(P2(x+0.8*sin(t*2.1),z+0.7*cos(t*1.7)))
+                i += 1
+            }
         }
-        let face = x+0.19, center = z+0.59
-        for y:Float in [5.68,10.18] {
-            box(x-0.056,x+0.056,y,y+0.085,z,center+0.055,.u11Sash,solid:false)
-            let start:Float = y<6 ? y : 9.92
-            box(x-0.056,x+0.056,start,start+0.33,center-0.04,center+0.04,.rail,solid:false)
+        overlay(rect(-227,-158.4,-157.4,-147.2),.gardenLawn,y:0.084,t:0.02)
+        for j in 0..<22 {
+            let a:Float = -159-Float(j)*3, h = 0.95+0.32*sin(Float(j)*1.9)
+            wall(P2(a,-155.5),P2(a-2.9,-155.5),0.06,h,.clippedHedge,t:1.3)
+            hedges.append((P2(a,-155.5),P2(a-2.9,-155.5),h))
+        }
+    }
+
+    private func stationGuardrails(_ line:(Float)->Float) {
+        for i in 0..<9 {
+            let a:Float = -141.6-Float(i)*9.4, b = a-7.7
+            func z(_ x:Float) -> Float { line(x) }
+            for y:Float in [0.62,0.76] {
+                beams.append(Beam(p0:V3(a,y,z(a)),p1:V3(b,y,z(b)),width:0.06,height:0.11,mat:.wallPanel))
+            }
+            beams.append(Beam(p0:V3(a,0.69,z(a)+0.02),p1:V3(b,0.69,z(b)+0.02),width:0.03,height:0.1,mat:.steel))
+            for x in [a,b] { box(x-0.12,x+0.12,0.53,0.85,z(x)-0.06,z(x)+0.06,.wallPanel,solid:false) }
+            for j in 0..<4 {
+                let x = a-0.35-Float(j)*2.33
+                columns(xs:[x],zs:[z(x)+0.1],0,0.8,size:0.12,round:true,mat:.wallPanel)
+            }
+        }
+        for i in 0..<43 {
+            let a:Float = -141-Float(i)*2, b = a-1.98
+            beams.append(Beam(p0:V3(a,0.09,z0(a)),p1:V3(b,0.09,z0(b)),width:0.18,height:0.18,mat:.concrete))
+        }
+        func z0(_ x:Float) -> Float { line(x)-0.36 }
+    }
+
+    private func stationSignal() {
+        let x:Float = -129.98, z:Float = -192.31
+        columns(xs:[x],zs:[z],0,0.42,size:0.168,round:true,mat:.steel)
+        columns(xs:[x],zs:[z],0.42,6.9,size:0.142,round:true,mat:.steel)
+        for y:Float in [2.92,3.02,4.05,4.13] {
+            columns(xs:[x],zs:[z],y,y+0.035,size:0.172,round:true,mat:.u11Sash)
+        }
+        let face = x+0.2, center = z+0.19
+        for y:Float in [3.0,4.08] {
+            box(x,face-0.08,y,y+0.05,center-0.03,center+0.03,.steel,solid:false)
         }
         for i in 0..<4 {
-            let y = 6.47+0.99*Float(i)
-            box(face-0.228,face,y-0.49,y+0.49,center-0.279,center+0.279,.u11Sash,solid:false)
-            box(face,face+0.028,y-0.45,y+0.45,center-0.256,center+0.256,.dark,solid:false)
-            for sign:Float in [-1,1] {
-                let h = y+sign*0.384
-                box(face-0.182,face-0.09,h-0.033,h+0.033,center-0.296,center+0.296,.steel,solid:false)
-            }
+            let y = 3.24+0.355*Float(i)
+            box(face-0.1,face,y-0.176,y+0.176,center-0.13,center+0.13,.steel,solid:false)
+            box(face,face+0.012,y-0.16,y+0.16,center-0.12,center+0.12,.dark,solid:false)
             func visor(_ j:Int) -> V3 {
                 let angle = Float(j)*Float.pi/10
-                return V3(face+0.028,y+0.236*sin(angle),center+0.236*cos(angle))
+                return V3(face+0.012,y+0.125*sin(angle),center+0.125*cos(angle))
             }
             for j in 0..<10 {
-                let a = visor(j), b = visor(j+1), hood = V3(0.486,0,0)
+                let a = visor(j), b = visor(j+1), hood = V3(0.24,-0.03,0)
                 bridgeFaces.append((a,b,b+hood,a+hood,.dark))
-                let lower = V3(0,-0.31,0)
-                if j==0 { bridgeFaces.append((a,a+hood,a+hood+lower,a+lower,.dark)) }
-                if j==9 { bridgeFaces.append((b,b+lower,b+hood+lower,b+hood,.dark)) }
+                let lower = V3(0,-0.13,0)
+                if j==0 { bridgeFaces.append((a,a+hood,a+hood*0.5+lower,a+lower,.dark)) }
+                if j==9 { bridgeFaces.append((b,b+lower,b+hood*0.5+lower,b+hood,.dark)) }
             }
         }
     }
@@ -4958,7 +5021,7 @@ extension World {
         for y:Float in [2.22,2.59] {
             box(x-0.726,x-0.634,y,y+0.036,z-0.107,z,.truss,solid:false)
         }
-        let arm:Float = -127.58, signal:Float = -188.27
+        let arm:Float = -130.22, signal:Float = -188.27
         for z in [signal-1.04,signal+1.04] {
             box(arm,arm+0.49,5.01,5.12,z-0.053,z+0.053,.u11Sash,solid:false)
             box(arm,arm+0.105,5.11,5.98,z-0.047,z+0.047,.u11Sash,solid:false)
@@ -5018,38 +5081,35 @@ extension World {
 
     private func stationLandings(_ cz:Float,_ p:Float) {
         let d = World.deck
+        let foot:Float = -154.6, top:Float = -167.4, guardX:Float = -160.01, opening:Float = -156.6
         for side:Float in [-1,1] {
             let z = cz+side*1.5
-            box(-175.12,-162,d+3.54,p+0.08,z-0.05,z+0.05,.u11Ceiling,solid:false)
-            box(-166.7,-162.94,d+0.09,d+3.54,z-0.05,z+0.05,.u11Stone)
-            for i in 0..<11 {
-                let x = -174.32+Float(i)*1.12
+            box(top,opening,d+3.54,p-0.8,z-0.05,z+0.05,.u11Ceiling,solid:false)
+            box(top,-159.8,p-0.8,p+0.08,z-0.05,z+0.05,.u11Ceiling,solid:false)
+            for i in 0..<9 {
+                let x = top+0.8+Float(i)*1.12
                 let face = z-side*0.054
-                box(x,x+0.018,d+3.54,p,face-0.004,face+0.004,.dark,solid:false)
+                box(x,x+0.018,d+3.54,p-0.8,face-0.004,face+0.004,.dark,solid:false)
             }
-            let reveal = cz+side*1.425
-            box(-164.98,-162.89,d+0.19,d+3.51,reveal-0.019,reveal+0.019,.u11GateSteel,solid:false)
-            box(-163.04,-162.88,d+0.19,d+3.51,reveal-0.035,reveal+0.035,.u11Sash,solid:false)
-            box(-162.89,-162.875,d+1.12,d+3.42,reveal-0.026,reveal+0.026,.light,solid:false)
             let edge = cz+side*1.47
-            box(-175.12,-162.21,p+0.068,p+0.17,edge-0.037,edge+0.037,.u11Sash,solid:false)
-            for i in 0..<10 {
-                let x = -175.1+Float(i)*1.31
-                box(x+0.015,min(-162.21,x+1.295),p+0.17,p+1.095,edge-0.012,edge+0.012,.u11Glass,solid:false)
+            box(top,guardX,p+0.068,p+0.17,edge-0.037,edge+0.037,.u11Sash,solid:false)
+            for i in 0..<6 {
+                let x = top+0.02+Float(i)*1.31
+                box(x+0.015,min(guardX,x+1.295),p+0.17,p+1.095,edge-0.012,edge+0.012,.u11Glass,solid:false)
                 box(x,x+0.025,p+0.15,p+1.108,edge-0.026,edge+0.026,.steel,solid:false)
             }
-            box(-175.13,-162.21,p+1.085,p+1.115,edge-0.045,edge+0.045,.rail,solid:false)
-            let x = Float(-166.15)
+            box(top-0.01,guardX,p+1.085,p+1.115,edge-0.045,edge+0.045,.rail,solid:false)
+            let x = Float(-159.3)
             box(x-0.035,x+0.035,d+5.08,p-0.16,cz+side*1.26-0.035,cz+side*1.26+0.035,.steel,solid:false)
         }
-        box(-165.08,-165,d+3.54,p,cz-1.47,cz+1.47,.u11Ceiling,solid:false)
-        box(-166.23,-166.07,d+5.0,d+5.16,cz-1.34,cz+1.34,.steel,solid:false)
-        box(-166.25,-166.06,d+5.03,d+5.13,cz-1.22,cz+1.22,.light,solid:false)
-        box(-166.22,-166.08,d+5.37,d+6.01,cz-0.55,cz+0.55,.dark,solid:false)
-        box(-166.2,-166.1,d+6.01,p-0.17,cz-0.04,cz+0.04,.steel,solid:false)
-        sign("U11 display",-166.235,d+5.69,cz,yaw:west,width:1.04,height:0.59)
+        box(opening-0.04,opening+0.04,d+3.54,p-0.8,cz-1.47,cz+1.47,.u11Ceiling,solid:false)
+        box(-159.380,-159.220,d+5.0,d+5.16,cz-1.34,cz+1.34,.steel,solid:false)
+        box(-159.400,-159.210,d+5.03,d+5.13,cz-1.22,cz+1.22,.light,solid:false)
+        box(-159.370,-159.230,d+5.37,d+6.01,cz-0.55,cz+0.55,.dark,solid:false)
+        box(-159.350,-159.250,d+6.01,p-0.17,cz-0.04,cz+0.04,.steel,solid:false)
+        sign("U11 display",-159.385,d+5.69,cz,yaw:west,width:1.04,height:0.59)
         for upper in [false,true] {
-            let x:Float = upper ? -175.12 : -163
+            let x:Float = upper ? top : foot
             let hand:Float = upper ? -1 : 1
             let landing:Float = upper ? p : d
             let yaw = upper ? west : east
@@ -5063,7 +5123,7 @@ extension World {
                     let cross = x+hand*Float(i)*0.34
                     box(cross-0.005,cross+0.005,landing+0.076,landing+0.08,z-0.51,z+0.51,.dark,solid:false)
                 }
-                let nose = x+hand*1.86, outside = cz+side*1.33
+                let nose = x+hand*(upper ? 1.86 : 3.9), outside = cz+side*(upper ? 1.33 : 1.72)
                 columns(xs:[nose],zs:[outside],landing+0.06,landing+1.05,size:0.135,round:true,mat:.steel)
                 box(nose-0.073,nose+0.073,landing+0.13,landing+0.94,outside-0.077,outside+0.077,.dark,solid:false)
                 let allowed = upper ? side<0 : side>0
@@ -5071,159 +5131,282 @@ extension World {
                 let light = x+hand*1.56
                 box(light-0.05,light+0.05,landing+0.115,landing+0.154,outside-0.039,outside+0.039,allowed ? .teal : .red,solid:false)
             }
-            let middle = x+hand*1.88
+            let middle = x+hand*(upper ? 1.88 : 3.9)
             columns(xs:[middle],zs:[cz],landing+0.06,landing+1.17,size:0.149,round:true,mat:.steel)
+            if !upper {
+                for offset:Float in [-1.72,0,1.72] {
+                    let z = cz+offset
+                    box(foot+0.95,middle-0.07,d+0.16,d+0.98,z-0.009,z+0.009,.u11Glass,solid:false)
+                    box(foot+0.95,middle-0.07,d+0.98,d+1.02,z-0.022,z+0.022,.steel)
+                    for i in 0...2 {
+                        let post = foot+1+Float(i)*0.9
+                        box(post-0.018,post+0.018,d+0.06,d+1,z-0.025,z+0.025,.steel,solid:false)
+                    }
+                }
+            }
         }
+    }
+
+    private func stationSoffit(_ x0:Float,_ x1:Float,_ z0:Float,_ z1:Float) {
+        let y = World.deck-1.4
+        box(x0,x1,y,y+0.06,z0-0.08,z1+0.08,.u11Reflector,solid:false)
+        for i in 1..<53 {
+            let z = z0+Float(i)*(z1-z0)/53
+            box(x0,x1,y-0.009,y,z-0.009,z+0.009,.u11Sash,solid:false)
+        }
+        for i in 1..<14 {
+            let x = x1-Float(i)*5.86
+            box(x-0.02,x+0.02,y-0.012,y,z0,z1,.u11GateBlack,solid:false)
+        }
+    }
+
+    // Dimensions triangulated from the two August 2019 street photographs.
+    private func stationFacade(_ side:Float,_ x0:Float,_ deckEnd:Float,_ x1:Float,_ wall:Float) {
+        let d = World.deck
+        let bay = wall+side*0.45, parapet = wall+side*0.9
+        func panel(_ a:Float,_ b:Float,_ y:Float,_ top:Float,_ face:Float,_ depth:Float,_ mat:Mat) {
+            box(a,b,y,top,min(face,face-side*depth),max(face,face-side*depth),mat,solid:false)
+        }
+        func seam(_ x:Float,_ y:Float,_ top:Float,_ face:Float) {
+            panel(x-0.014,x+0.014,y,top,face+side*0.005,0.03,.u11GateBlack)
+        }
+        func course(_ a:Float,_ b:Float,_ y:Float,_ face:Float) {
+            panel(a,b,y-0.013,y+0.013,face+side*0.005,0.03,.u11GateBlack)
+        }
+        struct Window { var a,b,sill,head:Float; var panes:Int; var rails:[Float] }
+        let module:Float = 0.976
+        let bays:[(Float,Float)] = side<0 ? [(Float(-145.95),x1)] : [(Float(-160.6),x1)]
+        var windows:[Window]
+        if side<0 {
+            windows = [Window(a:-158.5,b:-147.85,sill:7.7,head:8.32,panes:8,rails:[]),
+                       Window(a:-162.9,b:-160.84,sill:6.88,head:8.36,panes:2,rails:[7.36,7.86]),
+                       Window(a:-172.2,b:-167.75,sill:6.88,head:8.4,panes:4,rails:[7.36,7.86]),
+                       Window(a:-184.3,b:-178.5,sill:6.88,head:8.44,panes:5,rails:[7.86])]
+        } else {
+            windows = [Window(a:-185.24,b:-174,sill:7.7,head:8.32,panes:8,rails:[])]
+        }
+
+        func cladding(_ a:Float,_ b:Float,_ low:Float,_ high:Float,_ face:Float,_ holes:[Window]) {
+            var x = a
+            for hole in holes.filter({ $0.a>=a && $0.b<=b }).sorted(by:{ $0.a<$1.a }) {
+                if hole.a>x { panel(x,hole.a,low,high,face,0.09,.u11Cladding) }
+                panel(hole.a,hole.b,low,hole.sill,face,0.09,.u11Cladding)
+                panel(hole.a,hole.b,hole.head,high,face,0.09,.u11Cladding)
+                x = hole.b
+            }
+            if b>x { panel(x,b,low,high,face,0.09,.u11Cladding) }
+        }
+        func glaze(_ w:Window,_ face:Float) {
+            panel(w.a,w.b,w.sill,w.head,face-side*0.1,0.03,.u11StreetGlass)
+            for y in [w.sill,w.head-0.05] { panel(w.a,w.b,y,y+0.05,face+side*0.01,0.12,.u11Sash) }
+            for y in w.rails { panel(w.a,w.b,y-0.026,y+0.026,face-side*0.035,0.08,.u11Sash) }
+            let step = (w.b-w.a)/Float(w.panes)
+            for i in 0...w.panes {
+                let x = w.a+Float(i)*step
+                let inset:Float = i==0 ? 0.028 : i==w.panes ? -0.028 : 0
+                panel(x+inset-0.028,x+inset+0.028,w.sill,w.head,face-side*0.015,0.1,.u11Sash)
+            }
+        }
+        func awning(_ a:Float,_ b:Float,_ y:Float,_ top:Float,_ face:Float) {
+            let lip = V3(0,0,side*0.3), h = top-y
+            let sash = V3(0,-h+0.05,0)+lip
+            let l = V3(a,top,face), r = V3(b,top,face)
+            bridgeFaces.append((l,r,r+sash,l+sash,.u11StreetGlass))
+            beams.append(Beam(p0:l,p1:l+sash,width:0.04,height:0.04,mat:.u11Sash))
+            beams.append(Beam(p0:r,p1:r+sash,width:0.04,height:0.04,mat:.u11Sash))
+            beams.append(Beam(p0:l+sash,p1:r+sash,width:0.04,height:0.04,mat:.u11Sash))
+        }
+
+        cladding(x0,x1,d-0.95,9.14,wall,windows)
+        for (low,high,a,b) in [(d-1.4,d-0.95,wall-side*0.4,wall)] {
+            bridgeFaces.append((V3(x0,low,a),V3(x1,low,a),V3(x1,high,b),V3(x0,high,b),.u11Cladding))
+        }
+        course(x0,x1,d-0.95,wall)
+        for y:Float in [5.94,6.76,7.02,7.62,8.86] {
+            var x = x0
+            for w in windows.filter({ $0.sill<y && $0.head>y }).sorted(by:{ $0.a<$1.a }) {
+                course(x,w.a,y,wall)
+                x = w.b
+            }
+            course(x,x1,y,wall)
+        }
+        let joints = stride(from:-130.9,to:x0,by:-2*module)
+        for (i,x) in joints.enumerated() {
+            seam(x,d-0.95,5.4,wall)
+            beams.append(Beam(p0:V3(x,d-0.95,wall+side*0.004),p1:V3(x,d-1.4,wall-side*0.396),width:0.026,height:0.012,mat:.u11GateBlack))
+            if !bays.contains(where:{ $0.0<x && $0.1>x }) {
+                var y:Float = 5.4
+                for w in windows where w.a-0.05<x && w.b+0.05>x {
+                    seam(x,y,w.sill,wall)
+                    y = w.head
+                }
+                seam(x,y,9.14,wall)
+            }
+            if i%2==0 { seam(x,9.14,9.72,bay) }
+        }
+        windows.forEach { glaze($0,wall) }
+
+        panel(deckEnd,x1,9.14,9.72,bay,0.09,.u11Cladding)
+        panel(deckEnd,x1,9.14,9.2,bay,0.45,.u11Cladding)
+        panel(deckEnd,x1,9.72,10.42,bay-side*0.12,0.05,.u11GateBlack)
+        for i in 0..<8 {
+            let y = 9.75+Float(i)*0.083
+            panel(deckEnd,x1,y,y+0.036,bay-side*0.02,0.1,.u11Sash)
+        }
+        panel(deckEnd,x1,10.42,10.48,parapet,1.1,.u11Cladding)
+        panel(deckEnd,x1,10.48,12.2,parapet-side*0.03,0.07,.u11Siding)
+        for i in 0..<15 {
+            let y = 10.5+Float(i)*0.1
+            panel(deckEnd,x1,y,y+0.046,parapet,0.035,.u11Siding)
+        }
+        panel(deckEnd,x1,11.98,12.22,parapet+side*0.012,0.06,.u11Cladding)
+        panel(deckEnd,x1,12.2,12.26,parapet+side*0.03,0.3,.u11Cladding)
+        for i in 0..<20 {
+            let x:Float = -132-Float(i)*4.4
+            if x<deckEnd { break }
+            panel(x-0.02,x+0.02,10.48,12.0,parapet+side*0.014,0.05,.u11GateBlack)
+            for hand:Float in [-1,1] {
+                beams.append(Beam(p0:V3(x,11.62,parapet+side*0.016),p1:V3(x+hand*0.42,11.98,parapet+side*0.016),width:0.024,height:0.016,mat:.u11GateBlack))
+            }
+            for dx:Float in [0,2.2] { seam(x-dx,12.06,12.22,parapet+side*0.014) }
+        }
+
+        box(deckEnd-0.09,deckEnd,9.14,12.2,min(-175.15,bay),max(-175.15,bay),.u11Cladding,solid:false)
+        for (a,b) in bays {
+            let panes = Int(((b-a-0.6)/module).rounded(.down))
+            let right = min(b-0.35,side<0 ? -132.85 : b-0.35)
+            let count = side<0 ? 13 : panes
+            let w = Window(a:right-Float(count)*module,b:right,sill:5.92,head:8.32,panes:count,rails:[6.7])
+            cladding(a,b,5.42,9.14,bay,[w])
+            panel(a,b,5.42,5.47,bay,0.45,.u11Cladding)
+            for x in [a,b] { box(x-0.045,x+0.045,5.42,9.14,min(wall,bay),max(wall,bay),.u11Cladding,solid:false) }
+            for y:Float in [5.86,6.66,6.83,7.5,7.66,8.4,9.04] {
+                if y>w.sill && y<w.head {
+                    course(a,w.a,y,bay)
+                    course(w.b,b,y,bay)
+                } else { course(a,b,y,bay) }
+            }
+            glaze(w,bay)
+            for i in stride(from:2,to:count,by:3) {
+                panel(w.a+Float(i)*module,w.a+Float(i+1)*module,7.62,7.67,bay-side*0.035,0.08,.u11Sash)
+            }
+            for i in stride(from:0,through:count,by:3) {
+                let x = w.b-Float(i)*module
+                seam(x,5.42,w.sill,bay)
+                seam(x,w.head,9.14,bay)
+            }
+            for i in stride(from:1,to:count,by:4) where i<8 {
+                awning(w.a+Float(i-1)*module,w.a+Float(i)*module,7.67,w.head-0.05,bay)
+            }
+            for x in stride(from:b-1.85,to:a,by:-3.44) {
+                let half:Float = 0.21
+                let l = V3(-half,0,0), r = V3(half,0,0)
+                let top = V3(x,5.42,bay-side*0.02), root = V3(x,5.42,wall)
+                let toe = V3(x,5.16,bay-side*0.02), heel = V3(x,4.92,wall)
+                for (p,q,s,u) in [(toe+l,toe+r,top+r,top+l),(heel+l,heel+r,toe+r,toe+l),
+                                  (root+l,heel+l,toe+l,top+l),(top+r,toe+r,heel+r,root+r)] {
+                    bridgeFaces.append(side<0 ? (p,u,s,q,.u11Cladding) : (p,q,s,u,.u11Cladding))
+                }
+            }
+        }
+        if side<0 {
+            for i in [1,3,5,7] {
+                let step = (Float(-147.85)+158.5)/8
+                awning(-158.5+Float(i-1)*step,-158.5+Float(i)*step,7.7,8.27,wall)
+            }
+            panel(-177.1,-176,6.9,8.42,wall+side*0.01,0.1,.u11GateBlack)
+            for i in 0..<14 {
+                panel(-177.1,-176,6.95+Float(i)*0.104,6.99+Float(i)*0.104,wall+side*0.03,0.05,.u11Sash)
+            }
+            let slope = V3(-184.3,6.88,wall+side*0.018)
+            bridgeFaces.append((slope,V3(-178.5,6.88,slope.z),V3(-178.5,7.95,slope.z),slope,.u11Cladding))
+        }
+        sign("U11 facade",-155.36,6.27,wall+side*0.05,yaw:side>0 ? south : north,width:10.96,height:1.51)
     }
 
     private func buildStation() {
         let d = World.deck
         let p: Float = 13
-        let x0: Float = -211, x1: Float = -127.1, z0: Float = -183.2, z1: Float = -165.8
-        let px0: Float = -207, px1: Float = -151.6, cz: Float = -175.15
+        let x0: Float = -184.6, x1: Float = -127.1, z0: Float = -183.2, z1: Float = -165.8
+        let px0: Float = -204.8, px1: Float = -149.4, cz: Float = -175.15
         let pz0 = cz-platformHalfWidth, pz1 = cz+platformHalfWidth
 
         floor(rect(x0, x1, z0, z1), y: d, .slab, rail: false)
         overlay(rect(x0, x1, z0, z1), .u11Floor, y: d)
-        let supports:[Float] = [-205,-185,-165,-145,-131]
-        for z:Float in [-180.5,-169.8] {
-            columns(xs:supports,zs:[z],0,1.6,size:1.88,mat:.u11Underside)
-            columns(xs:supports,zs:[z],1.6,d-1.38,size:1.84,mat:.u11Pier)
-        }
-        wallX(z: z0, x0, x1, d, p - 0.8, .glass)
-        wallX(z: z1, x0, x1, d, p - 0.8, .glass)
-        wallZ(x: x0, z0, z1, d, p - 0.8, .wallPanel)
-        wallZ(x: x1, z0, z1, d, p - 0.8, .glass, doors: [Door(-175, 6, 3.2)])
-        box(x0,x1,d-0.856,d-0.8,z0,z1,.u11Underside,solid:false)
-        for z in stride(from:z0,to:z1,by:0.48) {
-            box(x0,x1,d-0.868,d-0.856,z,z+0.018,.u11Sash,solid:false)
-        }
-        for x in supports {
-            box(x-1.03,x+1.03,d-1.38,d-0.8,z0+0.37,z1-0.37,.u11Pier,solid:false)
-        }
-        for side:Float in [-1,1] {
-            let z = side>0 ? z1+0.35 : z0-0.35
-            func band(_ a:Float,_ b:Float,_ y:Float,_ top:Float,_ offset:Float,_ depth:Float,_ mat:Mat) {
-                let face = z+side*offset
-                box(a,b,y,top,face-depth/2,face+depth/2,mat,solid:false)
-            }
-            band(x0,x1,d-1.4,d+0.72,0,0.13,.u11Cladding)
-            band(x0,x1,d+3.32,p-0.8,0,0.13,.u11Cladding)
-            let parapet = p+(side<0 ? Float(0.42) : 0.89)
-            band(x0,-146.6,p-0.8,parapet,0,0.25,.u11Cladding)
-            band(x0,-146.6,parapet-0.075,parapet,-0.01,0.33,.steel)
-            band(x0,x1,p-1.26,p-0.8,0.21,0.58,.u11Cladding)
-            band(x0,x1,p-1.31,p-1.26,0.21,0.58,.u11Sash)
-            for j in 0..<5 {
-                let h = p-1.65+Float(j)*0.069
-                band(x0,x1,h,h+0.036,0.113,0.104,.u11Sash)
-            }
-            for j in 0..<10 {
-                let a = x0+Float(j)*6.44
-                let lip = z+side*0.19
-                let low = V3(a,parapet-0.36,lip)
-                for x in [a-0.6,a+0.6] where x >= x0 && x <= -146.6 {
-                    beams.append(Beam(p0:low,p1:V3(x,parapet,lip),width:0.043,height:0.047,mat:.u11Sash))
-                }
-            }
-            let reveal:Float = side<0 ? -169.8 : -162
-            band(-194,reveal,d+0.72,d+2.47,0,0.13,.u11Cladding)
-            if side<0 {
-                for (a,b) in [(Float(-211),Float(-209.39)),(-204.56,-202.95),(-199.73,-198.12),(-194.9,-194),(-188.46,-185.24),(-174,-169.8)] {
-                    band(a,b,d+0.72,d+3.32,0.045,0.089,.u11Cladding)
-                }
-            }
-            for (a,b) in [(x0,Float(-194)),(reveal,x1)] {
-                band(a,b,d+0.72,d+3.32,-0.07,0.035,.u11StreetGlass)
-                for x in stride(from:a+0.4,to:b,by:0.805) {
-                    band(x-0.022,x+0.022,d+0.72,d+3.32,-0.29,0.054,.u11Sash)
-                }
-                band(a,b,d+3.26,d+3.32,0.02,0.16,.u11GateBlack)
-                band(a,b,d+0.72,d+0.78,0.02,0.16,.u11GateBlack)
-                for y in [d+1.22,d+2.52] {
-                    band(a,b,y,y+0.044,0.02,0.08,.dark)
-                }
-                band(a,b,d+0.48,d+0.7,0.075,0.34,.u11Cladding)
-            }
-            for x in stride(from:x0+1.62,to:x1,by:3.22) {
-                band(x-0.16,x+0.16,d+0.04,d+0.49,0.21,0.48,.u11Pier)
-                let root = V3(x,d+0.07,z+side*0.12)
-                let lip = V3(x,d+0.52,z+side*0.43)
-                beams.append(Beam(p0:root,p1:lip,width:0.32,height:0.18,mat:.u11Cladding))
-                band(x-0.11,x+0.11,d-1.43,d-1.16,-0.23,0.72,.steel)
-            }
-            for x in stride(from:x0+0.805,to:x1,by:1.61) {
-                band(x-0.018,x+0.018,d+0.72,d+3.32,-0.035,0.05,.truss)
-            }
-            for y in [d+0.72,d+1.58,d+2.44] {
-                band(-194,reveal,y,y+0.023,0.073,0.021,.truss)
-            }
-            for i in 0...52 {
-                let x = min(x1,x0+Float(i)*1.61)
-                band(x-0.032,x+0.032,d+0.72,d+3.32,-0.16,0.4,.dark)
-                band(x-0.012,x+0.012,d-1.4,d+0.72,0.07,0.014,.truss)
-                band(x-0.012,x+0.012,d+3.32,p-0.8,0.07,0.014,.truss)
-                if i%4 == 0 && i<=40 {
-                    band(x-0.06,x+0.06,p-0.8,parapet,0.14,0.09,.steel)
-                }
-            }
-            for y in [d-0.54,d+0.65,d+2.47,d+3.32,d+4.26,d+5.2,d+6.14] {
-                band(x0,x1,y,y+0.027,0.074,0.024,.u11Sash)
-            }
-            for i in 0..<(side<0 ? 6 : 8) {
-                let y = p-0.73+Float(i)*0.2
-                band(x0,-146.6,y,y+0.042,0.13,0.064,.steel)
-            }
-            sign("U11 facade",-179.36,d+0.92,z+side*0.15,yaw:side>0 ? south : north,width:10.1,height:2.44)
-        }
+        let supports:[Float] = [-203.7,-184.6,-165.2,-147.1,-130]
+        let pier:Float = -176.3, corner:Float = -129.65
+        columns(xs:supports,zs:[pier],0,2.35,size:1.65,mat:.u11Underside)
+        columns(xs:supports,zs:[pier],2.35,d-1.38,size:1.62,mat:.u11Pier)
+        wallX(z: z0, x0, -145.9, d, p - 0.8, .wallPanel)
+        wallX(z: z0, -145.9, corner, d, p - 0.8, .glass)
+        wallX(z: z1, x0, corner, d, p - 0.8, .glass)
+        for z in [z0,z1] { wallX(z: z, corner, x1, d, d + 3.6, .glass) }
+        for (a,b) in [(z0,cz-1.6),(cz+1.6,z1)] { wallZ(x:x0,a,b,d,p-0.8,.wallPanel) }
+        wallZ(x:x0,cz-1.6,cz+1.6,d,8.84,.wallPanel)
+        wallZ(x: x1, z0, z1, d, d + 3.6, .glass, doors: [Door(-175, 6, 3.2)])
+        wallZ(x: corner, z0, z1, d + 3.7, p - 0.8, .wallPanel)
+        box(corner,x1,d+3.6,d+3.7,z0-0.08,z1+0.08,.u11Cladding,solid:false)
+        stationSoffit(x0,corner,z0,z1)
+        box(-209,x0,9.08,9.14,z0-0.4,z1+0.4,.u11Reflector,solid:false)
+        box(corner,x1,d-0.86,d-0.8,z0,z1,.u11Bridge,solid:false)
+        for side:Float in [-1,1] { stationFacade(side,x0,-209,corner,side>0 ? z1+0.4 : z0-0.4) }
         floor(rect(x1,-127,-178,-172),y:d,.deck,rail:false)
-        box(-146.6,x1,p-1.17,p-1.07,z0,z1,.concrete,solid:false)
+        box(corner,-126.6,d-0.82,d-0.76,-194.1,-184.1,.u11Bridge,solid:false)
+        box(corner,corner+0.09,d-0.82,d+0.34,-194.1,-184.1,.u11Bridge,solid:false)
+        box(corner,-126.6,d+0.3,d+0.36,-194.1,-184.1,.u11Cladding,solid:false)
+        for i in 0...6 {
+            let z = -194.1+Float(i)*1.66
+            box(corner-0.004,-126.6,d-0.826,d-0.81,z-0.012,z+0.012,.u11GateBlack,solid:false)
+            box(corner-0.006,corner,d-0.82,d+0.34,z-0.012,z+0.012,.u11GateBlack,solid:false)
+        }
+        for x:Float in [-129.32,-128.1,-127.4] {
+            box(x-0.012,x+0.012,d-0.826,d-0.81,-194.1,-184.1,.u11GateBlack,solid:false)
+        }
+        box(-146.6,corner,p-1.17,p-1.07,z0,z1,.concrete,solid:false)
         for z in [z0,z1] {
-            box(-146.6,x1,p-0.8,p-0.61,z-0.32,z+0.32,.steel,solid:false)
+            box(-146.6,corner,p-0.8,p-0.61,z-0.32,z+0.32,.steel,solid:false)
         }
 
         stationKerbs()
         stationSignal()
+        stationBelt()
         waterfrontDirectory()
         yurikamomeConcourse(cz)
         box(x1,x1+0.32,d+2.49,d+3.16,-177.9,-172.1,.stationBlue,solid:false)
         sign("U11 entrance",x1+0.33,d+2.825,-175,yaw:east,width:5.78,height:0.66)
 
-        let lift = P2(-183.2, cz)
-        let stairTop:Float = -190.7, turn:Float = -199.9
-        let landing = d+(p-d)*18/46, half = d+(p-d)*32/46
-        escalator(from: P2(-163, cz), to: P2(-175.12, cz), y0: d, y1: p)
-        stairs(from:P2(-194.5,cz+3.1),to:P2(turn,cz+3.1),width:2.8,y0:d,y1:landing)
-        floor(rect(turn-2.9,turn,cz-1.5,cz+4.5),y:landing,.stair,rail:false)
-        stairs(from:P2(turn,cz),to:P2(-196,cz),width:3,y0:landing,y1:half)
-        floor(rect(-196,-194.6,cz-1.5,cz+1.5),y:half,.stair,rail:false)
-        stairs(from:P2(-194.6,cz),to:P2(stairTop,cz),width:3,y0:half,y1:p)
-        wallZ(x:turn-2.9,cz-1.5,cz+4.5,d,p,.wallPanel)
-        wallX(z:cz-1.5,turn-2.9,stairTop,d,p,.wallPanel)
-        wallX(z:cz+1.6,turn,stairTop,d,p,.wallPanel)
-        wallX(z:cz+4.5,turn-2.9,-194.5,d,p-0.8,.wallPanel)
-        for side:Float in [-1,1] {
-            let z = cz+side*1.38
-            box(-196,-194.6,half+0.91,half+0.99,z-0.035,z+0.035,.rail,solid:false)
+        let lift = P2(-178.9, cz)
+        let stairFoot:Float = -173.9, turn:Float = -180.4, rear:Float = -182.9, stairTop:Float = -190.2
+        let landing = d+(p-d)*21/46, south = cz+4.5
+        escalator(from: P2(-154.6, cz), to: P2(-167.4, cz), y0: d, y1: p)
+        stairs(from:P2(stairFoot,cz+3.05),to:P2(turn,cz+3.05),width:2.9,y0:d,y1:landing)
+        floor(rect(rear,turn,cz+1.5,south),y:landing,.stair,rail:false)
+        floor(rect(rear,turn+0.3,cz-1.5,cz+1.5),y:landing,.stair,rail:false)
+        stairs(from:P2(rear,cz),to:P2(stairTop,cz),width:3,y0:landing,y1:p,hollow:true)
+        wallX(z:south,rear,stairFoot,d,p-0.8,.wallPanel)
+        wallX(z:cz+1.6,rear,stairFoot+1.6,d,landing-0.8,.wallPanel)
+        wallZ(x:rear,cz+1.5,south,d,p-0.8,.wallPanel)
+        wallZ(x:rear,cz-1.5,cz+1.5,d,landing-0.3,.wallPanel)
+        for side:Float in [-1,1] { wallX(z:cz+side*1.6,stairTop,rear,8.9,p-0.8,.wallPanel) }
+        wallX(z:cz-1.6,rear,lift.x-1.3,d,p-0.8,.wallPanel)
+        box(stairTop-0.2,x0,8.84,8.9,cz-1.7,cz+1.7,.wallPanel,solid:false)
+        box(stairTop-0.2,stairTop,8.9,p-0.8,cz-1.7,cz+1.7,.wallPanel,solid:false)
+        box(-175.56,-175.5,d+3.54,p-0.8,cz+1.5,south,.wallPanel,solid:false)
+        box(-175.56,lift.x+1.3,d+3.54,p-0.8,cz+1.44,cz+1.5,.wallPanel,solid:false)
+        for z in [cz-1.38,cz+4.38] {
+            box(rear+0.1,turn,landing+0.91,landing+0.99,z-0.035,z+0.035,.rail,solid:false)
         }
-        for x:Float in [-198.2,-193.3] {
+        box(rear+0.13,rear+0.2,landing+0.91,landing+0.99,cz+1.5,cz+4.38,.rail,solid:false)
+        for x:Float in [-181.6,-184.8] {
             for offset:Float in [-0.55,0.55] {
                 box(x+offset-0.018,x+offset+0.018,p+2.55,p+platformRoofRise(0),cz-0.018,cz+0.018,.steel,solid:false)
             }
             box(x-0.7,x+0.7,p+2.54,p+2.62,cz-0.1,cz+0.1,.truss,solid:false)
             box(x-0.65,x+0.65,p+2.48,p+2.54,cz-0.08,cz+0.08,.light,solid:false)
         }
-        box(turn-2.9,turn,d+5.94,d+6.06,cz-1.5,cz+1.55,.ceiling,solid:false)
-        box(-194.57,-194.5,d+3.54,d+5.94,cz+1.55,cz+4.5,.wallPanel,solid:false)
-        box(-194.58,-194.49,d+3.54,d+5.94,cz-4.5,cz-1.55,.wallPanel,solid:false)
-        box(turn-2.5,turn-0.4,d+5.88,d+5.94,cz+1.27,cz+1.42,.light,solid:false)
-        for z in [cz-1.38,cz+4.38] {
-            box(turn-2.76,turn,landing+0.91,landing+0.99,z-0.035,z+0.035,.rail,solid:false)
-        }
-        box(turn-2.8,turn-2.72,landing+0.91,landing+0.99,cz-1.38,cz+4.38,.rail,solid:false)
-        sign("→  のりば  Platforms",turn-2.79,landing+1.71,cz+3.1,yaw:east,width:2.03,height:0.32)
+        sign("→  のりば  Platforms",rear+0.11,landing+1.71,cz+3.05,yaw:east,width:2.03,height:0.32)
         var slabs = [rect(px0, px1, pz0, cz - 1.5), rect(px0, px1, cz + 1.5, pz1)]
-        for (a,b) in [(px0,turn-2.9),(stairTop,lift.x-1.3),(lift.x+1.3,-175.12),(-162,px1)] {
+        for (a,b) in [(px0,stairTop),(rear+2.4,lift.x-1.3),(lift.x+1.3,-167.4),(-159.8,px1)] {
             slabs.append(rect(a,b,cz-1.5,cz+1.5))
         }
         for piece in slabs {
@@ -5233,7 +5416,7 @@ extension World {
         platformHall(px0,px1,cz,p)
         platformIndicators(cz,p)
         stationLandings(cz,p)
-        let stairSign = stairTop+1
+        let stairSign = stairTop+1.4
         for side:Float in [-1,1] {
             let z = cz+side*0.89
             box(stairSign-0.018,stairSign+0.018,p+3.08,p+platformRoofRise(z-cz),z-0.018,z+0.018,.steel,solid:false)
@@ -5286,67 +5469,88 @@ extension World {
         addElevator(center:lift,door:P2(face,cz),stops:[d,p],half:1.3,barrierWidth:1.56)
         elevators.last?.u11 = true
         for y:Float in [d+0.18,d+0.74,d+1.3,d+1.86,d+2.42,d+3.0] {
-            for (left,right) in [(Float(-193.8),Float(-193.66)),(-192.16,-188.11),(-186.61,-173.47),(-171.97,-163.48)] {
-                box(left,right,y,y+0.012,-179.24,-179.22,.truss,solid:false)
+            for (left,right) in [(Float(-169.3),Float(-164.35)),(-162.85,-150.75)] {
+                box(left,right,y,y+0.012,-179.24,-179.222,.u11Sash,solid:false)
             }
         }
-        box(-171.5,-163.48,d,d+3.54,-183.2,-179.25,.u11Stone)
-        box(-193.8,-163.48,d+3.44,d+3.49,-179.21,-179.09,.light,solid:false)
-        for j in 0..<49 {
-            let x = -193.76+Float(j)*0.615
-            box(x,x+0.014,d+2.42,d+3.48,-179.235,-179.21,.truss,solid:false)
+        box(-169.3,-149,d+3.44,d+3.49,-179.21,-179.09,.light,solid:false)
+        box(-169.3,-149,d+2.42,d+3.5,-179.24,-179.215,.u11Soffit,solid:false)
+        box(-166.4,-166.38,d+2.42,d+3.5,south+0.1,z1,.u11Soffit,solid:false)
+        for j in 0..<33 {
+            let x = -169.28+Float(j)*0.615
+            box(x,x+0.014,d+2.42,d+3.48,-179.235,-179.2,.u11Sash,solid:false)
             for y:Float in [2.42,2.97] {
-                beams.append(Beam(p0:V3(x,d+y,-179.215),p1:V3(x+0.61,d+y+0.53,-179.215),width:0.014,height:0.012,mat:.truss))
+                beams.append(Beam(p0:V3(x,d+y,-179.205),p1:V3(x+0.61,d+y+0.53,-179.205),width:0.014,height:0.012,mat:.u11Sash))
             }
         }
-        for (a,b,label) in [(Float(-194.4),Float(-191.3),"男女共用   All Gender"),(-191.3,-182.7,"女子   Women"),(-182.7,-171.5,"男子   Men")] {
-            let x:Float = a < -193 ? -192.91 : a < -185 ? -187.36 : -172.72
-            let tint:Mat = a < -193 ? .dark : a < -185 ? .u11Pink : .u11Blue
-            box(a,x-0.75,d,d+3.54,-183.2,-179.25,.u11Stone)
-            box(x+0.75,b,d,d+3.54,-183.2,-179.25,.u11Stone)
-            box(x-0.75,x+0.75,d+2.28,d+3.54,-183.2,-179.25,.u11Stone)
-            box(x-0.75,x+0.75,d,d+2.28,-181.83,-181.72,.u11Stone)
-            box(x-0.74,x+0.74,d+2.23,d+2.28,-181.72,-179.25,.ceiling,solid:false)
-            box(x-0.18,x+0.18,d+2.205,d+2.23,-180.71,-180.57,.light,solid:false)
-            let signX = x+(a < -193 ? 1.02 : -1.02)
-            box(signX-0.26,signX+0.26,d+0.09,d+2.28,-179.25,-179.17,tint,solid:false)
-            sign(a < -193 ? "U11 all" : a < -185 ? "U11 women" : "U11 men",signX,d+1.43,-179.155,yaw:south,width:0.46,height:0.68)
-            let blade = x+(a < -193 ? 0.76 : -0.76)
-            box(blade-0.016,blade+0.016,d+2.29,d+2.55,-179.24,-178.96,tint,solid:false)
+        for (a,b,x,front,label) in [(Float(-173.2),Float(-169.3),Float(-172.35),Float(-176.35),"男女共用   All Gender"),
+                                    (-169.3,-160,-163.6,-179.25,"女子   Women"),(-160,-149,-150,-179.25,"男子   Men")] {
+            let shared = a < -173, women = !shared && a < -165
+            let tint:Mat = shared ? .dark : women ? .u11Pink : .u11Blue
+            let mark = shared ? "U11 all" : women ? "U11 women" : "U11 men"
+            let inner = front-2.42
+            box(a,x-0.75,d,d+3.54,z0,front,.u11Stone)
+            box(x+0.75,b,d,d+3.54,z0,front,.u11Stone)
+            box(x-0.75,x+0.75,d+2.28,d+3.54,z0,front,.u11Stone)
+            box(x-0.75,x+0.75,d,d+2.28,z0,inner,.u11Stone)
+            box(x-0.74,x+0.74,d+2.23,d+2.28,inner,front,.ceiling,solid:false)
+            box(x-0.18,x+0.18,d+2.205,d+2.23,front-1.46,front-1.32,.light,solid:false)
+            let signX = x+(shared ? 1.02 : -1.02)
+            box(signX-0.26,signX+0.26,d+0.09,d+2.28,front,front+0.08,tint,solid:false)
+            sign(mark,signX,d+1.43,front+0.095,yaw:south,width:0.46,height:0.68)
+            let blade = x+(shared ? 0.76 : -0.76)
+            box(blade-0.016,blade+0.016,d+2.29,d+2.55,front+0.01,front+0.29,tint,solid:false)
             for hand:Float in [-1,1] {
-                sign(a < -193 ? "U11 all" : a < -185 ? "U11 women" : "U11 men",blade+hand*0.018,d+2.42,-179.1,yaw:hand>0 ? east : west,width:0.21,height:0.25)
+                sign(mark,blade+hand*0.018,d+2.42,front+0.15,yaw:hand>0 ? east : west,width:0.21,height:0.25)
             }
-            box(x-0.48,x+0.48,d+0.06,d+2.14,-181.72,-181.67,.dark,solid:false)
-            if a < -193 {
-                sign("U11 all",x,d+1.39,-181.65,yaw:south,width:0.55,height:0.73)
-                sign("1",x-0.35,d+1.96,-181.65,yaw:south,width:0.15,height:0.21)
-                box(x+0.7,x+0.74,d+0.06,d+2.14,-181.41,-180.45,.dark,solid:false)
-                sign("U11 all",x+0.69,d+1.39,-180.93,yaw:west,width:0.55,height:0.73)
-                sign("2",x+0.69,d+1.96,-180.59,yaw:west,width:0.15,height:0.21)
+            box(x-0.48,x+0.48,d+0.06,d+2.14,inner,inner+0.05,.dark,solid:false)
+            if shared {
+                sign("U11 all",x,d+1.39,inner+0.07,yaw:south,width:0.55,height:0.73)
+                sign("1",x-0.35,d+1.96,inner+0.07,yaw:south,width:0.15,height:0.21)
+                box(x+0.7,x+0.74,d+0.06,d+2.14,front-2.16,front-1.2,.dark,solid:false)
+                sign("U11 all",x+0.69,d+1.39,front-1.68,yaw:west,width:0.55,height:0.73)
+                sign("2",x+0.69,d+1.96,front-1.34,yaw:west,width:0.15,height:0.21)
             } else {
-                sign(label,x,d+1.52,-181.65,yaw:south,width:0.87,height:0.19)
+                sign(label,x,d+1.52,inner+0.07,yaw:south,width:0.87,height:0.19)
             }
-            box(x-0.4,x-0.36,d+0.86,d+1.13,-181.67,-181.61,.steel,solid:false)
-            box(x-0.75,x+0.75,d+0.06,d+0.064,-181.72,-179.25,.u11Ceiling,solid:false)
+            box(x-0.4,x-0.36,d+0.86,d+1.13,inner+0.05,inner+0.11,.steel,solid:false)
+            box(x-0.75,x+0.75,d+0.06,d+0.064,inner,front,.u11Ceiling,solid:false)
             for hand:Float in [-1,1] {
                 let jamb = x+hand*0.75
-                box(jamb-0.021,jamb+0.021,d+0.065,d+2.28,-179.27,-179.18,.steel,solid:false)
+                box(jamb-0.021,jamb+0.021,d+0.065,d+2.28,front-0.02,front+0.07,.steel,solid:false)
             }
-            overlay(rect(x-0.45,x+0.45,-179.24,-178.94),.u11Studs,y:d+0.063,t:0.012)
+            overlay(rect(x-0.45,x+0.45,front+0.01,front+0.31),.u11Studs,y:d+0.063,t:0.012)
         }
+        box(x0,-173.2,d,d+3.54,z0,cz-1.7,.u11Stone)
+        box(x0,-171,d,d+3.54,south+0.1,z1,.u11Stone)
+        box(-171,-166.4,d,d+3.54,south+0.1,z1,.u11Stone)
+        func accessible(_ number:String,_ x:Float,_ z:Float,_ facing:Float) {
+            let yaw = facing>0 ? east : west
+            func plate(_ a:Float,_ b:Float,_ low:Float,_ high:Float,_ depth:Float,_ mat:Mat) {
+                let edge = x+facing*depth
+                box(min(x,edge),max(x,edge),d+low,d+high,z+a,z+b,mat,solid:false)
+            }
+            plate(-0.56,0.56,0.06,2.16,0.03,.steel)
+            plate(-0.5,0.5,0.07,2.1,0.045,.u11Accessible)
+            plate(-facing*0.41-0.02,-facing*0.41+0.02,0.72,1.26,0.09,.steel)
+            sign("U11 wheelchair",x+facing*0.05,d+0.94,z+facing*0.09,yaw:yaw,width:0.52,height:0.52)
+            sign(number,x+facing*0.05,d+1.83,z+facing*0.29,yaw:yaw,width:0.16,height:0.24)
+            plate(-facing*0.78-0.11,-facing*0.78+0.11,0.98,1.24,0.03,.ivory)
+        }
+        accessible("1",-166.4,-167.7,1)
+        box(-167.5,-162.4,d,d+3.54,cz-1.95,cz+1.95,.u11Stone)
         for side:Float in [-1,1] {
-            let z = side>0 ? Float(-167.5) : -177.55
-            box(-197,-193.8,d,d+3.54,z-1.45,z+1.45,.wallPanel)
-            box(-193.8,-193.76,d,d+2.22,z-0.66,z+0.66,.steel,solid:false)
-            sign("バリアフリートイレ   Accessible Toilet",-193.74,d+2.5,z,yaw:east,width:2.8,height:0.36)
+            let z = cz+side*1.72
+            box(-162.4,-157.6,d,d+3.54,z-0.09,z+0.09,.u11Stone)
         }
+        accessible("2",-167.5,cz+0.55,-1)
         sign("有明フロンティアビル  Ariake Frontier Building  →", -200, d + 2.6, -220.6, yaw: south, width: 6)
 
-        box(-162.02,-161.98,p+0.14,p+1.085,cz-1.26,cz+1.26,.u11Glass,solid:false)
+        box(-159.82,-159.78,p+0.14,p+1.085,cz-1.26,cz+1.26,.u11Glass,solid:false)
         for side:Float in [-1,1] {
             func corner(_ i:Int, _ radius:Float) -> P2 {
                 let a = Float(i)*Float.pi/16
-                return P2(-162.21+radius*cos(a),cz+side*(1.26+radius*sin(a)))
+                return P2(-160.01+radius*cos(a),cz+side*(1.26+radius*sin(a)))
             }
             for i in 0..<8 {
                 for (y,top,r,mat) in [(Float(0.06),Float(0.14),Float(0.234),Mat.steel),(0.14,1.085,0.23,.u11Glass),(1.085,1.115,0.25,.u11Sash)] {
@@ -5356,47 +5560,47 @@ extension World {
             }
         }
         for offset:Float in [-1.05,1.05] {
-            box(-162.09,-161.91,p+0.11,p+1.115,cz+offset-0.013,cz+offset+0.013,.steel,solid:false)
+            box(-159.89,-159.71,p+0.11,p+1.115,cz+offset-0.013,cz+offset+0.013,.steel,solid:false)
         }
-        box(-162.09,-161.91,p+0.06,p+0.14,cz-1.26,cz+1.26,.steel,solid:false)
-        box(-162.045,-161.955,p+1.085,p+1.115,cz-1.26,cz+1.26,.u11Sash,solid:false)
+        box(-159.89,-159.71,p+0.06,p+0.14,cz-1.26,cz+1.26,.steel,solid:false)
+        box(-159.845,-159.755,p+1.085,p+1.115,cz-1.26,cz+1.26,.u11Sash,solid:false)
         for side:Float in [-1,1] {
             for offset:Float in [0.25,1.05] {
                 let z = cz+side*offset
-                box(-161.974,-161.961,p+0.139,p+1.075,z-0.011,z+0.011,.u11Sash,solid:false)
+                box(-159.774,-159.761,p+0.139,p+1.075,z-0.011,z+0.011,.u11Sash,solid:false)
                 for h:Float in [0.19,1.024] {
-                    box(-161.959,-161.952,p+h,p+h+0.017,z-0.009,z+0.009,.rail,solid:false)
+                    box(-159.759,-159.752,p+h,p+h+0.017,z-0.009,z+0.009,.rail,solid:false)
                 }
             }
             let z = cz+side*0.654
-            box(-161.979,-161.974,p+0.142,p+0.167,z-0.382,z+0.382,.u11Sash,solid:false)
+            box(-159.779,-159.774,p+0.142,p+0.167,z-0.382,z+0.382,.u11Sash,solid:false)
         }
-        box(-162.12,-161.83,p+0.06,p+1.14,cz-0.22,cz+0.22,.steel,solid:false)
-        box(-161.83,-161.81,p+0.12,p+0.86,cz-0.16,cz+0.16,.dark,solid:false)
+        box(-159.92,-159.63,p+0.06,p+1.14,cz-0.22,cz+0.22,.steel,solid:false)
+        box(-159.63,-159.61,p+0.12,p+0.86,cz-0.16,cz+0.16,.dark,solid:false)
         for side:Float in [-1,1] {
             let edge = cz+side*0.184
-            box(-161.83,-161.653,p+0.085,p+1.107,edge-0.024,edge+0.024,.steel,solid:false)
+            box(-159.63,-159.453,p+0.085,p+1.107,edge-0.024,edge+0.024,.steel,solid:false)
         }
         for h:Float in [0.09,0.844] {
-            box(-161.83,-161.651,p+h,p+h+0.035,cz-0.178,cz+0.178,.rail,solid:false)
+            box(-159.63,-159.451,p+h,p+h+0.035,cz-0.178,cz+0.178,.rail,solid:false)
         }
-        box(-161.83,-161.653,p+0.878,p+1.12,cz-0.178,cz+0.178,.u11Sash,solid:false)
-        let cover = V3(-161.652,p+0.127,cz+0.163)
+        box(-159.63,-159.453,p+0.878,p+1.12,cz-0.178,cz+0.178,.u11Sash,solid:false)
+        let cover = V3(-159.452,p+0.127,cz+0.163)
         let across = V3(0,0,-0.326), rise = V3(0,0.717,0)
         bridgeFaces.append((cover,cover+across,cover+across+rise,cover+rise,.clearPane))
-        columns(xs:[-161.746],zs:[cz],p+0.14,p+0.61,size:0.15,round:true,mat:.red)
-        box(-161.81,-161.72,p+0.61,p+0.72,cz-0.033,cz+0.033,.rail,solid:false)
-        sign("消火器",-161.646,p+0.984,cz,yaw:east,width:0.3,height:0.1)
+        columns(xs:[-159.546],zs:[cz],p+0.14,p+0.61,size:0.15,round:true,mat:.red)
+        box(-159.61,-159.52,p+0.61,p+0.72,cz-0.033,cz+0.033,.rail,solid:false)
+        sign("消火器",-159.446,p+0.984,cz,yaw:east,width:0.3,height:0.1)
         for side:Float in [-1,1] {
             let z = cz+side*0.201
-            box(-161.844,-161.803,p+0.09,p+1.108,z-0.012,z+0.012,.dark,solid:false)
-            box(-161.802,-161.792,p+0.09,p+1.108,z-0.005,z+0.005,.rail,solid:false)
+            box(-159.644,-159.603,p+0.09,p+1.108,z-0.012,z+0.012,.dark,solid:false)
+            box(-159.602,-159.592,p+0.09,p+1.108,z-0.005,z+0.005,.rail,solid:false)
         }
-        let valve = V3(-161.768,p+0.698,cz)
+        let valve = V3(-159.568,p+0.698,cz)
         beams.append(Beam(p0:valve-V3(0,0,0.092),p1:valve+V3(0,0,0.07),width:0.026,height:0.026,mat:.red))
         beams.append(Beam(p0:valve+V3(0,0,0.07),p1:valve+V3(0,-0.28,0.109),width:0.026,height:0.026,mat:.dark))
-        box(-161.689,-161.678,p+0.37,p+0.50,cz-0.046,cz+0.046,.steel,solid:false)
-        let bench:Float = -155.20
+        box(-159.489,-159.478,p+0.37,p+0.50,cz-0.046,cz+0.046,.steel,solid:false)
+        let bench:Float = -153
         let seatPitch:Float = 0.59, seatHalf:Float = 0.29
         for side:Float in [-1,1] {
             let z = cz+side*0.405
@@ -5512,7 +5716,7 @@ extension World {
         }
         let axis = cz+platformTrackOffset
         for i in 0..<6 {
-            let a = -205.95 + Float(i) * 8.8
+            let a = -203.75 + Float(i) * 8.8
             let low = i==0 ? a+0.34 : a
             let high = i==5 ? a+8.16 : a+8.5
             if i==0 { stationCab(a,-1,p,axis) }
@@ -25246,7 +25450,7 @@ extension World {
     private func buildTeleports() {
         let d = World.deck, u = World.upper
         teleports = [
-            Teleport(name: "Tokyo Big Sight Station", pos: V3(-204, 13, -177.7), yaw: -.pi / 2),
+            Teleport(name: "Tokyo Big Sight Station", pos: V3(-201.8, 13, -177.7), yaw: -.pi / 2),
             Teleport(name: "Kokusai-Tenjijo Station · Rinkai Line", pos: V3(99.3, 0, -518), yaw: 0, pitch: 0.12),
             Teleport(name: "Entrance Plaza", pos: V3(0.8, d, -102), yaw: .pi, pitch: 0.27),
             Teleport(name: "Entrance Hall", pos: V3(56, d, 0), yaw: -.pi / 2),

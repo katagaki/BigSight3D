@@ -174,6 +174,7 @@ extension World {
                     if Int((railLength + l) / 35) > Int(railLength / 35) {
                         let c = (pts[i] + pts[i + 1]) / 2
                         func pier(_ q:P2) {
+                            if q.x > -212 && q.x < -122 && abs(q.y+175)<8 { return }
                             box(q.x-0.9,q.x+0.9,0,y-2.4,q.y-0.9,q.y+0.9,.concrete)
                         }
                         // A midpoint on the Yurikamome curve falls inside the

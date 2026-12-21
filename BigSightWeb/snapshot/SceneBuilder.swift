@@ -844,7 +844,7 @@ enum SceneBuilder {
         // Integrate the narrow worn lip across a pixel as the steps recede.
         float drop = (_surface.diffuseTexcoord.y-0.1)*0.5;
         float footprint = max(0.001,fwidth(drop));
-        if (treadP.x< -162.99 && treadP.x> -175.13 && abs(treadP.z+175.15)<1.47) {
+        if (treadP.x< -154.59 && treadP.x> -167.41 && abs(treadP.z+175.15)<1.47) {
             float edge = saturate((0.022-drop)/footprint+0.5)*min(1.0,0.022/footprint);
             float paint = smoothstep(0.06,0.22,_surface.diffuse.r-_surface.diffuse.b);
             _output.color.rgb *= 0.12+0.88*paint;
@@ -883,7 +883,7 @@ enum SceneBuilder {
                     abs(start.x-WestLongTruss.axis)<0.82 && abs(min(start.y,ramp.rampB.y)-WestLongTruss.foot)<0.01
                 rails.handBelts(start:V3(start.x,y,start.y),direction:direction,
                                 run:simd_distance(ramp.rampA,ramp.rampB),rise:rise,
-                                paired:!ramp.oneWay,blue:ramp.rampA == P2(-163,-175.15),glass:galleria ? walkGlass : (westLong ? inclineGlass : glass),trim:trim)
+                                paired:!ramp.oneWay,blue:ramp.rampA == P2(-154.6,-175.15),glass:galleria ? walkGlass : (westLong ? inclineGlass : glass),trim:trim)
                 node.name = "Moving treads"
                 node.simdPosition = V3(start.x,y,start.y)
                 node.simdEulerAngles.y = atan2(direction.x,direction.y)
@@ -2215,7 +2215,7 @@ enum SceneBuilder {
 
     private static let platformSun = """
         float3 deckHit = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
-        float2 deckLocal = deckHit.xz+float2(211.6,175.15);
+        float2 deckLocal = deckHit.xz+float2(209.4,175.15);
         float2 raySlope = float2(-0.363,0.125);
         float2 ridgeHit = deckLocal+raySlope*(17.12-deckHit.y);
         float bayCenter = clamp(floor((ridgeHit.x-13.2)/4.4+0.5),0.0,10.0)*4.4+13.2;
@@ -5187,7 +5187,7 @@ enum SceneBuilder {
             float3 aim = float3(view.x,view.y,-view.z);
             float3 hit = store+aim*((9.14-store.y)/max(0.035,aim.y));
             float slot = 1.0-smoothstep(0.03,0.115,abs(abs(hit.z+175.15)-4.21));
-            float2 cove = abs(hit.xz+float2(136.5,175.55))-float2(3.1,1.86);
+            float2 cove = abs(hit.xz+float2(137.5,175.55))-float2(4.2,1.86);
             float panel = 1.0-smoothstep(-0.08,0.08,max(cove.x,cove.y));
             float ceiling = step(0.035,aim.y)*smoothstep(-162.0,-159.0,hit.x);
             _surface.emission.rgb += float3(0.41,0.45,0.52)*(slot+0.59*panel)*ceiling;
@@ -5219,7 +5219,7 @@ enum SceneBuilder {
             tiled(bitmap(width:512,height:512) { rect in
                 rgb(0.092,0.074,0.098).setFill()
                 rect.fill()
-                for i in 1...253 {
+                for i in 1...120 {
                     let x = (i*239+i*i*19)%509, y = (i*397+i*i*11)%503
                     let shade:CGFloat = i%3==0 ? 0.98 : 0.76
                     rgb(shade,shade,shade-0.034,0.93).setFill()
@@ -5239,7 +5239,7 @@ enum SceneBuilder {
             float3 viewRay = floorPoint-scn_frame.inverseViewTransform[3].xyz;
             float2 local = floorPoint.xz+float2(136.8,175.15);
             float2 pitch = local+viewRay.xz/max(0.2,-viewRay.y)*3.83;
-            float2 edge = abs(pitch-float2(0.3,-0.4))-float2(3.1,1.86);
+            float2 edge = abs(pitch-float2(-0.7,-0.4))-float2(4.2,1.86);
             float skylight = 1.0-smoothstep(-0.7,1.1,max(edge.x,edge.y));
             float2 falloff = (local-float2(4.23,-0.4))/float2(1.96,1.68);
             float spill = 1.0-smoothstep(0.12,1.24,length(falloff));
@@ -5315,8 +5315,8 @@ enum SceneBuilder {
             m.diffuse.contents = rgb(0.84,0.80,0.74)
             m.roughness.contents = 0.58
         case .u11Pier, .u11Underside, .u11Road:
-            m.diffuse.contents = mat == .u11Pier ? rgb(0.221,0.199,0.19) :
-                (mat == .u11Road ? rgb(0.126,0.134,0.154) : rgb(0.116,0.105,0.115))
+            m.diffuse.contents = mat == .u11Pier ? rgb(0.52,0.485,0.455) :
+                (mat == .u11Road ? rgb(0.075,0.083,0.1) : rgb(0.116,0.105,0.115))
             m.roughness.contents = mat == .u11Underside ? 0.36 : 0.81
             m.shaderModifiers = [.fragment: "#pragma body\n_output.color.rgb *= 0.54;"]
         case .u11Bridge:
@@ -5324,9 +5324,24 @@ enum SceneBuilder {
             m.roughness.contents = 0.47
             m.emission.contents = rgb(0.25,0.23,0.22)
         case .u11Cladding, .u11Portal:
-            m.diffuse.contents = mat == .u11Portal ? rgb(0.828,0.752,0.687) : rgb(0.609,0.58,0.552)
+            m.diffuse.contents = mat == .u11Portal ? rgb(0.828,0.752,0.687) : rgb(0.80,0.765,0.74)
             m.roughness.contents = 0.44
             m.metalness.contents = 0.24
+        case .u11Siding:
+            m.diffuse.contents = rgb(0.69,0.67,0.685)
+            m.roughness.contents = 0.5
+            m.metalness.contents = 0.2
+        case .u11Gutter:
+            m.diffuse.contents = rgb(0.36,0.35,0.35)
+            m.roughness.contents = 0.45
+            m.metalness.contents = 0.4
+        case .u11Accessible:
+            m.diffuse.contents = rgb(0.05,0.5,0.39)
+            m.roughness.contents = 0.5
+        case .u11Reflector:
+            m.diffuse.contents = rgb(0.31,0.28,0.262)
+            m.roughness.contents = 0.24
+            m.metalness.contents = 0.5
         case .u11Step:
             m.diffuse.contents = rgb(0.385,0.345,0.294)
             m.roughness.contents = 0.64
@@ -5345,7 +5360,7 @@ enum SceneBuilder {
             m.roughness.contents = 0.29
             m.writesToDepthBuffer = false
         case .u11StreetGlass:
-            m.diffuse.contents = rgb(0.046,0.091,0.117)
+            m.diffuse.contents = rgb(0.33,0.385,0.38)
             m.isDoubleSided = true
             m.transparency = 0.82
             m.transparencyMode = .singleLayer
@@ -5403,16 +5418,16 @@ enum SceneBuilder {
             _surface.emission.rgb += float3(0.191,0.216,0.237)*clearSide;
             float3 paneHit = panePoint+float3(paneRay.x,paneRay.y,-paneRay.z)*((16.82-panePoint.y)/max(0.05,paneRay.y));
             float strip = 1.0-smoothstep(0.035,0.16,abs(abs(paneHit.z+175.15)-2.18));
-            float joint = abs(fract((paneHit.x+211.89)/2.2)-0.5);
+            float joint = abs(fract((paneHit.x+209.69)/2.2)-0.5);
             float glow = strip*(1.0-smoothstep(0.42,0.48,joint))*step(0.05,paneRay.y);
             float3 mirror = float3(paneRay.x,paneRay.y,-paneRay.z);
             float3 opposite = panePoint+mirror*(7.54/max(0.06,abs(mirror.z)));
-            float spacing = abs(fract((opposite.x+211.6)/4.4+0.5)-0.5)*4.4;
+            float spacing = abs(fract((opposite.x+209.4)/4.4+0.5)-0.5)*4.4;
             float upright = (1.0-smoothstep(0.13,0.22,spacing))*step(13.0,opposite.y)*step(opposite.y,15.4);
             float header = 1.0-smoothstep(0.12,0.19,abs(opposite.y-15.425));
-            float extent = step(-207.0,opposite.x)*step(opposite.x,-151.6)*step(0.7,abs(panePoint.z+175.15));
+            float extent = step(-204.8,opposite.x)*step(opposite.x,-149.4)*step(0.7,abs(panePoint.z+175.15));
             _surface.emission.rgb += (float3(0.12,0.117,0.107)*upright+float3(0.014,0.029,0.067)*header)*extent;
-            float reflectedBay = abs(fract((opposite.x+203.9)/4.4+0.5)-0.5)*4.4;
+            float reflectedBay = abs(fract((opposite.x+201.7)/4.4+0.5)-0.5)*4.4;
             float edge = min(min(reflectedBay,2.2-reflectedBay),abs(reflectedBay-0.87));
             float daylight = smoothstep(0.062,0.135,edge)*smoothstep(13.6,13.74,opposite.y);
             daylight *= 1.0-smoothstep(15.09,15.26,opposite.y);
@@ -5453,7 +5468,7 @@ enum SceneBuilder {
             float3 lid = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
             float3 eye = normalize(scn_frame.inverseViewTransform[3].xyz-lid);
             float wing = step(lid.z,-175.15);
-            float band = abs(fract((lid.x+153.99)/0.42+0.5)-0.5);
+            float band = abs(fract((lid.x+151.79)/0.42+0.5)-0.5);
             float sheen = smoothstep(0.08,0.48,band)*wing*(1.0-abs(eye.z));
             _output.color.rgb *= mix(float3(0.17,0.18,0.19),float3(0.52,0.6,0.65),wing);
             _output.color.rgb += float3(0.035,0.049,0.059)*sheen;
@@ -5466,7 +5481,7 @@ enum SceneBuilder {
             m.shaderModifiers = [.fragment: """
             #pragma body
             float3 cap = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
-            float end = abs(fract((cap.x+155.2)/0.59+0.5)-0.5);
+            float end = abs(fract((cap.x+153.0)/0.59+0.5)-0.5);
             float ridge = 1.0-smoothstep(0.003,0.022,abs(abs(cap.z+175.15)-0.085));
             _output.color.rgb *= (1.0-0.52*smoothstep(0.39,0.49,end))*(0.55+0.45*ridge);
             """]
@@ -5482,7 +5497,7 @@ enum SceneBuilder {
             m.shaderModifiers = [.fragment: """
             #pragma body
             float3 seat = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
-            float rim = smoothstep(0.40,0.49,abs(fract((seat.x+155.2)/0.59+0.5)-0.5));
+            float rim = smoothstep(0.40,0.49,abs(fract((seat.x+153.0)/0.59+0.5)-0.5));
             float nose = smoothstep(0.49,0.63,abs(seat.z+175.15));
             _output.color.rgb *= (0.44+0.36*rim+0.26*nose)*mix(0.53,1.24,step(seat.z,-175.15));
             """]
@@ -5510,7 +5525,7 @@ enum SceneBuilder {
             #pragma body
             float3 tilePoint = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
             float3 tileRay = tilePoint-scn_frame.inverseViewTransform[3].xyz;
-            float2 aislePos = tilePoint.xz+float2(211.6,175.15);
+            float2 aislePos = tilePoint.xz+float2(209.4,175.15);
             float lateral = abs(aislePos.y);
             float bay = abs(fract(aislePos.x/4.4+0.5)-0.5)*4.4;
             float post = length(float2(bay,lateral-3.08));
@@ -5518,7 +5533,7 @@ enum SceneBuilder {
             float edgeShade = smoothstep(2.81,4.45,lateral);
             float2 seatDist = abs(aislePos-float2(56.4,0.0))-float2(0.96,0.62);
             float2 binDist = abs(aislePos-float2(58.03,0.0))-float2(0.63,0.29);
-            float2 guardDist = abs(aislePos-float2(43.05,0.0))-float2(6.65,1.5);
+            float2 guardDist = abs(aislePos-float2(45.8,0.0))-float2(3.8,1.5);
             float plinth = min(length(max(binDist,float2(0.0))),length(max(guardDist,float2(0.0))));
             float contact = smoothstep(0.0,0.67,plinth);
             float bounce = smoothstep(0.17,1.55,lateral)*smoothstep(-0.7,2.8,aislePos.y);
@@ -13512,7 +13527,7 @@ enum SceneBuilder {
 
     private static func yurikamomeBoard(_ text:String) -> NSImage {
         let gate = text == "U11 gate", name = text.hasPrefix("U11")
-        let width = gate ? 2340 : text == "U11 facade" ? 584 : name ? 1048 : 570
+        let width = gate ? 2340 : text == "U11 facade" ? 872 : name ? 1048 : 570
         return bitmap(width:width,height:120) { rect in
             let navy = rgb(0.04,0.1,0.24)
             (gate ? rgb(0.08,0.08,0.09) : name ? navy : .white).setFill()
@@ -14006,6 +14021,26 @@ enum SceneBuilder {
                 let label = all ? "男女共用" : women ? "女子" : "男子"
                 (label as NSString).draw(at:CGPoint(x:all ? 33 : 63,y:10),withAttributes:[
                     .font:NSFont.boldSystemFont(ofSize:29),.foregroundColor:NSColor.white])
+            }
+        } else if s.text == "U11 wheelchair" {
+            m.diffuse.contents = bitmap(width:240,height:240) { rect in
+                rgb(0.05,0.5,0.39).setFill()
+                rect.fill()
+                NSColor.white.setFill()
+                NSColor.white.setStroke()
+                NSBezierPath(ovalIn:CGRect(x:82,y:188,width:36,height:36)).fill()
+                let body = NSBezierPath()
+                body.lineWidth = 17
+                body.lineJoinStyle = .round
+                body.move(to:CGPoint(x:101,y:182))
+                for (x,y) in [(107,104),(160,104),(182,48),(208,58)] { body.line(to:CGPoint(x:x,y:y)) }
+                body.move(to:CGPoint(x:104,y:145))
+                body.line(to:CGPoint(x:152,y:145))
+                body.stroke()
+                let wheel = NSBezierPath()
+                wheel.lineWidth = 15
+                wheel.appendArc(withCenter:CGPoint(x:107,y:78),radius:57,startAngle:128,endAngle:336)
+                wheel.stroke()
             }
         } else if s.text == "U11 enter" || s.text == "U11 closed" {
             let enter = s.text == "U11 enter"

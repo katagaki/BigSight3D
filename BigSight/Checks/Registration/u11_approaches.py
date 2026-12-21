@@ -86,7 +86,7 @@ if args.street:
 
 facade = frame("elevation")
 gray = facade.convert("L")
-post = [x for x in range(460, 550) if sum(gray.getpixel((x, y)) < 90 for y in range(367, 491)) >= 118]
+post = [x for x in range(488, 548) if sum(gray.getpixel((x, y)) > 88 for y in range(330, 361)) >= 27]
 if len(post) < 8:
     raise ValueError("Missing the signal pole in front of the station")
 band = [x for x in range(760, 982) if sum(navy(*facade.getpixel((x, y))) for y in range(440, 500)) >= 5]

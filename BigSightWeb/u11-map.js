@@ -1,8 +1,8 @@
 export function drawU11(ctx,x,y,z,yaw){
- if(x< -211||x> -127||z< -183.2||z> -165.8||y<4)return false
+ if(x< -209||x> -127||z< -183.2||z> -165.8||y<4)return false
  const upper=y>=11
- const scale=upper?5.65:4.05
- const X=a=>180+(a+(upper?179.3:169))*scale
+ const scale=upper?5.65:5.6
+ const X=a=>180+(a+(upper?177.1:156))*scale
  const Z=b=>175+(b+175.15)*scale
  const white='#fff',mint='#64e0cb',yellow='#ffcc54'
  function box(a,b,c,d,color){
@@ -18,21 +18,24 @@ export function drawU11(ctx,x,y,z,yaw){
  ctx.font='600 28px system-ui'
  label(upper?'U11   3F   Platform':'U11   2F   Ticket gates',180,35)
  if(upper){
-  box(-207,-178.9,-151.6,-171.4,'#24547b')
+  box(-204.8,-178.9,-149.4,-171.4,'#24547b')
   label('1   Toyosu  →',180,100)
   label('←  Shimbashi   2',180,263)
-  for(const b of [-178.9,-171.8])box(-207,b,-151.6,b+.4,yellow)
+  for(const b of [-178.9,-171.8])box(-204.8,b,-149.4,b+.4,yellow)
  }else{
-  box(-211,-183.2,-127.1,-165.8,'#24547b')
+  box(-184.6,-183.2,-127.1,-165.8,'#24547b')
   box(-137.2,-179.4,-136.4,-170.9,white)
-  box(-194.4,-183.2,-163.48,-179.25,'#537594')
-  label('WC',X(-179),109)
+  box(-169.3,-183.2,-149,-179.25,'#537594')
+  box(-173.2,-183.2,-169.3,-176.35,'#537594')
+  box(-171,-170.55,-166.4,-165.8,'#537594')
+  box(-167.5,-177.1,-162.4,-173.2,'#537594')
+  label('WC',X(-160),119)
   label('↑  1A / 1B',285,94)
   label('↓  2A / 2B',285,265)
  }
- box(-184.5,-176.45,-181.9,-173.85,mint)
- box(-175.12,-176.62,-163,-173.68,yellow)
- box(upper?-202.8:-199.9,upper?-176.65:-173.45,upper?-190.7:-194.5,upper?-173.65:-170.65,white)
+ box(-180.2,-176.45,-177.6,-173.85,mint)
+ box(upper?-167.4:-162.4,-176.62,-154.6,-173.68,yellow)
+ box(upper?-190.2:-180.4,upper?-176.65:-173.55,upper?-182.9:-173.9,upper?-173.65:-170.65,white)
  ctx.font='600 25px system-ui'
  label('Stairs',50,320)
  label('Lift',135,320,mint)
