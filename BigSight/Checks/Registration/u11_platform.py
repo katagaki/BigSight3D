@@ -145,6 +145,10 @@ if args.reference:
             x, y = [round(sum(values)/count+origin) for values, origin in zip(zip(*points), box)]
             samples.append(f"{count} bright pixels at ({x}, {y})")
         print(f"{name}: photo {samples[0]}, model {samples[1]}")
+    for name, box in [("Bench and bins", (280, 600, 860, 900)),
+                      ("Left pan", (400, 708, 475, 783)), ("Right pan", (705, 711, 765, 780))]:
+        sample = ImageChops.difference(photo.crop(box), model.crop(box))
+        print(f"{name:14} mean absolute luminance error {ImageStat.Stat(sample).mean[0]:.1f} / 255")
     for width, height in [(1200, 900), (120, 90), (24, 18)]:
         size = (width, height)
         frames = [frame.resize(size, Image.Resampling.BOX) for frame in (photo, model)]

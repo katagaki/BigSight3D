@@ -1102,7 +1102,10 @@ enum SceneBuilder {
             }
         }
         for (a,b,c,d,mat) in world.u11CabFaces { builder(mat).quad(a,b,c,d) }
-        for (a,b,c,d,mat) in world.bridgeFaces { builder(mat).quad(a,b,c,d) }
+        for (a,b,c,d,mat) in world.bridgeFaces {
+            if mat == .u11Bench { builder(mat).punchedSeat(a,b,c,d) }
+            else { builder(mat).quad(a,b,c,d) }
+        }
         for (a,b,c) in world.eventSkylights { builder(.clearPane).tri(a,b,c) }
         for (a,b,c,mat) in world.westApproachPanels { builder(mat).tri(a,b,c) }
         for (a,b,c,mat) in world.northPanels {
@@ -5463,7 +5466,7 @@ enum SceneBuilder {
             m.shaderModifiers = [.fragment: """
             #pragma body
             float3 cap = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
-            float end = abs(fract((cap.x+155.2)/0.64+0.5)-0.5);
+            float end = abs(fract((cap.x+155.2)/0.59+0.5)-0.5);
             float ridge = 1.0-smoothstep(0.003,0.022,abs(abs(cap.z+175.15)-0.085));
             _output.color.rgb *= (1.0-0.52*smoothstep(0.39,0.49,end))*(0.55+0.45*ridge);
             """]
@@ -5471,42 +5474,36 @@ enum SceneBuilder {
             m.diffuse.contents = rgb(0.025,0.026,0.03)
             m.lightingModel = .constant
             m.isDoubleSided = true
-        case .u11Studs, .u11Bench:
-            let tile = mat == .u11Studs
+        case .u11Bench:
+            m.diffuse.contents = rgb(0.47,0.391,0.32)
+            m.isDoubleSided = true
+            m.metalness.contents = 0.58
+            m.roughness.contents = 0.44
+            m.shaderModifiers = [.fragment: """
+            #pragma body
+            float3 seat = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
+            float rim = smoothstep(0.40,0.49,abs(fract((seat.x+155.2)/0.59+0.5)-0.5));
+            float nose = smoothstep(0.49,0.63,abs(seat.z+175.15));
+            _output.color.rgb *= (0.44+0.36*rim+0.26*nose)*mix(0.53,1.24,step(seat.z,-175.15));
+            """]
+        case .u11Studs:
             tiled(bitmap(width:128,height:128) { rect in
-                (tile ? rgb(0.86,0.67,0.31) : rgb(0.245,0.203,0.168)).setFill()
+                rgb(0.86,0.67,0.31).setFill()
                 rect.fill()
-                let pitch:CGFloat = tile ? 25.6 : 128.0/6
-                for i in (tile ? 0 : -1)..<(tile ? 5 : 6) {
-                    for j in 0..<(tile ? 5 : 6) {
-                        let shift:CGFloat = tile || j%2==0 ? 0 : 0.5
-                        let dot = CGRect(x:(CGFloat(i)+shift+0.5)*pitch-7.5,y:(CGFloat(j)+0.5)*pitch-7.5,width:15,height:15)
-                        (tile ? rgb(0.58,0.38,0.09) : rgb(0.055,0.055,0.055)).setFill()
-                        NSBezierPath(ovalIn:tile ? dot : dot.insetBy(dx:-0.25,dy:-0.25)).fill()
-                        if tile {
-                            rgb(0.97,0.8,0.44).setFill()
-                            NSBezierPath(ovalIn:dot.offsetBy(dx:1,dy:2)).fill()
-                        }
+                for i in 0..<5 {
+                    for j in 0..<5 {
+                        let dot = CGRect(x:(CGFloat(i)+0.5)*25.6-7.5,y:(CGFloat(j)+0.5)*25.6-7.5,width:15,height:15)
+                        rgb(0.58,0.38,0.09).setFill()
+                        NSBezierPath(ovalIn:dot).fill()
+                        rgb(0.97,0.8,0.44).setFill()
+                        NSBezierPath(ovalIn:dot.offsetBy(dx:1,dy:2)).fill()
                     }
                 }
-            },size:tile ? 0.3 : 0.087)
-            if !tile {
-                m.metalness.contents = 0.42
-                m.roughness.contents = 0.52
-                m.shaderModifiers = [.fragment: """
-                #pragma body
-                float3 seat = (scn_frame.inverseViewTransform * float4(_surface.position,1.0)).xyz;
-                float rim = smoothstep(0.37,0.5,abs(fract((seat.x+155.2)/0.64+0.5)-0.5));
-                float nose = smoothstep(0.49,0.63,abs(seat.z+175.15));
-                _output.color.rgb *= 0.45+0.44*rim+0.31*nose;
-                """]
-            }
-            if tile {
-                m.shaderModifiers = [.surface: "#pragma body\n"+platformSun+"""
+            },size:0.3)
+            m.shaderModifiers = [.surface: "#pragma body\n"+platformSun+"""
 
-                _surface.diffuse.rgb *= mix(float3(1.0),float3(0.57,0.54,0.75),floorLight);
-                """]
-            }
+            _surface.diffuse.rgb *= mix(float3(1.0),float3(0.57,0.54,0.75),floorLight);
+            """]
         case .platformTile:
             panel(rgb(0.413,0.386,0.372),rgb(0.14,0.13,0.115),size:0.4,lineWidth:5,noise:0.055,roughness:0.78)
             m.shaderModifiers = [.surface: """

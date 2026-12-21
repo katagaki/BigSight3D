@@ -1140,6 +1140,12 @@ for side:Float in [-1,1] {
     } && seats.allSatisfy { seat in
         shells.contains { f in simd_distance((f.0+f.3)/2,seat.p0)<0.001 }
     },"U11 curved seat surfaces meet the three backs on side \(side)")
+    let pans = shells.filter { simd_distance($0.0,$0.1)>0.2 }
+    verify(pans.count == 3 && pans.allSatisfy { f in
+        let mesh = MeshBuilder()
+        mesh.punchedSeat(f.0,f.1,f.2,f.3)
+        return mesh.geometry().element(at:0).primitiveCount == 14*(31*16+4)
+    },"U11 fourteen rows of staggered openings in each seat pan on side \(side)")
     let caps = world.bridgeFaces.filter { $0.4 == .u11BenchCap && ($0.0.z+175.15)*side>0 }
     verify(caps.count == 48 && caps.filter { abs($0.0.x-$0.2.x)<0.001 }.count == 24,
            "U11 closed metal backrest caps on side \(side)")

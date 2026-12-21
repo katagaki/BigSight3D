@@ -5397,41 +5397,57 @@ extension World {
         beams.append(Beam(p0:valve+V3(0,0,0.07),p1:valve+V3(0,-0.28,0.109),width:0.026,height:0.026,mat:.dark))
         box(-161.689,-161.678,p+0.37,p+0.50,cz-0.046,cz+0.046,.steel,solid:false)
         let bench:Float = -155.20
+        let seatPitch:Float = 0.59, seatHalf:Float = 0.29
         for side:Float in [-1,1] {
             let z = cz+side*0.405
-            box(bench-0.96,bench+0.96,p+0.393,p+0.428,z-0.206,z+0.206,.dark)
+            box(bench-1.5*seatPitch,bench+1.5*seatPitch,p+0.363,p+0.405,z-0.183,z+0.183,.u11BinInterior)
             for j in -1...1 {
-                let x = bench+Float(j)*0.64
+                let x = bench+Float(j)*seatPitch
                 let curve:[P2] = [P2(0.175,0.477),P2(0.226,0.445),P2(0.315,0.446),
-                                  P2(0.55,0.477),P2(0.596,0.471),P2(0.626,0.453),P2(0.635,0.399)]
+                                  P2(0.55,0.466),P2(0.596,0.467),P2(0.626,0.454),P2(0.635,0.399)]
                 for (a,b) in zip(curve,curve.dropFirst()) {
-                    let l = V3(x-side*0.312,p+a.y,cz+side*a.x)
-                    let r = V3(x-side*0.312,p+b.y,cz+side*b.x)
-                    let across = V3(side*0.624,0,0)
+                    let l = V3(x-side*seatHalf,p+a.y,cz+side*a.x)
+                    let r = V3(x-side*seatHalf,p+b.y,cz+side*b.x)
+                    let across = V3(side*2*seatHalf,0,0)
                     bridgeFaces.append((l,r,r+across,l+across,.u11Bench))
                     for edge in [V3.zero,across] {
-                        beams.append(Beam(p0:l+edge,p1:r+edge,width:0.012,height:0.017,mat:.steel))
+                        beams.append(Beam(p0:l+edge,p1:r+edge,width:0.009,height:0.009,mat:.u11BenchCap))
                     }
+                }
+                let lip = V3(x,p+0.399,cz+side*0.635)
+                let along = V3(seatHalf,0,0)
+                let bend = V3(0,-0.01,-side*0.011)
+                let fold = V3(0,-0.01,-side*0.029)
+                for (a,b) in [(V3.zero,bend),(bend,fold)] {
+                    bridgeFaces.append((lip+a-along,lip+b-along,lip+b+along,lip+a+along,.u11Sash))
+                }
+                for dx:Float in [-0.22,0.22] {
+                    let support = V3(x+dx,p+0.38,cz+side*0.572)
+                    beams.append(Beam(p0:support,p1:support+V3(0,0.052,0),width:0.031,height:0.034,mat:.u11Sash))
                 }
                 let foot = V3(x,p+0.477,cz+side*0.175)
                 let top = V3(x,p+0.686,cz+side*0.07)
-                beams.append(Beam(p0:foot,p1:top,width:0.626,height:0.046,mat:.u11Bench))
-                for dx:Float in [-0.31,0.31] {
+                beams.append(Beam(p0:foot,p1:top,width:2*seatHalf,height:0.046,mat:.u11Bench))
+                for dx:Float in [-seatHalf,seatHalf] {
                     let offset = V3(dx,0,0)
                     beams.append(Beam(p0:foot+offset,p1:top+offset,width:0.019,height:0.05,mat:.rail))
                 }
             }
             for x in [bench-0.75,bench+0.75] {
-                box(x-0.055,x+0.055,p,p+0.44,z-0.19,z+0.19,.dark)
+                box(x-0.055,x+0.055,p,p+0.405,z-0.19,z+0.19,.dark)
+                for j in -18...18 {
+                    let rib = z+Float(j)*0.01
+                    let face = x+(x>bench ? Float(0.056) : -0.056)
+                    box(face-0.002,face+0.002,p+0.024,p+0.397,rib-0.002,rib+0.002,.u11GateBlack,solid:false)
+                }
             }
-            box(bench-0.964,bench+0.964,p+0.391,p+0.404,cz+side*0.635-0.009,cz+side*0.635+0.009,.steel,solid:false)
             let railZ = cz+side*0.066
             for j in 0..<3 {
-                let middle = bench+Float(j-1)*0.64
-                let span = V3(side*0.628,0,0)
+                let middle = bench+Float(j-1)*seatPitch
+                let span = V3(side*2*seatHalf,0,0)
                 func cap(_ n:Int) -> V3 {
                     let angle = Float(n)*Float.pi/8
-                    return V3(middle-side*0.314,p+0.682+0.044*sin(angle),railZ+side*0.042*cos(angle))
+                    return V3(middle-side*seatHalf,p+0.682+0.052*sin(angle),railZ+side*0.052*cos(angle))
                 }
                 for k in 0..<8 {
                     let a = cap(k), b = cap(k+1)
@@ -5444,17 +5460,17 @@ extension World {
                 }
             }
         }
-        box(bench-0.96,bench+0.96,p,p+0.68,cz-0.06,cz+0.06,.dark)
+        box(bench-1.5*seatPitch,bench+1.5*seatPitch,p,p+0.68,cz-0.06,cz+0.06,.dark)
         for i in 0..<3 {
             let x = bench+1.21+Float(i)*0.42
-            box(x-0.202,x+0.202,p+0.06,p+0.66,cz-0.288,cz+0.288,.dark)
+            box(x-0.202,x+0.202,p+0.06,p+0.66,cz-0.244,cz+0.244,.dark)
             for hand:Float in [-1,1] {
                 let end = x+hand*0.201
-                bridgeFaces.append((V3(end,p+0.66,cz-hand*0.29),V3(end,p+0.896,cz-hand*0.002),
-                                    V3(end,p+0.896,cz+hand*0.002),V3(end,p+0.66,cz+hand*0.29),.dark))
+                bridgeFaces.append((V3(end,p+0.66,cz-hand*0.246),V3(end,p+0.896,cz-hand*0.002),
+                                    V3(end,p+0.896,cz+hand*0.002),V3(end,p+0.66,cz+hand*0.246),.dark))
             }
             for side:Float in [-1,1] {
-                let a = V3(x,p+0.66,cz+side*0.29), b = V3(x,p+0.896,cz)
+                let a = V3(x,p+0.66,cz+side*0.246), b = V3(x,p+0.896,cz)
                 let tangent = simd_normalize(b-a)
                 let normal = V3(0,-side*tangent.z,side*tangent.y)
                 let length = simd_distance(a,b)
@@ -5470,7 +5486,7 @@ extension World {
                         let rounding:Float = i==0 ? 1 : 0.78*scale+0.22
                         let dx:Float = i==0 ? 0.065 : 0.151
                         let dy:Float = i==0 ? 0.067 : (i==1 ? 0.037 : 0.072)
-                        let lip = origin+V3(dx*u/rounding,0,0)+tangent*(0.169+dy*v/rounding)
+                        let lip = origin+V3(dx*u/rounding,0,0)+tangent*(0.156+dy*v/rounding)
                         let inner = lip-V3(u*0.003,0,0)-tangent*(v*0.003)-normal*0.004
                         return (outer,lip,inner,inner-V3(0,0.112,0))
                     }
@@ -5483,13 +5499,13 @@ extension World {
                     }
                 }
                 let cover = a+V3(-0.201,0.004,0)
-                let across = V3(0.402,0,0), depth = V3(0,0,-side*0.29)
+                let across = V3(0.402,0,0), depth = V3(0,0,-side*0.246)
                 bridgeFaces.append((cover,cover+across,cover+across+depth,cover+depth,.u11BinInterior))
                 let category = ["cans","paper","waste"][i]
                 for japanese in [false,true] {
                     let label = a+(b-a)*(japanese ? 0.126 : 0.854)+normal*0.003
                     let text = "U11 "+category+(japanese ? " ja" : "")
-                    signs.append(Sign(pitch:-0.888,text:text,pos:label,yaw:side>0 ? south : north,
+                    signs.append(Sign(pitch:-0.806,text:text,pos:label,yaw:side>0 ? south : north,
                                       width:japanese ? 0.232 : 0.329,height:japanese ? 0.048 : 0.062))
                 }
             }

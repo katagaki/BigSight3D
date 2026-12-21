@@ -40,6 +40,40 @@ final class MeshBuilder {
         indices += [base, base + 1, base + 2, base, base + 2, base + 3]
     }
 
+    func punchedSeat(_ a:V3,_ b:V3,_ c:V3,_ d:V3) {
+        let depth = simd_distance(a,b)
+        guard depth>0.044 else { quad(a,b,c,d); return }
+        let along = simd_normalize(b-a), across = simd_normalize(d-a)
+        let rows = Int((depth/0.017).rounded())
+        let step = depth/Float(rows)
+        let span = simd_distance(a,d)
+        let pitch:Float = 0.018
+        let radius:Float = 0.0074
+        let circle = (0..<8).map { i -> V3 in
+            let angle = Float(i)*Float.pi/4
+            return radius*(along*cos(angle)+across*sin(angle))
+        }
+        for row in 0..<rows {
+            let start = a+along*(Float(row)*step)
+            let offset:Float = row%2==0 ? 0.011 : 0.02
+            let end = offset+31*pitch
+            let rise = along*step
+            for (l,r) in [(Float(0),offset),(end,span)] {
+                let left = start+across*l, right = start+across*r
+                quad(left,left+rise,right+rise,right)
+            }
+            let u = rise/2, v = across*(pitch/2)
+            let border = [u,u+v,v,v-u,-u,-u-v,-v,u-v]
+            for column in 0..<31 {
+                let center = start+u+across*(offset+(Float(column)+0.5)*pitch)
+                for i in 0..<8 {
+                    let j = (i+1)%8
+                    quad(center+border[i],center+border[j],center+circle[j],center+circle[i])
+                }
+            }
+        }
+    }
+
     // Local coordinates follow each West Hall trench, including mirrored
     // runs. Keep one full lid across the width and no partial end plates.
     func westServiceCover(_ p:PrismItem) {

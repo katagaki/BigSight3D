@@ -195,13 +195,13 @@ const finishes={
   outgoingLight += mix(vec3(0.029,0.032,0.033),vec3(0.062,0.076,0.082),wing);
   outgoingLight += vec3(0.035,0.049,0.059)*sheen;`,
  u11BenchCap:`
-  float end = abs(fract((site.x+155.2)/0.64+0.5)-0.5);
+  float end = abs(fract((site.x+155.2)/0.59+0.5)-0.5);
   float ridge = 1.0-smoothstep(0.003,0.022,abs(abs(site.z+175.15)-0.085));
   outgoingLight *= (1.0-0.52*smoothstep(0.39,0.49,end))*(0.55+0.45*ridge);`,
  u11Bench:`
-  float rim = smoothstep(0.37,0.5,abs(fract((site.x+155.2)/0.64+0.5)-0.5));
+  float rim = smoothstep(0.40,0.49,abs(fract((site.x+155.2)/0.59+0.5)-0.5));
   float nose = smoothstep(0.49,0.63,abs(site.z+175.15));
-  outgoingLight *= 0.45+0.44*rim+0.31*nose;`,
+  outgoingLight *= (0.44+0.36*rim+0.26*nose)*mix(0.53,1.24,step(site.z,-175.15));`,
  u11Screen:screenReflection,
  u11ShadePane:screenReflection,
  u11Sash:platformSun,
