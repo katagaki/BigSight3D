@@ -1456,5 +1456,230 @@
     "pitch": -0.12,
     "fov": 75,
     "closed": false
+  },
+  "tft-east": {
+    "x": -176.0,
+    "y": 7.18,
+    "z": -277.6,
+    "yaw": 1.5,
+    "pitch": 0.45,
+    "fov": 60,
+    "closed": false
+  },
+  "tft-west": {
+    "x": -287.0,
+    "y": 7.18,
+    "z": -304.0,
+    "yaw": 0.25,
+    "pitch": 0.12,
+    "fov": 60,
+    "closed": false
+  },
+  "tft-bridge": {
+    "x": -257.0,
+    "y": 7.18,
+    "z": -278.0,
+    "yaw": 1.57,
+    "pitch": 0.0,
+    "fov": 60,
+    "closed": false
+  },
+  "tft-hall": {
+    "x": -292.0,
+    "y": 7.18,
+    "z": -242.3,
+    "yaw": 1.57,
+    "pitch": 0.1,
+    "fov": 60,
+    "closed": false
+  },
+  "tft-3": {
+    "x": -235.0,
+    "y": 12.63,
+    "z": -262.0,
+    "yaw": 1.9,
+    "pitch": -0.05,
+    "fov": 60,
+    "closed": false
+  },
+  "tft-9": {
+    "x": -193.0,
+    "y": 36.88,
+    "z": -308.0,
+    "yaw": 2.6,
+    "pitch": 0.0,
+    "fov": 60,
+    "closed": false
+  },
+  "tft-walk": {
+    "x": -194.75,
+    "y": 1.7,
+    "z": -190.0,
+    "yaw": 0.0,
+    "pitch": 0.3,
+    "fov": 60,
+    "closed": false
+  },
+  "tft-hall-300": {
+    "x": -312.0,
+    "y": 7.18,
+    "z": -279.4,
+    "yaw": 1.57,
+    "pitch": 0.15,
+    "fov": 60,
+    "closed": false
+  },
+  "tft-hall-500": {
+    "x": -327.0,
+    "y": 7.18,
+    "z": -309.9,
+    "yaw": -1.57,
+    "pitch": 0.15,
+    "fov": 60,
+    "closed": false
+  },
+  "tft-lobby": {
+    "x": -286.0,
+    "y": 7.18,
+    "z": -278.0,
+    "yaw": 1.57,
+    "pitch": 0.05,
+    "fov": 60,
+    "closed": false
+  },
+  "tft-9-lobby": {
+    "x": -190.0,
+    "y": 36.88,
+    "z": -312.6,
+    "yaw": 0.3,
+    "pitch": 0.0,
+    "fov": 60,
+    "closed": false
+  },
+  "tft-9b": {
+    "x": -234.0,
+    "y": 36.88,
+    "z": -303.5,
+    "yaw": 1.57,
+    "pitch": 0.0,
+    "fov": 60,
+    "closed": false
+  },
+  "tft-9c": {
+    "x": -234.0,
+    "y": 36.88,
+    "z": -251.0,
+    "yaw": 1.57,
+    "pitch": 0.0,
+    "fov": 60,
+    "closed": false
+  },
+  "tft-aerial": {
+    "x": -194.0,
+    "y": 60.0,
+    "z": -120.0,
+    "yaw": 0.0,
+    "pitch": -0.3,
+    "fov": 60,
+    "closed": false
+  },
+  "tft-street": {
+    "x": -126.0,
+    "y": 8.0,
+    "z": -190.0,
+    "yaw": 0.6,
+    "pitch": 0.15,
+    "fov": 60,
+    "closed": false
+  },
+  "tft-food": {
+    "x": -194.75,
+    "y": 7.18,
+    "z": -300.0,
+    "yaw": 3.14,
+    "pitch": 0.05,
+    "fov": 60,
+    "closed": false
+  },
+  "park-center-lawn": {
+    "x": -131,
+    "y": 1.7,
+    "z": -386,
+    "yaw": 1.57,
+    "pitch": 0.05,
+    "fov": 70,
+    "closed": false
+  },
+  "park-center-walk": {
+    "x": -128,
+    "y": 1.7,
+    "z": -352,
+    "yaw": 1.57,
+    "pitch": 0.05,
+    "fov": 70,
+    "closed": false
+  },
+  "park-center-slope": {
+    "x": -279,
+    "y": 1.7,
+    "z": -353,
+    "yaw": 1.57,
+    "pitch": 0.05,
+    "fov": 70,
+    "closed": false
+  },
+  "park-photo-bridge": {
+    "x": -406,
+    "y": 6.75,
+    "z": -381,
+    "yaw": -1.45,
+    "pitch": 0.09,
+    "fov": 62,
+    "closed": false
+  },
+  "park-photo-ramp": {
+    "x": -564,
+    "y": 1.6,
+    "z": -387,
+    "yaw": -1.6,
+    "pitch": 0.12,
+    "fov": 55,
+    "closed": false
+  },
+  "park-photo-walk": {
+    "x": -122,
+    "y": 1.6,
+    "z": -359.5,
+    "yaw": 1.15,
+    "pitch": 0.12,
+    "fov": 68,
+    "closed": false
+  },
+  "park-tsudoi": {
+    "x": -389,
+    "y": 6.8,
+    "z": -380,
+    "yaw": -1.57,
+    "pitch": -0.05,
+    "fov": 70,
+    "closed": false
+  },
+  "park-tsudoi-road": {
+    "x": -425,
+    "y": 1.7,
+    "z": -335,
+    "yaw": 0,
+    "pitch": 0.05,
+    "fov": 70,
+    "closed": false
+  },
+  "park-cauldron": {
+    "x": -36,
+    "y": 1.7,
+    "z": -383,
+    "yaw": 1.3,
+    "pitch": 0.1,
+    "fov": 60,
+    "closed": false
   }
 }

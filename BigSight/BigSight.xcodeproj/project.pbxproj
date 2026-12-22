@@ -26,6 +26,7 @@
 		8C7748C310900E99D9B564E1 /* HUD.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E722DE92476F0215A0C88D8 /* HUD.swift */; };
 		9141985FCEB33DECC713381C /* Player.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5CA893337BD53B03DDD7F04 /* Player.swift */; };
 		9DE1611371AEEB06CF66B87B /* PlanWalls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90480135DEF496C246B1A8EB /* PlanWalls.swift */; };
+		A17F70D3C5E84B2690D1E201 /* FashionTown.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17F70D3C5E84B2690D1E202 /* FashionTown.swift */; };
 		D3291DB7B40867FB798EA769 /* Layout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4040DC885FA04596F8BCA834 /* Layout.swift */; };
 /* End PBXBuildFile section */
 
@@ -33,6 +34,7 @@
 		00D848B1150E136837DE82EF /* World.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = World.swift; sourceTree = "<group>"; };
 		0FA86DA6B4E06DA39E2CBEB6 /* SceneBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneBuilder.swift; sourceTree = "<group>"; };
 		2D026ABB29C86EF8044AD9E0 /* BigSight.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BigSight.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A17F70D3C5E84B2690D1E202 /* FashionTown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FashionTown.swift; sourceTree = "<group>"; };
 		4040DC885FA04596F8BCA834 /* Layout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Layout.swift; sourceTree = "<group>"; };
 		0C8CEAE353A0BE1C69FD4107 /* ChannelFacade.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelFacade.swift; sourceTree = "<group>"; };
 		93F5B8042CEB898ED0B9C7D9 /* ChannelShore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelShore.swift; sourceTree = "<group>"; };
@@ -77,6 +79,7 @@
 				9DBA4593833951ED1A8FEAC7 /* ArcadeGlass.swift */,
 				65F68A0A731C308CCD66F3F5 /* Context.swift */,
 				EEE29F32E1954A8907C3AD7F /* Geometry.swift */,
+				A17F70D3C5E84B2690D1E202 /* FashionTown.swift */,
 				4040DC885FA04596F8BCA834 /* Layout.swift */,
 				C9391BF0618AFBF3DA3B10FA /* Mesh.swift */,
 				90480135DEF496C246B1A8EB /* PlanWalls.swift */,
@@ -196,6 +199,7 @@
 				57089E3D8F70ADF7E65ED3BD /* GameView.swift in Sources */,
 				3E8C768B13AC6F54E4EBA55B /* Geometry.swift in Sources */,
 				8C7748C310900E99D9B564E1 /* HUD.swift in Sources */,
+				A17F70D3C5E84B2690D1E201 /* FashionTown.swift in Sources */,
 				D3291DB7B40867FB798EA769 /* Layout.swift in Sources */,
 				8277CF26EF3D69BBADF1FE80 /* Mesh.swift in Sources */,
 				9DE1611371AEEB06CF66B87B /* PlanWalls.swift in Sources */,

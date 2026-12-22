@@ -67,9 +67,9 @@ enum TowerPierGrid {
 }
 
 extension World {
-    private var north: Float { .pi }
-    private var south: Float { 0 }
-    private var east: Float { .pi / 2 }
+    var north: Float { .pi }
+    var south: Float { 0 }
+    var east: Float { .pi / 2 }
     private var west: Float { -.pi / 2 }
 
     func buildLayout() {
@@ -1812,7 +1812,7 @@ extension World {
         stationFrontierLink()
         stationTactileMap()
         floor(rect(-127, -120, -213, -156), y: d, .deck)
-        floor(rect(-260, -120, -221, -213), y: d, .deck)
+        floor(rect(-134.5, -120, -221, -213), y: d, .deck)
         floor(pts(-5, 49, 49, 49, 49, 21.5, 82, 21.5, 82, 27, 53, 55, 43, 62, -30, 62),
               y: d, .deck)
 
@@ -1827,11 +1827,10 @@ extension World {
         receptionFrontage()
         rooms(94, 100, -71, -26.5, PlanWalls.f1, top: 9)
         gables.append(Gable(x0: 50, x1: 94, z0: -71, z1: -26.5, eave: 14, ridge: 18.5, alongX: false, mat: .roof))
-        stairs(from: P2(-260, -217), to: P2(-284, -217), width: 6, y0: d, y1: 0)
         stairs(from: P2(-71.5, 27), to: P2(-71.5, 51), width: 12, y0: d, y1: 0)
 
-        for (x, z) in [(Float(-60), Float(-112)), (-73, -125), (-86, -138), (-110, -152), (-123, -185), (-160, -217),
-                       (-200, -217), (-240, -217), (-71, -30), (60, 45), (30, 65)] {
+        for (x, z) in [(Float(-60), Float(-112)), (-73, -125), (-86, -138), (-110, -152), (-123, -185), (-127.5, -217),
+                       (-71, -30), (60, 45), (30, 65)] {
             box(x - 0.5, x + 0.5, 0, d - 0.8, z - 0.5, z + 0.5, .concrete)
         }
 
@@ -2103,301 +2102,6 @@ extension World {
 
     }
 
-
-    // TFT operator plans E2F, W2F and section, aligned to the two PLATEAU
-    // survey footprints. Interior bay spacing and finishes are estimates.
-    private func fashionTown() {
-        let d = World.deck
-        func trim(_ a:Float,_ b:Float,_ h:Float,_ t:Float,_ c:Float,_ e:Float,_ m:Mat) {
-            box(a,b,h,t,c,e,m,solid:false)
-        }
-        func label(_ name:String,_ x:Float,_ y:Float,_ z:Float,_ angle:Float,_ w:Float) {
-            sign(name,x,y,z,yaw:angle,width:w,height:0.68)
-        }
-        // Station deck, east lobby and the west hall foyer share a level.
-        floor(rect(-208,-181,-232,-221),y:d,.deck,rail:false)
-        floor(rect(-281,-255,-282,-274),y:d,.deck,rail:false)
-        for z:Float in [-281.9,-274.1] {
-            glazedGuard(P2(-281,z),P2(-255,z),d)
-            trim(-281,-255,d+3.55,d+3.8,z-0.12,z+0.12,.steel)
-            for x in stride(from:Float(-280),through:-256,by:4) {
-                box(x-0.08,x+0.08,d,d+3.65,z-0.08,z+0.08,.pierFrame)
-            }
-        }
-        for i in 0..<8 {
-            let x = Float(-281)+Float(i)*3.25
-            trim(x,x+3.25,d+3.79,d+3.86,-282.2,-273.8,.westSkylight)
-            trim(x,x+0.11,d+3.64,d+3.87,-282.2,-273.8,.steel)
-        }
-        area("TFT Skybridge","TFT連絡橋",1,rect(-281,-255,-282,-274),.outdoor)
-        let shaft:[Float] = [-165,-162,-292,-289]
-        let stops:[Float] = [0,d,11.2,32.8]
-        for (i,h) in stops.enumerated() {
-            let upper:Float = [d,11.2,15.9,36.7][i]
-            let cut:[[Float]] = i==0 ? [] : (i==1 ? [shaft,[-210,-206,-252,-241]] : [shaft])
-            let voids:[[Float]] = i>=2 ? [[-225,-164,-287,-269]] : []
-            slab(-255,-134,-338,-221,holes:cut+voids+[[-208,-181,-232,-221]],y:h,top:i==3 ? .roomCarpet : .lobbyFloor)
-            if i>=2 {
-                for z:Float in [-287,-269] { glazedGuard(P2(-225,z),P2(-164,z),h) }
-                for x:Float in [-225,-164] { glazedGuard(P2(x,-287),P2(x,-269),h) }
-            }
-            do {
-                wallZ(x:-255,-338,-221,h,upper,.stationGlazing,doors:i==1 ? [Door(-278,7,3.6)] : [])
-                wallZ(x:-134,-338,-221,h,upper,.stationGlazing,doors:i==0 ? [Door(-278,6,3.6)] : [])
-                wallX(z:-338,-255,-134,h,upper,.wallPanel,doors:i==0 ? [Door(-194,6,3.5)] : [])
-                for (a,b) in [(Float(-255),Float(-208)),(-181,-134)] {
-                    wallX(z:-221,a,b,h,upper,.stationGlazing)
-                }
-                for x:Float in [-208,-181] { wallZ(x:x,-232,-221,h,upper,.stationGlazing) }
-                wallX(z:-232,-208,-181,h,upper,.stationGlazing,doors:i<2 ? [Door(-194,9,3.7)] : [])
-                for x in stride(from:Float(-254),through:-134,by:3) where x < -208 || x > -181 {
-                    trim(x-0.08,x+0.08,h,upper,-220.77,-220.58,.pierFrame)
-                }
-            }
-            let doors = [Door(-290.5,1.8,2.4)]
-            wallZ(x:-162,-292,-289,h,upper,.steel,doors:doors,t:0.12)
-            wallZ(x:-165,-292,-289,h,upper,.steel,t:0.12)
-            for z:Float in [-292,-289] { wallX(z:z,-165,-162,h,upper,.steel,t:0.12) }
-            label("EV B   1 · 2 · 3 · 9",-161.9,h+2.87,-290.5,east,2.7)
-            for z:Float in [-294,-263] {
-                for x in stride(from:Float(-246),through:-142,by:8) {
-                    trim(x-2,x+2,upper-0.99,upper-0.94,z-0.12,z+0.12,.light)
-                }
-            }
-            if i != 1 {
-                let title=["Entrance","","Training Centre","Conference Centre"][i]
-                area("TFT East "+title,"TFT東館",World.level(forHeight:h),rect(-255,-134,-338,-221),.outdoor)
-                areas[areas.count-1].floorOverride=["1F","2F","3F","9F"][i]
-            }
-        }
-        addElevator(center:P2(-163.5,-290.5),doorX:-162,stops:stops,half:1.5)
-        stairs(from:P2(-208,-241),to:P2(-208,-252),width:4,y0:0,y1:d,hollow:true)
-        for x:Float in [-210,-206] { glazedGuard(P2(x,-252),P2(x,-241),d) }
-        glazedGuard(P2(-210,-241),P2(-206,-241),d)
-        label("2F   TFT HALL   ↑",-208,3.2,-241,south,4)
-        label("1F   Exit   ↓",-208,d+3,-252,north,4)
-        box(-191,-181,0,1.05,-252,-250,.harborOak)
-        trim(-191.12,-180.88,1.05,1.15,-252.1,-249.9,.canopy)
-        label("受付   Information",-186,2.8,-251,south,6)
-        label("← TFT HALL     EV B →",-194,3.2,-267,south,9)
-        // Ring galleries leave a continuous light well above the 2F court.
-        for z:Float in [-287.4,-268.6] {
-            trim(-225,-164,15.1,32.1,z-0.2,z+0.2,.darkGlass)
-            for i in 0..<5 {
-                let y:Float = 15.1+Float(i)*3.4
-                trim(-225,-164,y,y+0.65,z-0.24,z+0.24,.wallPanel)
-            }
-        }
-        for x:Float in [-225.3,-163.7] {
-            trim(x-0.18,x+0.18,15.1,32.1,-287,-269,.darkGlass)
-        }
-        for i in 0...16 {
-            let x = Float(-225)+Float(i)*3.81
-            trim(x,x+0.14,35.3,35.65,-287,-269,.steel)
-            if i<16 { trim(x,x+3.81,35.7,35.8,-287,-269,.westSkylight) }
-        }
-        for z:Float in [-286,-270] {
-            columns(xs:[-224,-214,-204,-184,-174,-165],zs:[z],d,35.5,size:0.66,round:true,mat:.canopy)
-        }
-        for y:Float in [11.2,32.8] {
-            for i in 0..<6 {
-                let x = Float(-248)+Float(i)*18
-                for z:Float in [-302,-254] {
-                    let back = z < -278 ? z-29 : z+29
-                    wallX(z:z,x,x+18,y,y+3.5,.wallPanel,doors:[Door(x+9,2.8,2.5)],t:0.16)
-                    wallX(z:back,x,x+18,y,y+3.5,.wallPanel,t:0.16)
-                    for a in [x,x+18] where a==x || i==5 {
-                        wallZ(x:a,min(z,back),max(z,back),y,y+3.5,.wallPanel,t:0.16)
-                    }
-                    let side:Float = z < -278 ? 1 : -1
-                    label((y>30 ? "Meeting " : "Training ")+String(i+(side>0 ? 1 : 7)),x+9,y+2.96,z+side*0.1,side>0 ? south : north,4)
-                    for k in 1...5 {
-                        let at = z-side*Float(k)*4
-                        for a in [x+5,x+13] {
-                            box(a-2,a+2,y+0.72,y+0.8,at-0.42,at+0.42,.roofTimber)
-                            for end:Float in [-1.7,1.7] { box(a+end-0.06,a+end+0.06,y,y+0.72,at-0.28,at+0.28,.steel) }
-                        }
-                    }
-                }
-            }
-        }
-        // The common area in the operator's photo 05 has square luminous
-        // coffers and mixed pastel seating. Keep the central cross clear.
-        func seating(_ x:Float,_ z:Float,_ y:Float,_ color:Mat) {
-            box(x-0.64,x+0.64,y+0.75,y+0.82,z-0.41,z+0.41,.deskOak)
-            trim(x-0.1,x+0.1,y,y+0.75,z-0.12,z+0.12,.steel)
-            trim(x-0.37,x+0.37,y+0.06,y+0.11,z-0.32,z+0.32,.steel)
-            for s:Float in [-1,1] {
-                let b = z+s*0.81
-                box(x-0.25,x+0.25,y+0.46,y+0.53,b-0.24,b+0.24,color)
-                box(x-0.25,x+0.25,y+0.5,y+0.94,b+s*0.23-0.04,b+s*0.23+0.04,color)
-                for dx:Float in [-0.19,0.19] {
-                    trim(x+dx-0.022,x+dx+0.022,y,y+0.48,b-0.19,b-0.15,.steel)
-                    trim(x+dx-0.022,x+dx+0.022,y,y+0.48,b+0.15,b+0.19,.steel)
-                }
-            }
-        }
-        for (i,x) in [Float(-217),-212,-207,-202,-186,-181,-176,-171].enumerated() {
-            for z:Float in [-265,-259,-298] {
-                seating(x,z,d,[Mat.teal,.foyerWine,.canopy,.stationBlue][i%4])
-            }
-            for z:Float in [-265,-259,-297,-239] {
-                for j in 0..<4 {
-                    let a=x-1.97+Float(j)
-                    trim(a,a+0.94,10.26,10.37,z-1.9,z+1.9,.walkwayCeiling)
-                    for k in 0..<6 {
-                        let b=z-1.84+Float(k)*0.62
-                        trim(a+0.02,a+0.92,10.245,10.26,b,b+0.055,.light)
-                    }
-                }
-            }
-        }
-        for z:Float in [-265,-296,-238] {
-            columns(xs:[-238,-222,-189,-162,-141],zs:[z],0,10.4,size:1.12,round:true,mat:.canopy)
-        }
-        for x:Float in [-208,-181] {
-            for z in stride(from:Float(-231),through:-222,by:3) {
-                trim(x-0.22,x+0.22,d,10.6,z-0.1,z+0.1,.pierFrame)
-            }
-        }
-        // Support the projected entrance and return the shaft walls past
-        // the inaccessible office storeys.
-        for x:Float in [-165,-162] { wallZ(x:x,-292,-289,15.9,32.8,.steel,t:0.12) }
-        for z:Float in [-292,-289] { wallX(z:z,-165,-162,15.9,32.8,.steel,t:0.12) }
-        for x:Float in [-206,-182] {
-            columns(xs:[x],zs:[-223,-230],0,d-0.8,size:0.9,round:true,mat:.concrete)
-        }
-        for x:Float in [-203,-185] {
-            columns(xs:[x],zs:[-222,-231],d,10.5,size:0.42,round:true,mat:.steel)
-            for k in 0..<3 {
-                let z=Float(-231)+Float(k)*3
-                beams.append(Beam(p0:V3(x,d+0.95,z),p1:V3(x,10.42,z+3),width:0.14,height:0.14,mat:.steel))
-                beams.append(Beam(p0:V3(x,d+0.95,z+3),p1:V3(x,10.42,z),width:0.14,height:0.14,mat:.steel))
-            }
-        }
-        trim(-203,-185,10.44,10.56,-232,-221,.westSkylight)
-        for z in stride(from:Float(-232),through:-221,by:1.375) {
-            trim(-203,-185,10.28,10.45,z-0.06,z+0.06,.steel)
-        }
-        for x in stride(from:Float(-327),through:-299,by:2) {
-            for side:Float in [-1,1] {
-                for j in 0..<6 {
-                    let z=Float(-241)+side*(1.7+Float(j)*1.42)
-                    box(x-0.36,x+0.36,d+0.43,d+0.54,z-0.33,z+0.33,.auditoriumBlue)
-                    box(x+0.28,x+0.38,d+0.5,d+1.07,z-0.33,z+0.33,.auditoriumBlue)
-                    trim(x-0.16,x+0.16,d,d+0.44,z-0.18,z+0.18,.steel)
-                }
-            }
-        }
-        // Food court fronts face the through aisle on both sides.
-        let stores = ["CoCo壱番屋","すき家","鮒忠","PRONTO","TFT内郵便局","Can★Do","翠苑","ニルワナム"]
-        for (i,name) in stores.enumerated() {
-            let x:Float = [-246,-227,-181,-162][i%4]
-            let z:Float = i<4 ? -253 : -304
-            let s:Float = i<4 ? -1 : 1
-            let back = z-s*13
-            wallX(z:z,x,x+16,d,d+4.65,.clearPane,doors:[Door(x+8,3,3)],t:0.1)
-            wallX(z:back,x,x+16,d,d+4.65,.wallPanel)
-            for a in [x,x+16] { wallZ(x:a,min(z,back),max(z,back),d,d+4.65,.wallPanel,t:0.16) }
-            trim(x,x+16,d+3,d+4.1,z-0.12,z+0.12,i%2==0 ? .stationBlue : .harborOak)
-            label(name,x+8,d+3.55,z+s*0.16,i<4 ? north : south,8)
-            box(x+2,x+14,d,d+1.1,back+s*2-0.5,back+s*2+0.5,.harborOak)
-            for a in [x+3,x+13] {
-                let t = z-s*5
-                box(a-0.09,a+0.09,d,d+0.8,t-0.09,t+0.09,.steel)
-                box(a-0.85,a+0.85,d+0.78,d+0.87,t-0.57,t+0.57,.roofTimber)
-                for u:Float in [-1,1] { box(a-0.41,a+0.41,d,d+0.5,t+u-0.3,t+u+0.3,.seat) }
-            }
-        }
-        label("TFT    東京ファッションタウン",-194,d+4.15,-231.65,south,19)
-        label("←  西館   TFT HALL     |     東館  EAST",-194,d+3.65,-268,south,12)
-        area("TFT East Atrium","TFT東館 アトリウム",1,rect(-255,-134,-338,-221),.outdoor)
-        // The west plan runs south to north from Hall 1000 to Hall 500.
-        floor(rect(-337,-281,-339,-216),y:d,.slab,rail:false)
-        overlay(rect(-337,-281,-339,-216),.lobbyFloor,y:d)
-        box(-337,-281,0,d-0.82,-339,-216,.concrete)
-        wallZ(x:-281,-339,-216,d,15,.stationGlazing,doors:[Door(-278,7,3.6)])
-        wallZ(x:-337,-339,-216,d,15,.wallPanel)
-        for z:Float in [-339,-216] { wallX(z:z,-337,-281,d,15,.wallPanel) }
-        trim(-337,-281,14.8,15,-339,-216,.ceiling)
-        for (n,z,w,depth) in [(1000,Float(-241),Float(26),Float(39)),(300,-278,16,19),(500,-312,20,25)] {
-            let a = Float(-333)+depth
-            wallZ(x:a,z-w/2,z+w/2,d,14.8,.wallPanel,doors:[Door(z,5,3.2)])
-            wallZ(x:-333,z-w/2,z+w/2,d,14.8,.wallPanel)
-            for b in [z-w/2,z+w/2] {
-                wallX(z:b,-333,a,d,14.8,.wallPanel)
-                trim(-333,a,d+0.3,d+1.2,b-0.3,b+0.3,.harborOak)
-            }
-            trim(a+0.26,a+0.46,d+3.3,d+5,z-w/2,z+w/2,.stationBlue)
-            label("TFT HALL   "+String(n),a+0.5,d+4.1,z,east,8)
-            for k in 0..<5 {
-                let b = z-w*0.4+Float(k)*w*0.2
-                trim(-332,a-1,13.9,14.22,b-0.14,b+0.14,.steel)
-                trim(-332,a-1,13.82,13.9,b-0.09,b+0.09,.light)
-            }
-            box(-332.7,-330,d,d+0.5,z-w/3,z+w/3,.dark)
-            trim(-332.67,-332.58,d+1.7,d+6,z-5,z+5,.canopy)
-            area("TFT Hall "+String(n),"TFTホール",1,rect(-333,a,z-w/2,z+w/2),.outdoor)
-        }
-        // Continuous lintels, wayfinding and seating at the public lift courts.
-        for h:Float in [11.2,32.8] {
-            for (a,b,c,e) in [(Float(-255),Float(-134),Float(-338),Float(-287)),(-255,-134,-269,-221),(-255,-225,-287,-269),(-164,-134,-287,-269)] {
-                trim(a,b,h+3.55,h+3.66,c,e,.ceiling)
-            }
-            for z:Float in [-302,-254] {
-                let s:Float = z < -278 ? 1 : -1
-                for i in 0..<6 {
-                    let x = Float(-239)+Float(i)*18
-                    for k:Float in [-1.52,1.52] {
-                        trim(x+k-0.12,x+k+0.12,h,h+3.48,z-0.15,z+0.15,.harborOak)
-                    }
-                    trim(x-8.99,x+8.99,h+2.52,h+3.46,z-0.091,z+0.091,.southTimber)
-                    for t:Float in [3.8,9.5,15.2,20.9,26.6] {
-                        let at = z-s*t
-                        trim(x-6,x+6,h+3.48,h+3.54,at-0.09,at+0.09,.light)
-                    }
-                }
-            }
-        }
-        // Inlaid paths follow the two orthogonal axes of the court.
-        for x:Float in [-198,-190] {
-            trim(x-0.16,x+0.16,d+0.061,d+0.068,-337,-232,.harborOak)
-        }
-        for z:Float in [-282,-274] {
-            trim(-255,-134,d+0.061,d+0.069,z-0.16,z+0.16,.southStone)
-        }
-        for x:Float in [-220,-209,-179,-168] {
-            for z:Float in [-284,-272] {
-                box(x-2.6,x+2.6,d,d+0.6,z-0.72,z+0.72,.harborOak)
-                trim(x-2.25,x+2.25,d+0.6,d+1.08,z-0.5,z+0.5,.clippedHedge)
-                let a:Float = z < -278 ? z+1 : z-1
-                box(x-2.5,x+2.5,d,d+0.48,a-0.28,a+0.28,.roofTimber)
-            }
-        }
-        for (x,z,name) in [(Float(-228),Float(-295),"A"),(-154,-295,"B"),(-154,-261,"C"),(-228,-261,"D")] {
-            box(x-3,x+3,d,10.35,z-2,z+2,.southTimber)
-            let s:Float = z < -278 ? 1 : -1
-            for b:Float in [-1.25,1.25] {
-                trim(x+b-0.88,x+b+0.88,d,d+2.5,z+s*2-0.05,z+s*2+0.05,.steel)
-                trim(x+b-0.01,x+b+0.01,d,d+2.5,z+s*2-0.06,z+s*2+0.06,.dark)
-            }
-            label(name=="B" ? "B   EV   ↖" : "CORE   "+name,x,d+3.2,z+s*2.09,s>0 ? south : north,4)
-        }
-        // Strips recessed into the west foyer ceiling and repeated wall reveals.
-        for x:Float in [-291,-285] {
-            trim(x-0.19,x+0.19,14.57,14.77,-338,-217,.light)
-        }
-        for z in stride(from:Float(-336),through:-218,by:4) {
-            trim(-281.39,-280.72,d,14.8,z-0.08,z+0.08,.steel)
-        }
-        for z:Float in [-327,-297,-259,-224] {
-            box(-285,-284,d,d+0.49,z-3,z+3,.roofTimber)
-            box(-284,-283,d,d+0.75,z-3,z+3,.wallPanel)
-            trim(-283.92,-283.08,d+0.75,d+1.21,z-2.96,z+2.96,.clippedHedge)
-        }
-        label("← 1000       TFT HALL    300 ↑       500 →",-292,d+3.1,-278,east,11)
-        area("TFT West Foyer","TFT西館 ロビー",1,rect(-337,-281,-339,-216),.outdoor)
-    }
 
     private func rinkaiInset(_ x:Float) -> Float {
         let widths:[Float] = [7.64,8.66,9.30,9.91,10.14,10.30,10.20,9.68,9.10,8.58,7.74,7.57]
@@ -5639,7 +5343,7 @@ extension World {
             box(-162.4,-157.6,d,d+3.54,z-0.09,z+0.09,.u11Stone)
         }
         accessible("2",-167.5,cz+0.55,-1)
-        sign("有明フロンティアビル  Ariake Frontier Building  →", -200, d + 2.6, -220.6, yaw: south, width: 6)
+        sign("有明フロンティアビル  Ariake Frontier Building  →", -172, d + 2.6, -220.6, yaw: south, width: 6)
 
         box(-159.82,-159.78,p+0.14,p+1.085,cz-1.26,cz+1.26,.u11Glass,solid:false)
         for side:Float in [-1,1] {
@@ -9057,7 +8761,7 @@ extension World {
         sign("非常階段  Stairs", (x0 + x1) / 2, top + 2.6, near + (doorHigh ? 0.2 : -0.2), yaw: doorHigh ? south : north, width: 1.6)
     }
 
-    private func slab(_ x0: Float, _ x1: Float, _ z0: Float, _ z1: Float, holes: [[Float]], y: Float, top: Mat? = nil,
+    func slab(_ x0: Float, _ x1: Float, _ z0: Float, _ z1: Float, holes: [[Float]], y: Float, top: Mat? = nil,
                       mat: Mat = .slab, rail: Bool = false) {
         slabPieces(x0,x1,z0,z1,holes:holes) { piece in
             floor(piece,y:y,mat,rail:rail)
@@ -9065,7 +8769,7 @@ extension World {
         }
     }
 
-    private func slabPieces(_ x0:Float,_ x1:Float,_ z0:Float,_ z1:Float,
+    func slabPieces(_ x0:Float,_ x1:Float,_ z0:Float,_ z1:Float,
                             holes:[[Float]],emit:([P2])->Void) {
         func cuts(_ a: Float, _ b: Float, _ i: Int) -> [Float] {
             var out: [Float] = []
@@ -24603,9 +24307,9 @@ extension World {
         rail(P2(-124.55,-174),P2(-124.55,-196.7),0.012,0.3,0.015,.safetyYellow)
         rail(P2(-124.55,-196.7),P2(-128.04,-196.7),0.012,0.3,0.015,.safetyYellow)
         rail(P2(-124.55,-173.5),P2(-121.03,-173.5),0.012,0.3,0.015,.safetyYellow)
-        rail(P2(-124.55,-196.7),P2(-124.55,-216.6),0.012,0.3,0.015,.safetyYellow)
-        rail(P2(-124.55,-216.6),P2(-194,-216.6),0.012,0.3,0.015,.safetyYellow)
-        for p in [P2(-121.03,-173.5),P2(-124.55,-173.5),P2(-124.55,-196.7),P2(-124.55,-216.6)] {
+        rail(P2(-124.55,-196.7),P2(-124.55,-219),0.012,0.3,0.015,.safetyYellow)
+        rail(P2(-124.55,-219),P2(-179.6,-219),0.012,0.3,0.015,.safetyYellow)
+        for p in [P2(-121.03,-173.5),P2(-124.55,-173.5),P2(-124.55,-196.7),P2(-124.55,-219)] {
             overlay(rect(p.x-0.3,p.x+0.3,p.y-0.3,p.y+0.3),.u11Studs,y:d+0.02,t:0.01)
         }
         let guidance = [P2(-127.1,-174),P2(-124.55,-174),P2(-124.55,-153.5),P2(-127.97,-153.5)]
@@ -24675,7 +24379,7 @@ extension World {
             .filter { v in !skip.contains { abs($0 - v) < clear } }
     }
 
-    private func columns(xs: [Float], zs: [Float], _ y0: Float, _ y1: Float, size: Float = 0.9, round: Bool = false,
+    func columns(xs: [Float], zs: [Float], _ y0: Float, _ y1: Float, size: Float = 0.9, round: Bool = false,
                          mat: Mat = .concrete) {
         for x in xs {
             for z in zs {
@@ -25862,15 +25566,18 @@ extension World {
         teleports.append(Teleport(name:"Tokyo Bay Kitchen Pickup",pos:V3(eastX(324.8),d,13.62),yaw:.pi,pitch:0.057))
         teleports.append(Teleport(name:"C&C Window Aisle",pos:V3(eastX(467.85),d,-23.415),yaw:1.49,pitch:-0.095))
         teleports.append(Teleport(name:"Pier Fishing Walk",pos:V3(-137,0,327),yaw:0.66,pitch:-0.084))
-        teleports.append(Teleport(name:"TFT East Atrium",pos:V3(-194,d,-272),yaw:1.38,pitch:0.24))
-        teleports.append(Teleport(name:"TFT Food Court",pos:V3(-194,d,-256),yaw:1.22,pitch:0))
+        teleports.append(Teleport(name:"TFT East Atrium",pos:V3(-213,d,-273.6),yaw:-1.35,pitch:0.24))
+        teleports.append(Teleport(name:"TFT Food Court",pos:V3(-194.75,d,-262.5),yaw:.pi,pitch:0))
+        teleports.append(Teleport(name:"TFT Restaurants",pos:V3(-190,d,-250.6),yaw:-1.2,pitch:0))
         teleports.append(Teleport(name:"TFT Skybridge",pos:V3(-257,d,-278),yaw:east,pitch:0))
-        teleports.append(Teleport(name:"TFT West Foyer",pos:V3(-286,d,-278),yaw:east,pitch:0.12))
-        for (n,z) in [(1000,Float(-241)),(300,-278),(500,-312)] {
-            teleports.append(Teleport(name:"TFT Hall "+String(n),pos:V3(-289,d,z),yaw:east,pitch:0.12))
-        }
-        teleports.append(Teleport(name:"TFT 3F Training",pos:V3(-185,11.2,-294),yaw:0,pitch:0))
-        teleports.append(Teleport(name:"TFT 9F Meetings",pos:V3(-185,32.8,-294),yaw:0,pitch:0))
+        teleports.append(Teleport(name:"TFT West Foyer",pos:V3(-287,d,-304),yaw:0.25,pitch:0.08))
+        teleports.append(Teleport(name:"TFT Hall 1000",pos:V3(-292,d,-242.3),yaw:east,pitch:0.12))
+        teleports.append(Teleport(name:"TFT Hall 300",pos:V3(-312.5,d,-279.4),yaw:east,pitch:0.12))
+        teleports.append(Teleport(name:"TFT Hall 500",pos:V3(-306,d,-309.9),yaw:east,pitch:0.12))
+        teleports.append(Teleport(name:"TFT 3F Showroom",pos:V3(-229,TFTPlan.third,-262),yaw:1.9,pitch:0))
+        teleports.append(Teleport(name:"TFT 9F Meetings",pos:V3(-190,TFTPlan.ninth,-312.6),yaw:east,pitch:0))
+        teleports.append(Teleport(name:"Center Promenade",pos:V3(-128,0,-353.5),yaw:.pi/2,pitch:0.05))
+        teleports.append(Teleport(name:"Tsudoi Bridge",pos:V3(-388,ParkPlan.level,-386),yaw:-.pi/2,pitch:-0.03))
         teleports.append(Teleport(name:"Rinkai Ticket Gates",pos:V3(99.3,0,-535),yaw:0,pitch:0.15))
         teleports.append(Teleport(name:"Rinkai Platform",pos:V3(109,-8+World.rinkaiRise(109),-544.55),yaw:east,pitch:0))
     }

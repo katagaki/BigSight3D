@@ -56,14 +56,40 @@ if CommandLine.arguments.count > 4, CommandLine.arguments[3] == "probe" {
     exit(0)
 }
 private let d = World.deck, u = World.upper
-walk("TFT lobby stairs",from:V3(-208,0,-238),[(-208,-255)],expectY:World.deck,area:"TFT East Atrium",worldSpace:true)
-walk("TFT station walkway to court",from:V3(-123.4,World.deck,-202),[(-123.4,-217),(-194,-217),(-194,-278)],expectY:World.deck,area:"TFT East Atrium",worldSpace:true)
-walk("TFT East to west across bridge",from:V3(-194,World.deck,-278),[(-289,-278)],expectY:World.deck,area:"TFT West Foyer",worldSpace:true)
-for (n,z) in [(1000,Float(-241)),(300,-278),(500,-312)] {
-    walk("TFT hall "+String(n),from:V3(-289,World.deck,-278),[(-289,z),(-325,z)],expectY:World.deck,area:"TFT Hall "+String(n),worldSpace:true)
+verify(["Center Promenade","Tsudoi Bridge"].allSatisfy { n in world.teleports.contains { $0.name==n } },"Promenade stops are listed")
+walk("Center Promenade beside TFT",from:V3(-126,0,-352),[(-255,-350)],expectY:0,area:"Center Promenade",worldSpace:true)
+walk("Center Promenade to Tsudoi Bridge",from:V3(-281,0,-351.5),[(-376,-351.5),(-377,-385),(-420,-386)],expectY:ParkPlan.level,area:"Tsudoi Bridge",worldSpace:true)
+walk("Tsudoi Bridge west walk",from:V3(-547,0,-389.5),[(-478,-389.5)],expectY:ParkPlan.level,area:"Tsudoi Bridge",worldSpace:true)
+verify(world.parkTrees.allSatisfy { abs($0.base.y-ParkPlan.height($0.base.x))<0.95 || $0.base.y>=ParkPlan.level },"Promenade trees stand on the slope")
+walk("TFT grand stair",from:V3(-199,0,-213),[(-199,-236)],expectY:World.deck,area:"TFT East Atrium",worldSpace:true)
+walk("TFT station walkway to court",from:V3(-123.4,World.deck,-202),[(-123.4,-219),(-176,-219),(-178.5,-235.8),(-194.3,-235.8),(-194.3,-271)],expectY:World.deck,area:"TFT East Atrium",worldSpace:true)
+walk("TFT North stair to court",from:V3(-192.9,0,-347),[(-192.9,-333.8),(-194.75,-332.6),(-194.75,-290)],expectY:World.deck,area:"TFT East Atrium",worldSpace:true)
+walk("TFT East porch to atrium",from:V3(-119,0,-275.4),[(-133,-275.4),(-140.6,-277.9),(-170,-277.9)],expectY:World.deck,area:"TFT East Atrium",worldSpace:true)
+walk("TFT East to west across bridge",from:V3(-212,World.deck,-278),[(-287,-278)],expectY:World.deck,area:"TFT West Foyer",worldSpace:true)
+walk("TFT link deck",from:V3(-245,World.deck,-219.7),[(-283,-219.7)],expectY:World.deck,area:"TFT West Foyer",worldSpace:true)
+let townHalls:[(Int,[(Float,Float)])] = [
+    (1000,[(-297,-278),(-301,-272),(-301.4,-262),(-301.4,-244)]),
+    (300,[(-307.3,-278),(-307.3,-272.8),(-311,-272.8),(-319,-279)]),
+    (500,[(-297,-278),(-300.6,-285),(-299.6,-301.9),(-306,-301.9),(-318,-309)])
+]
+for (n,route) in townHalls {
+    walk("TFT hall "+String(n),from:V3(-285,World.deck,-278),route,expectY:World.deck,area:"TFT Hall "+String(n),worldSpace:true)
 }
-walk("TFT east lift 1F to 2F",from:V3(-159,0,-290.5),[(-163.5,-290.5)],wait:2.6,expectY:World.deck,area:"TFT",worldSpace:true)
-walk("TFT east lift 2F to 9F",from:nil,[(-163.5,-290.5)],wait:12,expectY:32.8,area:"TFT",worldSpace:true)
+walk("TFT 3F escalator",from:V3(-184.5,World.deck,-270.5),[(-170,-270.5),(-161,-270.4)],expectY:TFTPlan.third,area:"TFT East 3F",worldSpace:true)
+walk("TFT east lift 1F to 2F",from:V3(-163.65,0,-293),[(-163.65,-290.1)],wait:2.6,expectY:World.deck,area:"TFT",worldSpace:true)
+walk("TFT east lift 2F to 9F",from:nil,[(-163.65,-290.1)],wait:12,expectY:TFTPlan.ninth,area:"TFT",worldSpace:true)
+walk("TFT 3F west corridor",from:V3(-228.7,TFTPlan.third,-316),[(-228.7,-240)],expectY:TFTPlan.third,area:"TFT East 3F",worldSpace:true)
+walk("TFT 3F east corridor",from:V3(-160.6,TFTPlan.third,-316),[(-160.6,-240)],expectY:TFTPlan.third,area:"TFT East 3F",worldSpace:true)
+walk("TFT Hall 1000 south foyer door",from:V3(-294.8,World.deck,-240),[(-294.8,-226)],expectY:World.deck,area:"TFT West Foyer",worldSpace:true)
+walk("TFT organiser room",from:V3(-299,World.deck,-260.5),[(-295.5,-260.6)],expectY:World.deck,area:"TFT West Foyer",worldSpace:true)
+walk("TFT 9F reception",from:V3(-190,TFTPlan.ninth,-312.6),[(-219,-312.2),(-231.4,-311),(-231.4,-278),(-238,-278)],expectY:TFTPlan.ninth,area:"TFT East 9F",worldSpace:true)
+for room in TFTPlan.rooms where room.style != 5 {
+    guard let door = room.doors.first else { continue }
+    let along = door.0=="n" || door.0=="s", s:Float = door.0=="s" || door.0=="e" ? 1 : -1
+    let p = along ? P2(TFTPlan.ninth(door.1,0).x,door.0=="n" ? room.lo.y : room.hi.y) : P2(door.0=="w" ? room.lo.x : room.hi.x,TFTPlan.ninth(0,door.1).y)
+    let out = along ? P2(0,s) : P2(s,0), a = p+out*0.9, b = p-out*0.9
+    walk("TFT room "+room.name,from:V3(a.x,TFTPlan.ninth,a.y),[(b.x,b.y)],expectY:TFTPlan.ninth,area:"TFT East 9F",worldSpace:true)
+}
 func checkRinkaiDimensions() {
     let parts = world.prisms.filter { $0.y0 < -4 && $0.pts.count == 4 && $0.pts[0].y < -537 && $0.pts[0].y > -554 }
     let island = parts.filter { $0.mat == .rinkaiTile }.sorted { $0.pts[0].x < $1.pts[0].x }
@@ -9275,13 +9301,20 @@ for (name,file) in [("Ariake Frontier View","ariake-frontier"),("Ariake Skyline"
     let dest = world.teleports.first { $0.name==name }!
     shot(file,dest.pos+V3(0,Player.eye,0),yaw:dest.yaw,pitch:dest.pitch,worldSpace:true)
 }
-shot("tft-east",V3(-194,7.18,-272),yaw:1.38,pitch:0.26,worldSpace:true)
-shot("tft-west",V3(-286,7.18,-278),yaw:1.57,pitch:0.1,worldSpace:true)
+shot("tft-east",V3(-176,7.18,-277.6),yaw:1.5,pitch:0.45,worldSpace:true)
+shot("tft-west",V3(-287,7.18,-304),yaw:0.25,pitch:0.12,worldSpace:true)
 shot("tft-bridge",V3(-257,7.18,-278),yaw:1.57,pitch:0,worldSpace:true)
-shot("tft-hall",V3(-296,7.18,-241),yaw:1.57,pitch:0.1,worldSpace:true)
-shot("tft-3",V3(-185,12.78,-294),yaw:0,pitch:0,worldSpace:true)
-shot("tft-9",V3(-185,34.38,-294),yaw:0,pitch:0,worldSpace:true)
-shot("tft-walk",V3(-194,7.18,-217),yaw:0,pitch:0.18,worldSpace:true)
+shot("tft-hall",V3(-292,7.18,-242.3),yaw:1.57,pitch:0.1,worldSpace:true)
+shot("tft-3",V3(-235,12.63,-262),yaw:1.9,pitch:-0.05,worldSpace:true)
+shot("tft-9",V3(-193,36.88,-308),yaw:2.6,pitch:0,worldSpace:true)
+shot("tft-walk",V3(-194.75,1.7,-190),yaw:0,pitch:0.3,worldSpace:true)
+shot("tft-hall-300",V3(-312,7.18,-279.4),yaw:1.57,pitch:0.15,worldSpace:true)
+shot("tft-hall-500",V3(-327,7.18,-309.9),yaw:-1.57,pitch:0.15,worldSpace:true)
+shot("tft-lobby",V3(-286,7.18,-278),yaw:1.57,pitch:0.05,worldSpace:true)
+shot("tft-9-lobby",V3(-190,36.88,-312.6),yaw:0.3,pitch:0,worldSpace:true)
+shot("tft-9b",V3(-234,36.88,-303.5),yaw:1.57,pitch:0,worldSpace:true)
+shot("tft-9c",V3(-234,36.88,-251),yaw:1.57,pitch:0,worldSpace:true)
+shot("tft-aerial",V3(-194,60,-120),yaw:0,pitch:-0.3,worldSpace:true)
 shot("tft-street",V3(-126,8,-190),yaw:0.6,pitch:0.15,worldSpace:true)
 let rinkaiFOV = cam.camera!.fieldOfView
 cam.camera!.fieldOfView = 51.28
@@ -9376,7 +9409,7 @@ shot("rinkai-pass-machine",V3(90.52,1.58,-536.48),yaw:0,pitch:-0.17,worldSpace:t
 shot("rinkai-machine",V3(88,1.58,-536.48),yaw:0,pitch:-0.17,worldSpace:true)
 shot("rinkai-soba-order",V3(79.24,1.58,-534.1),yaw:0.21,pitch:0.01,worldSpace:true)
 shot("rinkai-entry",V3(99,1.58,-517),yaw:0,pitch:0.18,worldSpace:true)
-shot("tft-food",V3(-199,7.18,-263),yaw:2.33,pitch:0.05,worldSpace:true)
+shot("tft-food",V3(-194.75,7.18,-300),yaw:3.14,pitch:0.05,worldSpace:true)
 shot("ariake-tft",V3(-194,7.18,-181),yaw:0,pitch:0.32,worldSpace:true)
 shot("tower-skyline",V3(10,d+1.58,-60),yaw:-2.68,pitch:0.29,worldSpace:true)
 shot("tower-skyline-side",V3(13,d+1.58,-60),yaw:-2.76,pitch:0.29,worldSpace:true)

@@ -274,7 +274,7 @@ precondition(simd_distance(camera.simdPosition,arrival)<0.01)
 print("PASS South Solar Roofs climb and descent")
 
 for (destination, height) in [("TFT Skybridge",World.deck),("TFT Hall 1000",World.deck),
-                              ("TFT 9F Meetings",32.8),("Rinkai Platform",-8+World.rinkaiRise(109))] {
+                              ("TFT 9F Meetings",TFTPlan.ninth),("Rinkai Platform",-8+World.rinkaiRise(109))] {
     let menu = NSMenuItem()
     menu.tag = World.shared.teleports.firstIndex { $0.name == destination }!
     view.teleportFromMenu(menu)

@@ -51,7 +51,7 @@ function material(m){
   opts.depthWrite=false
   opts.fog=false
  }
- if(['u11Screen','u11ShadePane','pierPane','rinkaiFanlight','rinkaiShopGlass','rinkaiWindow','rinkaiDoorWindow','rinkaiEndWindow','rinkaiCabWindow'].includes(m.name)){
+ if(['u11Screen','u11ShadePane','pierPane','rinkaiFanlight','rinkaiShopGlass','rinkaiWindow','rinkaiDoorWindow','rinkaiEndWindow','rinkaiCabWindow','tftOfficeGlass','tftCanopyGlass','tftWaterThread'].includes(m.name)){
   // The texture itself carries alpha. Keep sightlines through the interior.
   opts.transparent=true
   opts.alphaTest=0
@@ -79,10 +79,17 @@ function material(m){
   }
   shade=textures.get(key)
  }
- if(finish||shade){
-  surface.customProgramCacheKey=()=>(finish?m.name:'')+(shade?':shade':'')
+ const town=m.town!=null
+ if(finish||shade||town){
+  surface.customProgramCacheKey=()=>(finish?m.name:'')+(shade?':shade':'')+(town?':town'+m.town:'')
   surface.onBeforeCompile=shader=>{
    let varying='',vertex='',fragment=''
+   if(town){
+    varying+='varying vec3 townSite;\n'
+    vertex+='townSite=(modelMatrix*vec4(position,1.)).xyz;\n'
+    shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',
+     '#include <emissivemap_fragment>\n'+townShader(m.town))
+   }
    if(finish){
     varying+='varying vec3 site,axis;\n'
     vertex+='site=position; axis=normal;\n'
@@ -105,6 +112,17 @@ function material(m){
   }
  }
  return surface
+}
+// The interior light is written once, in the Metal dialect of the native scene.
+function townShader(polish){
+ const body=world.town.replaceAll('TOWN_POLISH',polish.toFixed(2)).replace(/\bfloat([234])\b/g,'vec$1')
+  .replaceAll('_surface.emission.rgb','totalEmissiveRadiance').replaceAll('_surface.diffuse.rgb','diffuseColor.rgb')
+  .replaceAll('_surface.roughness','roughnessFactor')
+ return `{
+  vec3 q=townSite,eye=cameraPosition;
+  vec3 m=normalize((vec4(normal,0.)*viewMatrix).xyz);
+  ${body}
+ }`
 }
 const platformFloor=`
   vec3 ray=normalize(site-cameraPosition);
@@ -445,7 +463,7 @@ async function load(key){
     const trees=world.station.trees[world.mats[id].variant]
     const rows=new Map()
     for(const t of trees){
-     const row=Math.floor(t[14]/64)
+     const row=Math.floor(t[12]/64)+','+Math.floor(t[14]/64)
      if(!rows.has(row))rows.set(row,[])
      rows.get(row).push(t)
     }
@@ -520,7 +538,9 @@ async function load(key){
 }
 const distance=key=>{
  if(key==='base')return -1
- if(key==='promenade')return Math.hypot(Math.max(0,Math.abs(x)-43),Math.max(0,-520-z,z+275))
+ if(key==='promenade')return Math.min(
+  Math.hypot(Math.max(0,Math.abs(x)-43),Math.max(0,-520-z,z+275)),
+  Math.hypot(Math.max(0,-545-x,x+36),Math.max(0,-430-z,z+339)))
  const [a,b]=key.replace('~','').split('_').map(Number)
  return Math.hypot(x-64*a-32,z-64*b-32)
 }

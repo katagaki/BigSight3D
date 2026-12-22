@@ -30,6 +30,25 @@ final class MeshBuilder {
         indices += [base, base + 1, base + 2]
     }
 
+    func leaf(_ a:V3,_ b:V3,_ c:V3,_ d:V3,normal:V3) {
+        let base = Int32(positions.count), front = simd_dot(simd_cross(b-a,c-a),normal)>0
+        for p in front ? [a,b,c,d] : [d,c,b,a] { push(p,normal) }
+        indices += [base,base+1,base+2,base,base+2,base+3]
+    }
+
+    func limb(_ a:V3,_ b:V3,_ r0:Float,_ r1:Float,sides:Int) {
+        let axis = simd_normalize(b-a), base = Int32(positions.count), n = Int32(sides)
+        let u = simd_normalize(simd_cross(axis,abs(axis.y)<0.95 ? V3(0,1,0) : V3(1,0,0))), v = simd_cross(axis,u)
+        for k in 0..<sides {
+            let t = Float(k)*2*Float.pi/Float(sides), w = u*cos(t)+v*sin(t)
+            push(a+w*r0,w); push(b+w*r1,w)
+        }
+        for k in 0..<n {
+            let i = base+k*2, j = base+(k+1)%n*2
+            indices += [i,j,j+1,i,j+1,i+1]
+        }
+    }
+
     func quad(_ a: V3, _ b: V3, _ c: V3, _ d: V3) {
         var cross = simd_cross(b - a, c - a)
         if simd_length_squared(cross) < 1e-10 { cross = simd_cross(c - a, d - a) }

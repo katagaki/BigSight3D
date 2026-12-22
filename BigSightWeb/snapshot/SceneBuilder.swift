@@ -727,6 +727,189 @@ enum SceneBuilder {
         m.shaderModifiers = modifiers
     }
 
+    // Interior surfaces of the TFT buildings and how strongly each mirrors its room.
+    static let townFinish:[Mat:Float] = [
+        .tftPanel:0, .tftPlaster:0, .tftGranite:1, .tftStone:0.3, .tftPaleBlue:0.1, .tftYellow:0.1, .tftAcoustic:0, .tftChecker:0,
+        .tftMaple:0, .tftMapleFloor:0.5, .tftCherry:0, .tftMast:0, .tftBlack:0, .tftHallCarpet:0, .tftFoyerCarpet:0, .tftGreyCarpet:0,
+        .tftBlueCarpet:0, .tftWovenCarpet:0, .tftOfficeCarpet:0, .tftDesk:0.15, .tftChair:0, .tftCeiling:0, .tftFrosted:0, .tftTeal:0, .tftMarble:0,
+        .canopy:0, .dark:0.12, .southStone:0, .harborOak:0, .harborMaple:0, .red:0, .stationBlue:0, .taupeCarpet:0, .lobbyFloor:0.45,
+        .shopStock:0, .khaki:0, .creamLeather:0, .blackLeather:0, .roomCarpet:0, .southTimber:0, .ivory:0, .clippedHedge:0,
+        .planterSoil:0, .plazaLeaf:0, .palmShade:0, .palmBark:0, .meetingArt:0, .galleryMarble:0.5
+    ]
+
+    // Shared with the web viewer, which supplies q, m and eye itself.
+    static let townLight:String = {
+        let a = TFTPlan.atrium, c = TFTPlan.axis
+        func room(_ name:String) -> String {
+            let r = TFTPlan.rooms.first { $0.name.hasSuffix(name) }!
+            return "q.x>\(r.lo.x) && q.x<\(r.hi.x) && q.z>\(r.lo.y) && q.z<\(r.hi.y)"
+        }
+        func west(_ x0:Float,_ x1:Float,_ y0:Float,_ y1:Float) -> String {
+            let p = TFTPlan.west(x1,y0), r = TFTPlan.west(x0,y1)
+            return "q.x>\(p.x) && q.x<\(r.x) && q.z>\(p.y) && q.z<\(r.y)"
+        }
+        let hall = TFTPlan.west(1293,481), hallEnd = TFTPlan.west(1538,814)
+        let cx = (hall.x-hallEnd.x+5.1)/6, cz = (hall.y-hallEnd.y-2.6)/5
+        return """
+        if (q.x>-331.0 && q.x<-134.9 && q.z>-336.6 && q.z<-221.45 && q.y>5.55 && q.y<44.4) {
+            float lo = 0.0;
+            float hi = 0.0;
+            float3 tone = float3(0.0);
+            float3 extra = float3(0.0);
+            float side = 0.74;
+            float top = 0.7;
+            float hall = 0.0;
+            float3 ray = normalize(q-eye);
+            float3 sun = float3(0.50,0.56,0.66);
+            float sunny = max(0.0,dot(m,sun));
+            if (q.x>-255.0) {
+                bool open = q.x>\(a[0]) && q.x<\(a[1]) && q.z>\(a[2]) && q.z<\(a[3]);
+                if (open || (q.y>10.0 && q.x>\(a[0]-2.75) && q.x<\(a[1]+2.75) && q.z>\(a[2]-0.52) && q.z<\(a[3]+0.52))) {
+                    lo = 5.6; hi = 46.0; side = 0.84;
+                    float rise = saturate((q.y-5.6)/33.0);
+                    tone = mix(float3(1.22,1.16,1.08),float3(0.72,0.77,0.78),rise);
+                    // Pink spill from the lit water onto the basin and paving.
+                    float2 basin = q.xz-float2(\(c.x),\(c.y));
+                    float3 spill = float3(1.1,0.30,0.95)*exp(-dot(basin,basin)*0.13)*saturate(m.y)*step(q.y,6.2);
+                    // Office floors light their spandrels from the ribbon windows between them.
+                    float band = fract((q.y-14.6)/4.15);
+                    if (q.y>13.9 && q.y<39.0) { extra = float3(0.30,0.29,0.27)*exp(-6.0*min(band,1.0-band)); }
+                    float3 roof = q+sun*max(0.0,(39.6-q.y)/0.56);
+                    float beam = step(\(a[0]+5.5),roof.x)*step(roof.x,\(a[1]-6.4))*step(\(a[2]),roof.z)*step(roof.z,\(a[3]));
+                    beam *= smoothstep(0.03,0.07,abs(fract((roof.x+220.3)/4.308+0.5)-0.5));
+                    extra += float3(1.5,1.38,1.2)*beam*sunny+spill;
+                } else if (q.y<8.95 && q.x>-249.12 && q.x<-140.15 && q.z>-332.7 && q.z<-227.18 && (q.z<-240.21 || q.x<-213.7 || q.x>-175.0)) {
+                    lo = 5.6; hi = 8.73;
+                    tone = mix(float3(1.10,1.06,1.00),float3(1.26,1.05,0.78),smoothstep(-264.0,-259.0,q.z));
+                    top = 0.80;
+                } else if (q.y>10.32 && q.y<14.06) {
+                    lo = 11.05; hi = 14.05; tone = float3(1.10,1.05,0.96);
+                } else if (q.y>35.27 && q.y<38.06 && q.x>-254.0 && q.x<-135.3 && q.z>-324.85 && q.z<-230.9) {
+                    lo = 35.3; hi = 38.0; tone = float3(1.20,1.15,1.05); side = 0.86; top = 0.76;
+                    if (\(room("9-B"))) { tone = float3(0.98,0.95,0.86); extra = float3(0.35)*exp(-abs(q.z+303.6)*0.7)*saturate(m.y); }
+                    if (\(room("9-C"))) {
+                        tone = float3(1.06,0.92,0.74);
+                        // Scallops from the downlights along both long walls.
+                        float spot = abs(fract((q.x+243.95)/2.4+0.5)-0.5)*2.4;
+                        extra = float3(0.55,0.42,0.26)*exp(-spot*spot*2.6-abs(q.y-37.25)*1.7)*abs(m.z);
+                    }
+                    if (q.z<-315.8) {
+                        float3 day = q.x<-215.0 ? float3(1.18,1.30,1.52) : float3(1.55,1.45,1.28);
+                        tone = mix(float3(1.10,1.09,1.07),day,exp(-(q.z+324.8)*0.30));
+                    }
+                }
+            } else if (q.x>-330.4 && q.x<-284.55 && q.z>-333.75 && q.z<-222.2 && q.y<14.12) {
+                lo = 5.6; hi = 10.05; tone = float3(0.98,0.90,0.79);
+                if (\(west(344,662,481,1003))) {
+                    hi = 14.0; hall = 1.0; tone = float3(1.22,1.18,1.04); side = 0.60;
+                    float along = abs(m.z)>0.5 ? abs(fract((q.x+323.5)/6.32+0.5)-0.5)*6.32 : abs(fract((q.z+242.9)/6.4+0.5)-0.5)*6.4;
+                    float lift = q.y-10.6;
+                    extra = float3(1.0,0.80,0.42)*0.75*exp(-along*along*2.4-lift*lift*(lift>0.0 ? 1.1 : 7.0))*(1.0-abs(m.y));
+                } else if (\(west(903,1106,481,727))) {
+                    hi = 14.0; hall = 1.0; tone = float3(1.18,1.11,1.07); side = 0.78;
+                } else if (\(west(1293,1538,481,814))) {
+                    hi = 13.7; hall = 2.0; tone = float3(1.60,1.27,1.02); side = 0.74; top = 0.60;
+                } else if (\(west(1290,1740,866,1084))) {
+                    // The foyer is daylit: soft light from the glass and sun across the carpet.
+                    hi = 13.6; side = 0.66; top = 0.58;
+                    float pane = -284.8-q.x;
+                    tone = float3(0.50,0.48,0.46)+float3(0.34,0.36,0.38)*(exp(-pane*0.22)+exp(-(q.z+333.7)*0.24));
+                    float3 hit = q+sun*(max(0.0,pane)/0.50);
+                    float beam = step(-333.6,hit.z)*step(hit.z,-300.8)*step(5.9,hit.y)*step(hit.y,14.0);
+                    beam *= smoothstep(0.035,0.055,abs(fract((hit.z+300.8)/1.61+0.5)-0.5));
+                    beam *= smoothstep(0.55,0.62,abs(hit.z+round((-300.3-hit.z)/6.37)*6.37+300.3));
+                    beam *= smoothstep(0.05,0.09,abs(hit.y-9.95))*smoothstep(0.05,0.09,abs(hit.y-8.05));
+                    extra += float3(3.6,3.3,2.9)*beam*sunny*(1.0-0.75*step(10.0,q.y));
+                }
+            }
+            if (hi>0.0) {
+                float foot = max(0.0,q.y-lo);
+                float level = m.y>0.0 ? mix(side,1.0,m.y) : mix(side,top,-m.y);
+                float upright = 1.0-abs(m.y);
+                level *= 1.0-0.09*abs(m.x);
+                level *= 1.0-upright*(0.26*exp(-foot*3.6)+0.18*exp(-max(0.0,hi-q.y)*4.0));
+                if (m.y<-0.5 && q.y<hi-0.6 && q.y<14.0) { level *= 0.45; }
+                if (hall==1.0) {
+                    // Downlight cones cross the walls below a dark ceiling.
+                    level *= 1.0-upright*0.42*smoothstep(3.6,8.2,foot);
+                    if (q.y>13.75) { level *= 0.3; }
+                }
+                float3 light = tone*level+extra;
+                _surface.emission.rgb += _surface.diffuse.rgb*light*(1.0-0.30*TOWN_POLISH);
+                _surface.diffuse.rgb *= 0.08;
+                _surface.roughness = max(_surface.roughness,0.8);
+                if (TOWN_POLISH>0.0 && m.y>0.9) {
+                    float3 bounce = reflect(ray,m);
+                    float climb = max(0.03,bounce.y);
+                    float reach = (hi-q.y)/climb;
+                    float3 seen = q+bounce*reach;
+                    float blur = 0.10+reach*0.035;
+                    float3 mirror = tone*0.50;
+                    if (lo==5.6 && q.x>-255.0) {
+                        float under = (8.73-q.y)/climb;
+                        float3 panel = q+bounce*under;
+                        blur = 0.05+under*0.014;
+                        float2 crate = float2(abs(abs(panel.x-(\(c.x)))-2.7)-1.95,abs(panel.z+312.3)-18.7);
+                        float lit = 1.0-smoothstep(-blur,blur,max(crate.x,crate.y));
+                        float seam = smoothstep(0.0,0.35,abs(fract((panel.z+329.0)/4.6+0.5)-0.5)*4.6-1.95);
+                        mirror = tone*(0.50+0.95*lit*(1.0-0.5*seam));
+                        float2 spot = (fract(panel.xz/3.2)-0.5)*3.2;
+                        mirror += float3(0.55,0.52,0.46)*(1.0-lit)*(1.0-smoothstep(0.05,0.30+blur,length(spot)))*smoothstep(3.0,9.0,under);
+                        float2 gap = float2(min(panel.x-(\(a[0])),\(a[1])-panel.x),min(panel.z-(\(a[2])),\(a[3])-panel.z));
+                        float well = smoothstep(-blur,blur,min(gap.x,gap.y));
+                        float floors = 0.72+0.28*sin((q.y+bounce.y*14.0/max(0.2,length(bounce.xz)))*1.51);
+                        mirror = mix(mirror,float3(0.80,0.84,0.86)*floors,well);
+                        mirror = mix(mirror,tone*0.42,smoothstep(14.0,46.0,under)*(1.0-well));
+                    } else if (hall==2.0) {
+                        float2 cell = float2((seen.x-(\(hallEnd.x-0.5)))/\(cx),(seen.z-(\(hallEnd.y+1.3)))/\(cz));
+                        float2 lamp = (fract(cell)-0.5)*float2(\(cx),\(cz));
+                        mirror = tone*0.34+float3(3.0,2.7,2.2)*(1.0-smoothstep(0.38,0.5+blur*1.4,length(lamp)))*0.3/(0.3+blur);
+                    }
+                    float graze = pow(1.0-saturate(-dot(ray,m)),3.0);
+                    _surface.emission.rgb += mirror*TOWN_POLISH*(0.16+0.70*graze);
+                }
+            }
+        }
+        """
+    }()
+
+    private static func lightTown(_ m:SCNMaterial,_ mat:Mat) {
+        guard let polish = townFinish[mat] else { return }
+        var mods = m.shaderModifiers ?? [:]
+        mods[.surface] = (mods[.surface] ?? "#pragma body")+"\n"+"""
+        {
+            float3 q = (scn_frame.inverseViewTransform*float4(_surface.position,1.0)).xyz;
+            float3 m = normalize((scn_frame.inverseViewTransform*float4(_surface.normal,0.0)).xyz);
+            float3 eye = scn_frame.inverseViewTransform[3].xyz;
+            \(townLight.replacingOccurrences(of:"TOWN_POLISH",with:String(polish)))
+        }
+        """
+        m.shaderModifiers = mods
+    }
+
+    private static func townShade(_ world:World,bounds b:CGRect,deck:Float) -> NSImage {
+        let scale = 448/max(b.width,b.height)
+        let pieces = world.prisms.filter { item in
+            guard item.y0<deck+1, item.y1>deck+0.12, let p = item.pts.first else { return false }
+            return b.insetBy(dx:-1,dy:-1).contains(CGPoint(x:CGFloat(p.x),y:CGFloat(p.y)))
+        }
+        return bitmap(width:Int(b.width*scale)/8*8,height:Int(b.height*scale)/8*8) { rect in
+            NSColor.white.setFill()
+            rect.fill()
+            let c = NSGraphicsContext.current!.cgContext
+            c.saveGState()
+            c.scaleBy(x:rect.width/b.width,y:rect.height/b.height)
+            c.translateBy(x:-b.minX,y:-b.minY)
+            furnitureShade(c,boxes:pieces,deck:CGFloat(deck))
+            c.restoreGState()
+            NSColor(white:1,alpha:0.30).setFill()
+            rect.fill(using:.sourceOver)
+            // A clear rim keeps the clamped map neutral beyond its floor.
+            NSColor.white.setStroke()
+            let rim = NSBezierPath(rect:rect); rim.lineWidth = 5; rim.stroke()
+        }
+    }
+
     private static func applyDeckShade(_ mask:NSImage, bounds b:CGRect, to m:SCNMaterial) {
         var uv = SCNMatrix4MakeScale(1/b.width,-1/b.height,1)
         uv.m41 = -b.minX/b.width
@@ -940,6 +1123,36 @@ enum SceneBuilder {
         root.addChildNode(handrails)
     }
 
+    private static func townStair(_ p:V3) -> Bool {
+        if p.y>42.2 { return true }
+        let ends = p.z > -232.4 || p.z < -323.6
+        return ends && [Float(-231.25),-157.6,-308.1].contains { abs(p.x-$0)<4.6 }
+    }
+
+    private static func townCut(_ poly:[V3],_ axis:Int,_ value:Float,_ side:Float) -> [V3] {
+        var out:[V3] = []
+        for i in poly.indices {
+            let a = poly[i], b = poly[(i+1)%poly.count]
+            let u = (a[axis]-value)*side, v = (b[axis]-value)*side
+            if u>=0 { out.append(a) }
+            if (u<0) != (v<0) { out.append(a+(b-a)*(u/(u-v))) }
+        }
+        return out
+    }
+
+    // Leave the TFT atrium open beneath its glazed lantern.
+    private static func townRoof(_ face:[V3]) -> [[V3]] {
+        let hole = TFTPlan.atrium
+        var rest = face, pieces:[[V3]] = []
+        for (axis,value,side) in [(0,hole[0],Float(-1)),(0,hole[1],1),(2,hole[2],-1),(2,hole[3],1)] {
+            let outer = townCut(rest,axis,value,side)
+            if outer.count>2 { pieces.append(outer) }
+            rest = townCut(rest,axis,value,-side)
+            if rest.count<3 { break }
+        }
+        return pieces
+    }
+
     static func makeScene(world: World) -> SCNScene {
         bitmapCache.removeAll(keepingCapacity: true)
         defer { bitmapCache.removeAll() }
@@ -954,17 +1167,43 @@ enum SceneBuilder {
             return b
         }
         for exterior in world.cityExteriors {
+            let town = exterior.kind == "tft"
             // Public TFT floors replace the closed podium. Preserve the
             // surveyed upper office elevations and roof plant.
             let vertices = exterior.vertices.map { v in
-                exterior.kind == "tft" ? V3(v.x,max(15,v.y),v.z) : v
+                guard town else { return v }
+                // Survey noise overhangs the north roof edge between the stair towers.
+                let rake = v.y>39 && v.x > -258 && !townStair(V3(v.x,40,v.z)) ? max(v.z,-333.6+(v.y-19.5)*0.515) : v.z
+                return V3(v.x,max(14,v.y),rake)
             }
             for (material,indices) in zip([exterior.facade,Mat.roof,Mat.steel],exterior.faces) {
-                let mesh = builder(material)
                 for i in stride(from:0,to:indices.count,by:3) {
                     let a=vertices[indices[i]], b=vertices[indices[i+1]], c=vertices[indices[i+2]]
-                    if exterior.kind=="tft" && max(a.y,b.y,c.y)<=15 { continue }
-                    mesh.tri(a,b,c)
+                    guard town else { builder(material).tri(a,b,c); continue }
+                    // Drop faces that lie wholly in the overhanging survey noise.
+                    let stray = (0..<3).allSatisfy { vertices[indices[i+$0]].z-exterior.vertices[indices[i+$0]].z>0.3 }
+                    if stray { continue }
+                    if max(a.y,b.y,c.y)<=17.2 { continue }
+                    let cross = simd_cross(b-a,c-a), area = simd_length(cross), mid = (a+b+c)/3
+                    if area<0.0001 { continue }
+                    let lantern = mid.x > -221.5 && mid.x < -167.5 && mid.z > -288.4 && mid.z < -265
+                    if mid.y>39.8 && lantern { continue }
+                    let level = abs(cross.y)/area>0.9
+                    let mat:Mat = level ? .roof : townStair(mid) ? .tftPanel : exterior.facade
+                    if mat == exterior.facade && max(a.y,b.y,c.y)>36.1 {
+                        // Real 9F glazing fills the top band, below a plain parapet.
+                        let sideways = abs(cross.x)/area>0.7, reach = abs(mid.z-TFTPlan.axis.y)
+                        let open = mid.x > -258 && (sideways ? (mid.x < -250 || mid.x > -140) && reach>9.8 : true)
+                        for (lo,hi,skin) in [(Float(0),Float(36.1),Optional(mat)),(36.1,38,open ? nil : mat),(38,39,mat),(39,99,.tftPanel)] {
+                            guard let skin else { continue }
+                            let piece = townCut(townCut([a,b,c],1,lo,1),1,hi,-1)
+                            if piece.count>2 { for k in 1..<piece.count-1 { builder(skin).tri(piece[0],piece[k],piece[k+1]) } }
+                        }
+                        continue
+                    }
+                    for piece in level && mid.y>38 ? townRoof([a,b,c]) : [[a,b,c]] {
+                        for k in 1..<max(2,piece.count-1) { builder(mat).tri(piece[0],piece[k],piece[k+1]) }
+                    }
                 }
             }
         }
@@ -1365,6 +1604,13 @@ enum SceneBuilder {
         let promenadeBounds = CGRect(x: 29, y: -536, width: 102, height: 108)
         let promenadeShadow = deckShade(casters,bounds:promenadeBounds,height:0.095,scale:9)
         let skyline = (world.prisms + world.cityExteriors.flatMap { $0.reflectionVolumes }).compactMap(SkylineBlock.init)
+        let townFloors:[(name:String,mats:[Mat],bounds:CGRect,deck:Float)] = [
+            ("court",[.tftGranite,.tftStone],CGRect(x:-249.6,y:-333.2,width:110,height:106.6),World.deck+0.03),
+            ("showroom",[.tftGreyCarpet],CGRect(x:-255.4,y:-337.2,width:121,height:116.2),TFTPlan.third+0.02),
+            ("conference",[.tftOfficeCarpet,.tftBlueCarpet,.tftWovenCarpet],CGRect(x:-254.8,y:-325.8,width:120.4,height:95.8),TFTPlan.ninth+0.02),
+            ("halls",[.tftHallCarpet,.tftFoyerCarpet,.tftMapleFloor],CGRect(x:-331,y:-334.4,width:47,height:112.8),World.deck+0.03)
+        ]
+        var townShades:[String:NSImage] = [:]
         for mat in Mat.allCases {
             guard let b = builders.removeValue(forKey: mat), !b.isEmpty else { continue }
             autoreleasepool {
@@ -1469,6 +1715,12 @@ enum SceneBuilder {
             }
             facadeLight(surface,mat:mat)
             parkingShade(surface,mat:mat)
+            if let plan = townFloors.first(where: { $0.mats.contains(mat) }) {
+                let shade = townShades[plan.name] ?? townShade(world,bounds:plan.bounds,deck:plan.deck)
+                townShades[plan.name] = shade
+                applyDeckShade(shade,bounds:plan.bounds,to:surface)
+            }
+            lightTown(surface,mat)
             geometry.materials = [surface]
             let node = mat == .galleriaShade ? shades : SCNNode()
             node.geometry = geometry
@@ -1541,6 +1793,7 @@ enum SceneBuilder {
         root.addChildNode(sawSculpture())
         root.addChildNode(treeNodes(world.trees,offset:world.treeSeedOffset))
         root.addChildNode(treeNodes(world.gardenTrees,scale:0.62))
+        root.addChildNode(treeNodes(world.parkTrees.map { P2($0.base.x,$0.base.z) },place:world.parkTrees))
 
         scene.background.contents = skyImage(zenith: rgb(0.105, 0.27, 0.60), horizon: rgb(0.78, 0.88, 0.96),
                                              ground: rgb(0.5, 0.53, 0.56), visibleSky: true)
@@ -2261,6 +2514,43 @@ enum SceneBuilder {
             tiled(tileImage(base: base, line: line, lineWidth: lineWidth, noise: noise), size: size)
             m.roughness.contents = roughness
             m.metalness.contents = metalness
+        }
+        func townTile(_ x:CGFloat,_ y:CGFloat,_ w:Int,_ h:Int,_ draw:(CGRect) -> Void) {
+            let k:CGFloat = min(w,h) < 512 ? 1 : 0.75
+            tiled(bitmap(width:Int(CGFloat(w)*k),height:Int(CGFloat(h)*k)) { _ in
+                NSGraphicsContext.current!.cgContext.scaleBy(x:k,y:k)
+                draw(CGRect(x:0,y:0,width:w,height:h))
+            },size:1)
+            m.diffuse.contentsTransform = SCNMatrix4MakeScale(1/x,1/y,1)
+        }
+        func townSpecks(_ count:Int,_ side:Int,_ low:CGFloat,_ high:CGFloat) {
+            var seed:UInt32 = 35
+            func next(_ n:Int) -> Int { seed = seed &* 1664525 &+ 1013904223; return Int(seed>>10)%n }
+            for _ in 0..<count {
+                let v = low+(high-low)*CGFloat(next(100))/100
+                rgb(v,v*0.98,v*0.95,0.5).setFill()
+                CGRect(x:CGFloat(next(side)),y:CGFloat(next(side)),width:2,height:2).fill()
+            }
+        }
+        // Broken pile streaks laid over carpet squares, turned a quarter on alternate tiles.
+        func townPile(_ side:Int,_ tiles:Int,_ base:(CGFloat,CGFloat,CGFloat),_ range:CGFloat,_ long:Int,_ turned:Bool) {
+            var seed:UInt32 = 77
+            func next(_ n:Int) -> Int { seed = seed &* 1664525 &+ 1013904223; return Int(seed>>10)%n }
+            rgb(base.0,base.1,base.2).setFill()
+            CGRect(x:0,y:0,width:side,height:side).fill()
+            let w = side/tiles, turn = 2*CGFloat.pi/CGFloat(side)
+            for i in 0..<side*side/26 {
+                let x = next(side), y = next(side), across = turned && (x/w*7+y/w*3+(x/w)*(y/w)*5)%3==1
+                let u = CGFloat(x)*turn, v = CGFloat(y)*turn
+                let drift = 0.6*sin(u*5+2.6*sin(v*3+1))*sin(v*7+2.2*sin(u*4+2))+0.5*sin(u*13+3*sin(v*5))*sin(v*11+2*sin(u*9))
+                let tone = range*(0.75*(CGFloat(next(100))/50-1)+(turned ? 0.55*drift : 0))
+                rgb(base.0+tone,base.1+tone,base.2+tone).setFill()
+                let l = long/2+next(long)
+                let r = across ? CGRect(x:x,y:y,width:l,height:1+i%2) : CGRect(x:x,y:y,width:1+i%2,height:l)
+                r.fill()
+                if r.maxX>CGFloat(side) { r.offsetBy(dx:-CGFloat(side),dy:0).fill() }
+                if r.maxY>CGFloat(side) { r.offsetBy(dx:0,dy:-CGFloat(side)).fill() }
+            }
         }
         switch mat {
         case .pierBlocks:
@@ -6016,7 +6306,304 @@ enum SceneBuilder {
             m.emission.intensity = 0.42
             m.roughness.contents = 0.26
             m.metalness.contents = 0.16
-        case .tftFacade, .skylineBalcony:
+        case .tftFacade:
+            townTile(3.18,4.15,256,332) { r in
+                rgb(0.80,0.81,0.80).setFill(); r.fill()
+                let k = r.height/4.15
+                func band(_ a:CGFloat,_ b:CGFloat) {
+                    rgb(0.22,0.33,0.40).setFill(); CGRect(x:0,y:a*k,width:r.width,height:(b-a)*k).fill()
+                    rgb(0.32,0.44,0.50).setFill(); CGRect(x:r.width*0.52,y:a*k,width:r.width*0.4,height:(b-a)*k).fill()
+                }
+                band(3.0,4.15); band(0,0.6)
+                rgb(0.52,0.55,0.56).setFill()
+                for y:CGFloat in [2.96,0.6] { CGRect(x:0,y:y*k,width:r.width,height:4).fill() }
+                for x:CGFloat in [0,0.5] {
+                    rgb(0.70,0.72,0.72).setFill()
+                    CGRect(x:x*r.width,y:0,width:6,height:0.6*k).fill()
+                    CGRect(x:x*r.width,y:3*k,width:6,height:1.15*k).fill()
+                    rgb(0.60,0.61,0.60).setFill()
+                    CGRect(x:x*r.width,y:0.6*k,width:2,height:2.4*k).fill()
+                }
+                CGRect(x:0,y:1.8*k,width:r.width,height:2).fill()
+            }
+            m.roughness.contents = 0.4
+        case .tftPanel:
+            townTile(3.2,3.6,512,576) { r in
+                for i in 0..<8 {
+                    let v = CGFloat((i*5)%7)*0.006
+                    rgb(0.83+v,0.845+v,0.85+v).setFill()
+                    CGRect(x:CGFloat(i%2)*256,y:CGFloat(i/2)*144,width:256,height:144).fill()
+                }
+                for i in 0..<8 {
+                    let x = CGFloat(i%2)*256, y = CGFloat(i/2)*144
+                    rgb(0.55,0.57,0.58).setFill()
+                    CGRect(x:x,y:y,width:256,height:3).fill(); CGRect(x:x,y:y,width:3,height:144).fill()
+                    rgb(0.93,0.94,0.945).setFill()
+                    CGRect(x:x+3,y:y+3,width:253,height:1.5).fill()
+                }
+            }
+            m.roughness.contents = 0.42
+        case .tftPlaster:
+            townTile(2.4,2.4,512,512) { r in
+                rgb(0.895,0.89,0.87).setFill(); r.fill()
+                townSpecks(9000,512,0.86,0.93)
+                for x:CGFloat in [0,256] {
+                    rgb(0.72,0.715,0.70).setFill(); CGRect(x:x,y:0,width:1.6,height:512).fill()
+                    rgb(0.94,0.935,0.92).setFill(); CGRect(x:x+1.6,y:0,width:1.2,height:512).fill()
+                }
+            }
+        case .tftOfficeGlass, .tftCanopyGlass, .tftWaterThread:
+            let tint = mat == .tftOfficeGlass ? rgb(0.45,0.62,0.68,0.2) : mat == .tftCanopyGlass ? rgb(0.60,0.76,0.80,0.34) : rgb(0.98,0.60,0.92,0.11)
+            tiled(bitmap(width:16,height:16) { r in tint.setFill(); r.fill(using:.copy) },size:1)
+            m.roughness.contents = 0.12
+            m.blendMode = .alpha
+            m.isDoubleSided = true
+            m.writesToDepthBuffer = false
+            if mat == .tftWaterThread { m.emission.contents = rgb(0.50,0.16,0.46) }
+        case .tftCeiling:
+            townTile(3.2,3.2,512,512) { r in
+                rgb(0.90,0.895,0.875).setFill(); r.fill()
+                townSpecks(5200,512,0.78,0.88)
+                rgb(0.66,0.655,0.64).setFill()
+                CGRect(x:0,y:0,width:r.width,height:2.5).fill(); CGRect(x:0,y:0,width:2.5,height:r.height).fill()
+                rgb(0.80,0.795,0.78).setFill()
+                CGRect(x:256,y:0,width:1.5,height:r.height).fill()
+            }
+        case .tftFrosted:
+            m.diffuse.contents = rgb(0.88,0.92,0.92)
+        case .tftTeal:
+            m.diffuse.contents = rgb(0.42,0.50,0.51)
+            m.emission.contents = rgb(0.17,0.22,0.23)
+        case .tftGranite:
+            townTile(1.8,1.8,512,512) { r in
+                let w = r.width/3
+                for i in 0..<9 {
+                    let v = CGFloat((i*17)%11)*0.0085
+                    rgb(0.565+v,0.55+v,0.53+v).setFill()
+                    CGRect(x:CGFloat(i%3)*w,y:CGFloat(i/3)*w,width:w,height:w).fill()
+                }
+                townSpecks(13000,512,0.36,0.86)
+                var seed:UInt32 = 911
+                func next(_ n:Int) -> Int { seed = seed &* 1664525 &+ 1013904223; return Int(seed>>10)%n }
+                for i in 0..<2250 {
+                    (i%3==0 ? rgb(0.20,0.19,0.19,0.6) : i%3==1 ? rgb(0.86,0.84,0.81,0.6) : rgb(0.62,0.52,0.45,0.55)).setFill()
+                    CGRect(x:CGFloat(next(512)),y:CGFloat(next(512)),width:CGFloat(2+next(4)),height:CGFloat(2+next(3))).fill()
+                }
+                rgb(0.40,0.385,0.37).setFill()
+                for i in 0..<3 { CGRect(x:CGFloat(i)*w,y:0,width:1.6,height:512).fill(); CGRect(x:0,y:CGFloat(i)*w,width:512,height:1.6).fill() }
+            }
+            m.roughness.contents = 0.1
+        case .tftStone:
+            townTile(2.4,2.4,512,512) { r in
+                rgb(0.33,0.28,0.22).setFill(); r.fill()
+                // Irregular flagstones from jittered cells that wrap at the tile edge.
+                func node(_ i:Int,_ j:Int) -> CGPoint {
+                    let a = (i+5)%5, b = (j+5)%5
+                    let dx = CGFloat((a*37+b*61+a*b*13)%17)/17-0.5, dy = CGFloat((a*53+b*29+a*b*7)%19)/19-0.5
+                    return CGPoint(x:(CGFloat(i)+0.72*dx)*102.4,y:(CGFloat(j)+0.72*dy)*102.4)
+                }
+                for i in -1..<6 { for j in -1..<6 {
+                    let q = [node(i,j),node(i+1,j),node(i+1,j+1),node(i,j+1)]
+                    let a = (i+5)%5, b = (j+5)%5
+                    for (k,t) in (((a+b)%2==0) ? [[q[0],q[1],q[2]],[q[0],q[2],q[3]]] : [q]).enumerated() {
+                        let c = t.reduce(CGPoint.zero) { CGPoint(x:$0.x+$1.x/CGFloat(t.count),y:$0.y+$1.y/CGFloat(t.count)) }
+                        let v = CGFloat((a*31+b*17+k*5)%11)*0.013
+                        rgb(0.83+v,0.74+v,0.56+v*0.8).setFill()
+                        let path = NSBezierPath()
+                        for (n,p) in t.enumerated() {
+                            let l = hypot(p.x-c.x,p.y-c.y), e = CGPoint(x:c.x+(p.x-c.x)*(1-5/l),y:c.y+(p.y-c.y)*(1-5/l))
+                            if n==0 { path.move(to:e) } else { path.line(to:e) }
+                        }
+                        path.close(); path.fill()
+                    }
+                } }
+            }
+        case .tftEggcrate:
+            townTile(1.95,1.95,384,384) { r in
+                for i in 0..<12 {
+                    for j in 0..<12 {
+                        let u = (CGFloat(i)+0.5)/6-1, v = (CGFloat(j)+0.5)/6-1
+                        let k = 0.66+0.34*exp(-(u*u*1.1+v*v*2.4))
+                        let cell = CGRect(x:CGFloat(i)*32,y:CGFloat(j)*32,width:32,height:32)
+                        rgb(0.60*k,0.565*k,0.49*k).setFill(); cell.fill()
+                        rgb(0.86*k,0.82*k,0.73*k).setFill(); CGRect(x:cell.minX+4,y:cell.minY+4,width:28,height:28).fill()
+                        rgb(min(1,1.06*k),1.02*k,0.93*k).setFill(); CGRect(x:cell.minX+4,y:cell.minY+13,width:28,height:19).fill()
+                    }
+                }
+            }
+            m.emission.contents = m.diffuse.contents
+            m.emission.contentsTransform = m.diffuse.contentsTransform
+            m.emission.wrapS = .repeat
+            m.emission.wrapT = .repeat
+            m.emission.mipFilter = .linear
+            m.emission.intensity = 1.15
+        case .tftPaleBlue:
+            m.diffuse.contents = rgb(0.55,0.71,0.80)
+        case .tftYellow:
+            m.diffuse.contents = rgb(0.92,0.79,0.30)
+        case .tftAcoustic:
+            townTile(1.2,2.2,384,704) { r in
+                rgb(0.60,0.60,0.55).setFill(); r.fill()
+                for (x,y,w,h) in [(CGFloat(22),CGFloat(296),CGFloat(162),CGFloat(384)),(200,296,162,384)] {
+                    rgb(0.47,0.47,0.43).setFill(); CGRect(x:x,y:y,width:w,height:h).fill()
+                    rgb(0.535,0.535,0.49).setFill(); CGRect(x:x+3,y:y+3,width:w-6,height:h-6).fill()
+                    rgb(0.43,0.43,0.395).setFill()
+                    for v in stride(from:y+10,to:y+h-8,by:9) { for u in stride(from:x+10,to:x+w-8,by:9) { CGRect(x:u,y:v,width:3,height:3).fill() } }
+                }
+                for x:CGFloat in [44,118,226,300] {
+                    rgb(0.40,0.40,0.37).setFill(); CGRect(x:x,y:60,width:44,height:190).fill()
+                    rgb(0.50,0.50,0.46).setFill()
+                    for v in stride(from:CGFloat(66),to:246,by:8) { CGRect(x:x+3,y:v,width:38,height:3).fill() }
+                }
+                rgb(0.42,0.42,0.39).setFill()
+                CGRect(x:0,y:0,width:4,height:704).fill(); CGRect(x:0,y:0,width:384,height:4).fill(); CGRect(x:0,y:272,width:384,height:3).fill()
+            }
+        case .tftMarble:
+            townTile(1.5,1.5,512,512) { r in
+                NSGraphicsContext.current!.cgContext.scaleBy(x:512.0/768,y:512.0/768)
+                rgb(0.86,0.86,0.855).setFill(); CGRect(x:0,y:0,width:768,height:768).fill()
+                var seed:UInt32 = 53
+                func next(_ n:Int) -> Int { seed = seed &* 1664525 &+ 1013904223; return Int(seed>>10)%n }
+                for i in 0..<620 {
+                    let x = CGFloat(next(900)-60), y = CGFloat(next(900)-60), l = CGFloat(30+next(120)), lean = CGFloat(next(60))-10
+                    let v = CGFloat(next(24))*0.01
+                    let path = NSBezierPath()
+                    path.move(to:CGPoint(x:x,y:y))
+                    path.curve(to:CGPoint(x:x+lean,y:y+l),controlPoint1:CGPoint(x:x+CGFloat(next(40)-20),y:y+l*0.3),controlPoint2:CGPoint(x:x+lean+CGFloat(next(40)-20),y:y+l*0.7))
+                    path.lineWidth = CGFloat(1+next(i%7==0 ? 9 : 4))
+                    rgb(0.50+v,0.505+v,0.515+v,0.32).setStroke(); path.stroke()
+                }
+                rgb(0.50,0.50,0.49).setFill()
+                CGRect(x:0,y:0,width:3,height:768).fill(); CGRect(x:0,y:0,width:768,height:3).fill()
+            }
+            m.roughness.contents = 0.2
+        case .tftPlaza:
+            townTile(1.2,1.2,512,512) { r in
+                for i in 0..<16 {
+                    let v = CGFloat((i*5)%7)*0.007
+                    rgb(0.585+v,0.58+v,0.595+v).setFill()
+                    CGRect(x:CGFloat(i%4)*128,y:CGFloat(i/4)*128,width:128,height:128).fill()
+                }
+                rgb(0.29,0.285,0.30).setFill()
+                for i in 0..<4 { CGRect(x:CGFloat(i)*128,y:0,width:7,height:512).fill(); CGRect(x:0,y:CGFloat(i)*128,width:512,height:6).fill() }
+            }
+        case .promenadeGreen:
+            m.diffuse.contents = rgb(0.10,0.37,0.28)
+            m.roughness.contents = 0.5
+        case .promenadeBrick, .promenadeStone:
+            let stone = mat == .promenadeStone, across = stone ? 4 : 8, down = stone ? 8 : 16
+            townTile(stone ? 1.8 : 1.6,stone ? 1.8 : 1.6,384,384) { r in
+                (stone ? rgb(0.43,0.40,0.36) : rgb(0.31,0.27,0.235)).setFill(); r.fill()
+                let w = 384/CGFloat(across), h = 384/CGFloat(down)
+                for row in 0..<down {
+                    for col in -1..<across {
+                        let cell = (col+across)%across
+                        let seed = (row*31+cell*47+row*cell*13)%29
+                        let dark:CGFloat = seed<3 ? 0.83 : 1, v = dark*(0.93+CGFloat(seed%7)*0.02)
+                        (stone ? rgb(0.665*v,0.625*v,0.57*v) : rgb(0.595*v,0.53*v,0.465*v)).setFill()
+                        CGRect(x:(CGFloat(col)+(row.isMultiple(of:2) ? 0 : 0.5))*w,y:CGFloat(row)*h,width:w-2,height:h-2).fill()
+                    }
+                }
+            }
+            m.roughness.contents = 0.88
+        case .tftChecker:
+            townTile(1.8,1.8,512,512) { r in
+                for i in 0..<4 {
+                    let dark = (i%2+i/2)%2==1, v:CGFloat = dark ? 0.655 : 0.835
+                    let x = CGFloat(i%2)*256, y = CGFloat(i/2)*256
+                    rgb(v,v*0.985,v*0.975).setFill()
+                    CGRect(x:x,y:y,width:256,height:256).fill()
+                    if dark {
+                        rgb(0.52,0.51,0.505).setFill()
+                        for u in 0..<20 { for w in 0..<20 { CGRect(x:x+10+CGFloat(u)*12,y:y+10+CGFloat(w)*12,width:4,height:4).fill() } }
+                    }
+                    rgb(0.50,0.49,0.485).setFill()
+                    CGRect(x:x,y:y,width:2.5,height:256).fill(); CGRect(x:x,y:y,width:256,height:2.5).fill()
+                }
+                rgb(0.36,0.355,0.35).setFill(); CGRect(x:0,y:0,width:512,height:9).fill()
+                rgb(0.93,0.92,0.91).setFill(); CGRect(x:0,y:9,width:512,height:4).fill()
+            }
+        case .tftMapleFloor:
+            townTile(1.8,1.8,512,512) { r in
+                var seed:UInt32 = 19
+                func next(_ n:Int) -> Int { seed = seed &* 1664525 &+ 1013904223; return Int(seed>>10)%n }
+                let w = r.width/24
+                for i in 0..<24 {
+                    let x = CGFloat(i)*w
+                    var y = -CGFloat(next(180)), k = 0
+                    while y<512 {
+                        let l = CGFloat(130+next(230)), v = CGFloat(next(100))/100*0.13-0.075
+                        rgb(0.86+v*0.8,0.67+v,0.475+v).setFill()
+                        CGRect(x:x,y:y,width:w,height:l).fill()
+                        rgb(0.66,0.46,0.28,0.55).setFill()
+                        CGRect(x:x,y:y,width:w,height:1.2).fill()
+                        for _ in 0..<3 { rgb(0.72,0.51,0.31,0.22).setFill(); CGRect(x:x+CGFloat(next(Int(w)-2)),y:y,width:1.2,height:l).fill() }
+                        y += l; k += 1
+                    }
+                    rgb(0.64,0.45,0.28,0.5).setFill(); CGRect(x:x,y:0,width:1,height:512).fill()
+                }
+            }
+            m.roughness.contents = 0.34
+        case .tftMaple, .tftCherry:
+            let cherry = mat == .tftCherry
+            let base:(CGFloat,CGFloat,CGFloat) = cherry ? (0.60,0.355,0.18) : (0.82,0.615,0.42)
+            townTile(1.8,cherry ? 2.7 : 1.8,768,768) { r in
+                for i in 0..<(cherry ? 2 : 6) {
+                    let v = CGFloat((i*7)%5)*0.005-0.01
+                    rgb(base.0+v,base.1+v,base.2+v).setFill()
+                    (cherry ? CGRect(x:CGFloat(i)*384,y:0,width:384,height:768) : CGRect(x:CGFloat(i%2)*384,y:CGFloat(i/2)*256,width:384,height:256)).fill()
+                }
+                var seed:UInt32 = 29
+                func next(_ n:Int) -> Int { seed = seed &* 1664525 &+ 1013904223; return Int(seed>>10)%n }
+                for i in 0..<1500 {
+                    let k:CGFloat = i%4==0 ? 1.1 : 0.86
+                    rgb(min(1,base.0*k),base.1*k,base.2*k,0.20).setFill()
+                    CGRect(x:CGFloat(next(768)),y:CGFloat(next(900)-140),width:CGFloat(1+next(2)),height:CGFloat(60+next(260))).fill()
+                }
+                rgb(base.0*0.50,base.1*0.46,base.2*0.42).setFill()
+                for x:CGFloat in [0,384] { CGRect(x:x,y:0,width:2.5,height:768).fill() }
+                if !cherry { for y:CGFloat in [0,256,512] { CGRect(x:0,y:y,width:768,height:2.5).fill() } }
+            }
+            m.roughness.contents = 0.42
+        case .tftMast:
+            m.diffuse.contents = rgb(0.12,0.20,0.18)
+            m.roughness.contents = 0.45
+        case .tftUplight:
+            m.diffuse.contents = rgb(0.95,0.88,0.74)
+            m.emission.contents = rgb(0.62,0.54,0.42)
+        case .tftBlack:
+            m.diffuse.contents = rgb(0.035,0.035,0.04)
+            m.roughness.contents = 0.95
+        case .tftHallCarpet, .tftGreyCarpet, .tftOfficeCarpet, .tftBlueCarpet, .tftWovenCarpet, .tftFoyerCarpet:
+            switch mat {
+            case .tftHallCarpet: townTile(1.2,1.2,512,512) { _ in townPile(512,1,(0.625,0.60,0.545),0.36,15,false) }
+            case .tftBlueCarpet: townTile(1,1,512,512) { _ in townPile(512,2,(0.46,0.455,0.46),0.20,18,true) }
+            case .tftWovenCarpet: townTile(1,1,512,512) { _ in townPile(512,2,(0.64,0.61,0.565),0.20,20,true) }
+            case .tftGreyCarpet, .tftOfficeCarpet: townTile(1,1,512,512) { _ in townPile(512,1,(0.645,0.62,0.57),0.085,3,false) }
+            default:
+                townTile(1,1,512,512) { r in
+                    rgb(0.30,0.265,0.235).setFill(); r.fill()
+                    var seed:UInt32 = 41
+                    func next(_ n:Int) -> Int { seed = seed &* 1664525 &+ 1013904223; return Int(seed>>10)%n }
+                    // Short cut-pile ribs in staggered groups.
+                    for i in 0..<64 {
+                        var y = -next(90)
+                        while y<512 {
+                            let l = 40+next(90), v = CGFloat(next(100))/100*0.11
+                            rgb(0.43+v,0.39+v,0.35+v).setFill()
+                            CGRect(x:CGFloat(i)*8+1.5,y:CGFloat(y),width:5,height:CGFloat(l)-3).fill()
+                            y += l
+                        }
+                    }
+                }
+            }
+            m.roughness.contents = 1
+        case .tftDesk:
+            m.diffuse.contents = rgb(0.90,0.90,0.88)
+            m.roughness.contents = 0.4
+        case .tftChair:
+            m.diffuse.contents = rgb(0.06,0.06,0.07)
+        case .skylineBalcony:
             let balcony = mat == .skylineBalcony
             m.roughness.contents = 0.53
             m.metalness.contents = 0.09
@@ -13646,7 +14233,17 @@ enum SceneBuilder {
              "Tsukiji Shokudo Genchan","Royal Cafeteria","カレーショップ C&C Dining",
              "CoCo壱番屋","TFT内郵便局","鮒忠","翠苑","ニルワナム","Can★Do","アルポルト  Al Porto",
              "South Bento Stand   お弁当","うどんとおむすび大吉   Daikichi",
-             "LE PARC","香港飲茶楼 ル・パルク  Le Parc","FOOD SQUARE   フードスクエアー": paper = .white
+             "LE PARC","香港飲茶楼 ル・パルク  Le Parc","FOOD SQUARE   フードスクエアー",
+             "ミニストップ","薬局ワンザファーマシー","ZETTERIA","IDC OTSUKA   有明ショールーム","東急リバブル",
+             "ALEX  International School","東京ファッションタウンビルクリニック","TFTビル オリオンデンタルオフィス","ニチイキッズ  ありあけ保育園": paper = .white
+        case "丸善": paper = rgb(0.10,0.13,0.27)
+        case "臨海副都心エリアマップ": paper = rgb(0.10,0.37,0.28)
+        case "Promenade area map": paper = rgb(0.66,0.78,0.84)
+        case "SUBWAY": paper = rgb(0,0.42,0.22)
+        case "そじ坊","ほおずきや": paper = rgb(0.17,0.11,0.08)
+        case "長寿韓酒房": paper = rgb(0.62,0.12,0.10)
+        case "自家製麵  杵屋麦丸": paper = cream
+        case "↑  TFT HALL   西館  ↑","←  1000        TFT HALL        300 · 500  →": paper = gold
         default: return nil
         }
         let logo = storefrontKeys[title].flatMap(localLogo)
@@ -13963,6 +14560,48 @@ enum SceneBuilder {
                 word("Can",-106,50,151,74,ink)
                 word("★",0,50,62,62,ochre)
                 word("Do",90,50,111,74,ink)
+            case "臨海副都心エリアマップ":
+                let field = rgb(0.10,0.37,0.28)
+                oval(0,63,56,56,.white)
+                oval(1,81,11,11,field)
+                box(1,60,10,22,field); box(-4,69.5,12,4,field); box(1,48,24,4.5,field)
+                word(title,0,23,w*0.92,15,.white,"HiraginoSans-W6")
+                word("Tokyo Waterfront City Area Map",0,10,w*0.92,9,.white,"HelveticaNeue-Medium")
+            case "Promenade area map":
+                let land = rgb(0.90,0.88,0.80), park = rgb(0.58,0.74,0.50), road = NSColor.white
+                shape([CGPoint(x:-w*0.46,y:12),CGPoint(x:w*0.30,y:6),CGPoint(x:w*0.46,y:34),CGPoint(x:w*0.46,y:80),CGPoint(x:-w*0.10,y:84),CGPoint(x:-w*0.46,y:62)],land)
+                box(0,46,w*0.86,9,park)
+                for x in stride(from:-w*0.32,through:w*0.36,by:w*0.17) { box(x,46,2.4,64,road) }
+                for y:CGFloat in [28,64] { box(0,y,w*0.88,2.4,road) }
+                for (x,y) in [(-0.23,72),(-0.06,72),(0.11,72),(-0.23,20),(0.11,20),(0.28,55)] as [(CGFloat,CGFloat)] { box(w*x,y,w*0.09,7,rgb(0.70,0.66,0.60)) }
+                oval(w*0.02,36,6,6,red)
+                box(0,94,w,12,rgb(0.10,0.37,0.28))
+                word("臨海副都心エリアマップ",0,94,w*0.8,8,.white,"HiraginoSans-W6")
+            case "丸善":
+                word("MARUZEN",0,64,w*0.8,50,.white,"Baskerville-Bold",3)
+                word("丸善",0,18,120,25,.white,brush,6)
+            case "ミニストップ":
+                box(0,91,w,18,rgb(0,0.23,0.55)); box(0,8,w,16,gold)
+                word("MINISTOP",0,49,w*0.8,54,rgb(0,0.23,0.55),"AvenirNext-Heavy")
+            case "薬局ワンザファーマシー":
+                box(0,7,w,14,green)
+                word("薬局  ワンザファーマシー",0,55,w*0.92,52,green,"HiraginoSans-W7")
+            case "SUBWAY":
+                word("SUB",-72,50,150,72,.white,"AvenirNext-HeavyItalic")
+                word("WAY",84,50,158,72,gold,"AvenirNext-HeavyItalic")
+            case "ZETTERIA":
+                word("ZETTERIA",0,50,w*0.86,62,red,"AvenirNext-Heavy",2)
+            case "そじ坊","ほおずきや":
+                word(title,0,50,w*0.8,70,cream,brush,8)
+            case "長寿韓酒房":
+                word(title,0,50,w*0.88,66,gold,brush,6)
+            case "自家製麵  杵屋麦丸":
+                word("自家製麵",-w*0.31,50,w*0.26,34,red,brush)
+                word("杵屋麦丸",w*0.13,50,w*0.56,66,ink,brush)
+            case "↑  TFT HALL   西館  ↑","←  1000        TFT HALL        300 · 500  →":
+                word(title,0,50,w*0.94,64,ink,"HiraginoSans-W7")
+            case "IDC OTSUKA   有明ショールーム","東急リバブル","ALEX  International School","東京ファッションタウンビルクリニック","TFTビル オリオンデンタルオフィス","ニチイキッズ  ありあけ保育園":
+                word(title,0,50,w*0.92,52,title=="東急リバブル" ? green : navy,"HiraginoSans-W6")
             case "South Bento Stand   お弁当":
                 word("South",-195,50,176,57,ink,"ArialRoundedMTBold")
                 word("Be",-53,50,74,57,ink,"ArialRoundedMTBold")
@@ -16016,40 +16655,73 @@ enum SceneBuilder {
         return node
     }
 
+    // Variants 0 and 1 are round evergreens, 2 and 3 are light trees with several stems.
     static func treeMeshes(_ variant:Int) -> [(MeshBuilder,SCNMaterial)] {
-        let branch = MeshBuilder(), leaves = [MeshBuilder(),MeshBuilder()]
-        let rise = V3(0,3.4,0)
-        for j in 0..<8 {
-            let a = Float(j)*Float.pi/4
-            let p = V3(cos(a),0,sin(a))*0.18
-            let q = V3(cos(a+Float.pi/4),0,sin(a+Float.pi/4))*0.18
-            branch.quad(p,p+rise,q+rise,q)
+        let branch = MeshBuilder(), leaves = [MeshBuilder(),MeshBuilder()], turn = Float(variant)*0.94
+        func way(_ a:Float) -> V3 { V3(cos(a),0,sin(a)) }
+        func leaf(_ q:V3,_ out:V3,_ seed:Float,_ size:Float,_ tone:Int) {
+            let n = simd_normalize(out+V3(sin(seed*3.1),sin(seed*5.3),cos(seed*4.7))*0.75)
+            let u = simd_normalize(simd_cross(n,V3(sin(seed),0.31,cos(seed)))), v = simd_cross(n,u)
+            leaves[tone].leaf(q-u*size,q-v*size*0.46-u*size*0.15,q+u*size,q+v*size*0.46-u*size*0.15,normal:simd_normalize(out+n*0.5))
         }
-        for j in 0..<19 {
-            let a = Float(j)*2.4+Float(variant)*0.94
-            let axis = V3(cos(a),0,sin(a))
-            let r = (1.45+0.19*sin(3.3*a))*(j>13 ? 0.5 : 1)
-            let p = V3(0,1.96+Float(j)*0.065,0)
-            let elbow = V3(0,3.15+Float(j)*0.123,0)+axis*0.52
-            let end = axis*r+V3(0,3.52+Float(j)*0.176,0)
-            branch.beam(p,elbow,width:0.12,height:0.26)
-            branch.beam(elbow,end,width:0.063,height:0.12)
-            for k in 0..<112 {
-                let angle = Float(k)*2.4+a
-                let up = Float(k)/56-1
-                let radius = sqrt(max(0,1-up*up))*(0.79+0.25*sin(14.3*angle))
-                let q = end+V3(radius*cos(angle),up*1.18,radius*sin(angle))
-                let side = V3(-sin(angle),0.3*cos(5*angle),cos(angle))*0.19
-                let tip = V3(cos(angle),0.83*sin(6.7*angle),sin(angle))*0.27
-                leaves[(k+j)%3==0 ? 1 : 0].quad(q-tip,q+side,q+tip,q-side)
+        if variant<2 {
+            branch.limb(V3(0,0,0),V3(0,1.7,0),0.21,0.16,sides:8)
+            for j in 0..<6 {
+                let a = Float(j)*1.05+turn
+                branch.limb(V3(0,1.6,0),way(a)*1.25+V3(0,3.5+0.5*sin(a*3),0),0.11,0.05,sides:5)
+            }
+            let middle = V3(0,4.7,0)
+            func dome(_ up:Float,_ a:Float) -> V3 { middle+V3(cos(up)*cos(a)*1.75,sin(up)*(up>0 ? 2.05 : 1.6),cos(up)*sin(a)*1.75) }
+            for r in 0..<6 {
+                for k in 0..<10 {
+                    let u0 = (Float(r)/6-0.5)*Float.pi, u1 = (Float(r+1)/6-0.5)*Float.pi
+                    let a = Float(k)*Float.pi/5, b = Float(k+1)*Float.pi/5
+                    leaves[0].quad(dome(u0,a),dome(u1,a),dome(u1,b),dome(u0,b))
+                }
+            }
+            for j in 0..<20 {
+                let h = 1-Float(j)*1.62/19, a = Float(j)*2.4+turn, flat = sqrt(max(0,1-h*h))
+                let out = V3(flat*cos(a),h,flat*sin(a))
+                let c = middle+V3(out.x*1.5,out.y*(h>0 ? 1.75 : 1.35),out.z*1.5), size = 0.86+0.14*sin(a*3.7)
+                for k in 0..<112 {
+                    let y = 1-Float(k)*2/112, t = Float(k)*2.4+a, w = sqrt(max(0,1-y*y))
+                    let d = V3(w*cos(t),y,w*sin(t))
+                    guard simd_dot(d,out) > -0.35 else { continue }
+                    let seed = Float(k)+Float(j)*7.3
+                    leaf(c+d*size*(0.94+0.1*sin(seed*2.3)),simd_normalize(d+out*0.6),seed,0.215+0.03*sin(seed),d.y+0.35*sin(seed*1.7)>0.42 ? 1 : 0)
+                }
+            }
+        } else {
+            for j in 0..<4 {
+                let a = Float(j)*Float.pi/2+turn+0.3*sin(Float(j)*2.1), lean = way(a)
+                let foot = lean*0.1, knee = lean*(0.34+0.06*sin(a*2))+V3(0,1.15+0.2*cos(a*3),0)
+                let fork = lean*(0.85+0.12*cos(a*5))+V3(0,2.5+0.35*sin(a*4),0)
+                branch.limb(foot,knee,0.095,0.075,sides:6)
+                branch.limb(knee,fork,0.075,0.055,sides:6)
+                for k in 0..<7 {
+                    let b = a+(Float(k)-3)*0.5+0.2*sin(Float(k*3+j)), reach = 0.5+1.8*Float((k*5+j*2)%7)/6
+                    let start = knee+(fork-knee)*(0.45+0.55*Float((k*3)%7)/6)
+                    let tip = way(b)*reach+V3(0,5.75-reach*reach*0.46+0.25*sin(Float(k)*2.7+a),0)
+                    let elbow = start+(tip-start)*0.5+V3(0,0.28,0)
+                    branch.limb(start,elbow,0.042,0.028,sides:4)
+                    branch.limb(elbow,tip,0.028,0.009,sides:4)
+                    for i in 0..<86 {
+                        let t = Float(i)*2.4+b, r = sqrt(Float(i)/86)*(0.88+0.2*sin(t*3))
+                        let seed = Float(i)+Float(k)*5.1+Float(j)*3.7
+                        let q = tip+V3(r*cos(t),0.4*(1-r*r)-0.2+0.36*sin(seed*2.9),r*sin(t))
+                        let round = simd_normalize(V3(q.x*0.35+cos(t)*r*0.5,0.9,q.z*0.35+sin(t)*r*0.5))
+                        leaf(q,round,seed,0.15+0.025*sin(seed*1.3),(i+k)%5<2 ? 1 : 0)
+                    }
+                }
             }
         }
-        return [(branch,pbr(rgb(0.31,0.24,0.17),roughness:0.95,metalness:0)),
-                (leaves[0],pbr(rgb(0.19,0.34,0.12),roughness:1,metalness:0)),
-                (leaves[1],pbr(rgb(0.34,0.46,0.16),roughness:1,metalness:0))]
+        let light = variant>1
+        return [(branch,pbr(light ? rgb(0.35,0.30,0.25) : rgb(0.31,0.24,0.17),roughness:0.95,metalness:0)),
+                (leaves[0],pbr(light ? rgb(0.35,0.48,0.17) : rgb(0.20,0.34,0.13),roughness:1,metalness:0)),
+                (leaves[1],pbr(light ? rgb(0.49,0.60,0.24) : rgb(0.30,0.45,0.17),roughness:1,metalness:0))]
     }
 
-    private static func treeNodes(_ trees: [P2],scale:CGFloat = 1,offset:(from:Int,count:Int)? = nil) -> SCNNode {
+    private static func treeNodes(_ trees: [P2],scale:CGFloat = 1,offset:(from:Int,count:Int)? = nil,place:[(base:V3,scale:Float,round:Bool)]? = nil) -> SCNNode {
         func tree(_ variant:Int) -> SCNNode {
             let root = SCNNode()
             root.name = "Tree " + String(variant)
@@ -16061,17 +16733,22 @@ enum SceneBuilder {
             }
             return root
         }
-        let templates = (0..<3).map(tree)
+        let templates = (0..<(place==nil ? 2 : 4)).map(tree)
         let group = SCNNode()
         for (index, t) in trees.enumerated() {
             let i = index + (offset.map { index >= $0.from ? $0.count : 0 } ?? 0)
-            let node = templates[i%3].clone()
+            let node = templates[place.map { ($0[index].round ? 0 : 2)+i%2 } ?? i%2].clone()
             node.eulerAngles.y = CGFloat(i)*2.4
             let s = scale*(0.8 + CGFloat((i * 37) % 10) / 20)
             let besideShelter = abs(t.x-29.4)<0.01 && (-438 ... -358).contains(t.y)
             let spread = besideShelter ? min(s,0.68) : s
             node.scale = SCNVector3(spread, s, spread)
             node.position = SCNVector3(t.x, 0, t.y)
+            if let p = place?[index] {
+                let size = CGFloat(p.scale)
+                node.scale = SCNVector3(size,size*0.94,size)
+                node.position.y = CGFloat(p.base.y)
+            }
             group.addChildNode(node)
         }
         return group

@@ -38,6 +38,9 @@ enum Mat: Int, CaseIterable {
     case rinkaiBarrier, rinkaiStopPlate, rinkaiSill, rinkaiCabinetBase, rinkaiLetter, rinkaiMullion, rinkaiArchRed, rinkaiSoffitTrim
     case rinkaiPaidFloor, rinkaiPaidGuides, rinkaiPaidStuds, stationApron
     case u11Floor, u11Ceiling, u11Pink, u11Blue, u11Glass, u11Studs, u11Bench, u11Stone, u11CabGlass, u11Skylight, u11Enamel, u11Rib, u11Sash, u11Screen, u11ShadePane, u11Pavers, u11StreetGlass, u11BinInterior, u11BinLid, u11BenchCap, u11GateSteel, u11GateBlack, u11Soffit, u11Crate, u11StoreGlass, u11Locker, u11Pier, u11Underside, u11Cladding, u11Portal, u11Bridge, u11Road, u11Step, u11ExitGlass, u11Siding, u11Reflector, u11Gutter, u11Accessible, u11Travertine, u11RestroomFloor
+    case tftPanel, tftPlaster, tftOfficeGlass, tftCanopyGlass, tftGranite, tftStone, tftEggcrate, tftPaleBlue, tftYellow, tftWaterThread, promenadeBrick, promenadeStone, promenadeGreen
+    case tftAcoustic, tftChecker, tftMaple, tftMapleFloor, tftCherry, tftMast, tftUplight, tftBlack, tftHallCarpet, tftFoyerCarpet
+    case tftGreyCarpet, tftBlueCarpet, tftWovenCarpet, tftDesk, tftChair, tftCeiling, tftFrosted, tftTeal, tftMarble, tftPlaza, tftOfficeCarpet
 }
 
 enum SidePortal {
@@ -772,6 +775,7 @@ final class World {
     var rooftopPanes: [(V3,V3,V3,V3)] = []
     var terracePlants: [V3] = []
     var gardenTrees: [P2] = []
+    var parkTrees: [(base:V3,scale:Float,round:Bool)] = []
     var palms: [V3] = []
     var terminalCrowns: [V3] = []
     var hedges: [(P2,P2,Float)] = []

@@ -60,8 +60,10 @@ node rinkai-test.mjs
   - [Rinkai 70-000 series train](#rinkai-70-000-series-train)
   - [Rinkai lifts, departure boards, station nameplates and wall art](#rinkai-lifts-departure-boards-station-nameplates-and-wall-art)
   - [Symbol Promenade Park](#symbol-promenade-park)
+  - [Center Promenade](#center-promenade)
   - [Yagura Bridge, stair shaft and lift approach](#yagura-bridge-stair-shaft-and-lift-approach)
 - [Tokyo Big Sight Station (Yurikamome)](#tokyo-big-sight-station-yurikamome)
+- [TFT Building](#tft-building)
 - [Conference Tower, Entrance Plaza and Central Terminal](#conference-tower-entrance-plaza-and-central-terminal)
   - [Conference Tower approach and exterior](#conference-tower-approach-and-exterior)
   - [Conference Tower roof, lift housings, terrace and solar collectors](#conference-tower-roof-lift-housings-terrace-and-solar-collectors)
@@ -540,6 +542,16 @@ python3 Checks/Registration/rinkai_paving.py kokusaitenjijo_tokyobicsight007.png
 
 Compare the tapering bands near the [station shops](https://wadattsu261.com/wadattsu-log/wp-content/uploads/2022/06/kokusaitenjijo_tokyobicsight005.png), the [right turn](https://wadattsu261.com/wadattsu-log/wp-content/uploads/2022/06/kokusaitenjijo_tokyobicsight006.png) and the [open bus aisle](https://wadattsu261.com/wadattsu-log/wp-content/uploads/2022/06/kokusaitenjijo_tokyobicsight007.png) with `rinkai-forecourt`, `rinkai-turn` and `rinkai-paving`. Both colours use the same estimated 200 × 100 mm grid. The 9.2 m repeat and change of phase across the shop frontage are inferred. Run `rinkai_paving.py` (from `BigSight`) with the native preview and the output of `node rinkai-test.mjs`. The browser also saves a view with the controls visible. The check uses the logged browser position and projects the ground to the fitted native viewpoint, assuming a 1.6 m eye height above the paving and a 49.2° vertical field of view. It compares the centres of five grey bands near the bottom of the 569 × 416 photo within 2 pixels. It does not verify the absolute camera position or tile dimensions.
 
+### Center Promenade
+
+Run `python3 Checks/preview.py park-center-lawn park-center-walk park-center-slope park-tsudoi park-tsudoi-road park-cauldron park-photo-bridge park-photo-ramp park-photo-walk`. This is the block north of the TFT Building where [Comic Market queues form](https://www.comiket.co.jp/info-a/C108/C108AfterReport.html). The [C109 venue map](https://www.comiket.co.jp/info-c/C109/C109AppealEnclosure.pdf) marks the square to its east as the general queue.
+
+Beds, lawns, hedges and tree positions follow the basemap and the [GSI aerial](https://maps.gsi.go.jp/#18/35.6317/139.7888/&base=seamlessphoto). Compare the crossing layout with the [park operator's map](https://www.tptc.co.jp/cms/tptc/park/common/images/free-map/shinbol_free_2026.4.pdf) and the lawn with this [visitor photograph](https://parknavi.info/wp-content/uploads/2019/03/CIMG4854.jpg). The GSI 5 m elevation grid gives the climb of about 5 m beside TFT West and the raised landings of Tsudoi Bridge. The model uses one even gradient. The grid also shows a low rise in the TFT East lawn, which is kept flat.
+
+Paving, planting and street furniture follow geotagged Wikimedia Commons photographs. Compare `park-photo-bridge` with the [bridge deck](https://commons.wikimedia.org/wiki/File:Comic_Market_102_Day_2_%2853329371033%29.jpg) and its [expansion joint and tactile strip](https://commons.wikimedia.org/wiki/File:Comic_Market_101_Day_2_%2852993604505%29.jpg), `park-photo-ramp` with the [west walk](https://commons.wikimedia.org/wiki/File:Day_2_-_outside_%2846722489971%29.jpg), and `park-photo-walk` with the [queue beside TFT East](https://commons.wikimedia.org/wiki/File:Queueing_for_day_2_of_Comiket_107_%28part_2%29.jpg). The [summer view](https://commons.wikimedia.org/wiki/File:Comic_Market_102_Day_2_%2853329488014%29.jpg) shows the ground cover, the [winter view](https://commons.wikimedia.org/wiki/File:Comic_Market_101_Day_1_%2852993121974%29.jpg) the banded block, pillar lights and benches, the [dusk view](https://commons.wikimedia.org/wiki/File:Photo-with-Xiaomi17Ultra_0914.jpg) the bridge side and railing, and the [street corner](https://commons.wikimedia.org/wiki/File:Tokyo_Fashion_Town_Building,_at_Ariake,_Koto,_Tokyo_%282019-08-13%29_02.jpg) the bollards. Spacing of lights, benches and bollards, and the size and position of the banded block, are estimates. The area map signs follow the queue photograph, which shows the lower board edge-on, so its map is illustrative. Trees are in summer leaf. Round evergreens and lighter trees with several stems follow the photographs, but which kind stands at each position is an estimate.
+
+The cauldron follows the [operator's photograph](https://www.tptc.co.jp/cms/tptc/park/pages/images/01_03/img_seikadai1.jpg). Its exact position, the tree heights, bridge thickness and toilet block elevations are estimates. Queue barriers, temporary toilets and event structures are left out.
+
 ### Yagura Bridge, stair shaft and lift approach
 
 **Go → Yagura Bridge Masts** faces the tower from the station side. Compare `hall-yagura-masts` with the [station-side photograph](https://wadattsu261.com/wadattsu-log/wp-content/uploads/2022/06/kokusaitenjijo_tokyobicsight015.png). The nearer pair flanks the rail crossing with the second pair visible beneath it. Each blue mast has a bevelled head and three sockets facing away from the tracks. Inspect `hall-yagura-sockets` and the reverse view in `hall-yagura-railway`. The two OpenStreetMap track axes locate the boxed guideway. Mast height, lean, plate dimensions, stay lengths and the guideway section are visual estimates. Tests cover both sets of footings, low cables, crossings beneath the high ends, rail clearance and the projected upper cable shadow.
@@ -646,6 +658,30 @@ The two runs share an estimated 12, 12 and 11 risers at 160 mm each to match the
 The [Port of Tokyo photo directions, pages 1 and 4](https://www.kouwan.metro.tokyo.lg.jp/documents/d/kouwan/35090_accesstoreception) show the flat soffit, paired fixtures, yellow guidance strip and turn toward 2B. The [GSI aerial image](https://maps.gsi.go.jp/#18/35.6311/139.7912/&base=seamlessphoto&ls=seamlessphoto&disp=1) guides the change from the straight deck to the diagonal and the narrower white return toward Yagura Bridge. The [visitor route, page 10](https://harenohi.comiket.co.jp/wp-content/uploads/2022/12/221225_C101guideonsite.pdf#page=10) identifies the station sign at the fork.
 
 Inspect plaza-station looking toward the stairs, plaza-station-return facing the diagonal from the plaza and plaza-shelter looking toward the tower. The walking checks follow both branches. The canopy heights, framing intervals and lamp sizes are estimates. The station ceiling detail continues along the diagonal by inference.
+
+## TFT Building
+
+Run `python3 Checks/preview.py tft-aerial tft-walk tft-east tft-food tft-bridge tft-lobby tft-west tft-hall tft-hall-300 tft-hall-500 tft-3 tft-9 tft-9-lobby tft-9b tft-9c`. The geometry is in `Shared/FashionTown.swift`. Wall positions keep the coordinates of the drawing they were read from, and `TFTPlan` converts them to the walkthrough grid.
+
+Compare the floors with the [operator’s floor maps](https://www.bigsight.jp/organizer/buildings/tft/floormap/), the 9F and hall drawings and the photographs on the same site. The 2F and 3F maps are schematic. The 9F plan and the west building evacuation map carry scale bars. Room areas can be checked against the published figures of 900, 446 and 270 m² for the halls and 80–360 m² for the 9F rooms. Modelled rooms are measured to wall centrelines, so most read a few percent large.
+
+Fixed architecture follows the drawings: lift cores, corridors, lavatories, the atrium void, halls, storage, stairs and escalators. Tables, chairs, showroom furniture, shop shelving and planting are changeable and their layouts are illustrative. Shop names and positions follow the 2F map.
+
+Check the raked office slopes, stair towers, inclined canopy and ladder trusses from the south. In the atrium, look for the Shower Tree 35 basin and lit water column, four 3F escalators, four palm boxes, end balconies and the glazed lantern. Hall 1000 has perforated panels and paired pilasters, Hall 300 checkered panels and Hall 500 timber walls with thirty ceiling coffers.
+
+Interior light is calculated in one surface shader, `SceneBuilder.townLight`, which the native scene, the packs and the web viewer share. Each room has its own colour and level, matched by eye to the photographs, with floor reflections and sun through the foyer glass and atrium roof. Furniture and wall contact shadows are drawn into one map per floor. Goods on display in the shops are left out.
+
+Route checks cover the grand stair, north stair, east porch, station walkway, both links to the west building, all three halls, a 3F escalator, the lift from 1F to 9F and the door of every bookable 9F room.
+
+Unresolved estimates:
+
+- 3F finishes, ceiling, furniture and shop interiors. No public interior photographs were found.
+- The 3F and 9F floor heights (11.05 m and 35.3 m), derived from the section drawing and PLATEAU roof levels.
+- The glazing line where 3F meets the inclined north canopy. The floor edge follows the PLATEAU ground footprint, which matches the operator’s map.
+- Unlet 9F suites and back-of-house rooms, shown as closed blocks without their internal partitions.
+- The 1 m drop of the truck lane and loading docks, taken from the stair symbols on the evacuation map, and the truck ramp down from the lane, which is not modelled.
+- Room brightness and colour, which follow photographs with unknown exposure, and the restaurant street width.
+- Garage bay counts, plant positions, west lift operation, light fittings and all small dimensions.
 
 ## Conference Tower, Entrance Plaza and Central Terminal
 

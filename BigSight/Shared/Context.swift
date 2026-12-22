@@ -117,8 +117,27 @@ extension World {
                 }
                 continue
             }
+            if ParkPlan.holds(pts) {
+                let lo = pts.reduce(pts[0],simd_min), hi = pts.reduce(pts[0],simd_max), size = hi-lo
+                switch kind {
+                case "building":
+                    if size.x*size.y>60 { parkToilet(Poly.normalized(pts),0) }
+                    else if lo.x > -300 { prism(pts,0,lo.y < -400 ? 2 : 0.45,lo.y < -400 ? .concrete : .southStone) }
+                    continue
+                case "grass":
+                    if lo.x > -370 && hi.x < -280 { continue }
+                    if lo.x > -260 && pts.count<6 { parkBed(pts,tree:lo.y < -412 || lo.y > -358) }
+                    else { overlay(pts,.grass,y:0.07,t:0.05) }
+                    continue
+                case "path":
+                    if hi.x < -278 { continue }
+                    if lo.x > -101 { ribbons.append(Ribbon(line:pts,width:1.8,y:0.126,thickness:0,mat:.walkBrick)); continue }
+                default: break
+                }
+            }
             switch kind {
             case "building":
+                if Poly.contains(pts,P2(-486,-364)) { parkToilet(Poly.normalized(pts),ParkPlan.level-0.5); continue }
                 let h = (f["h"] as? NSNumber)?.floatValue ?? 14
                 guard h > y, pts.count >= 3 else { continue }
                 if replacements.contains(where: { Poly.contains(pts,$0) }) { continue }

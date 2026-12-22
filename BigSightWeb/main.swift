@@ -41,6 +41,7 @@ func material(_ m:SCNMaterial, _ name:String, limit:CGFloat = 768) -> [String:An
   info["multiplyUV"]=[u.m11,u.m12,u.m21,u.m22,u.m41,u.m42]
   info["multiplyClamp"]=m.multiply.wrapS != .repeat && m.multiply.wrapT != .repeat
  }
+ if let mat=Mat.allCases.first(where:{ String(describing:$0)==name }),let polish=SceneBuilder.townFinish[mat] { info["town"]=polish }
  if m.lightingModel != .constant {
   info["metalness"]=(m.metalness.contents as? NSNumber)?.doubleValue ?? 0
   info["roughness"]=(m.roughness.contents as? NSNumber)?.doubleValue ?? 0.6
@@ -68,10 +69,11 @@ func mesh(_ b:MeshBuilder,_ m:SCNMaterial,_ name:String) {
 _ = NSApplication.shared
 let w=World(contextData:try! Data(contentsOf:URL(fileURLWithPath:"snapshot/Resources/context.json")))
 let scene=SceneBuilder.makeScene(world:w)
-var promenadeTrees = Array(repeating:[[Float]](),count:3)
+var promenadeTrees = Array(repeating:[[Float]](),count:4)
 scene.rootNode.enumerateChildNodes { node,_ in
  if let name=node.name, name.hasPrefix("Tree "),let variant=Int(name.dropFirst(5)),
-    (-520 ... -275).contains(node.position.z), abs(node.position.x)<43 {
+    ((-520 ... -275).contains(node.position.z) && abs(node.position.x)<43)
+     || ((-430 ... -339).contains(node.position.z) && (-545 ... -36).contains(node.position.x)) {
   let t=node.simdWorldTransform
   promenadeTrees[variant].append([t.columns.0,t.columns.1,t.columns.2,t.columns.3].flatMap { [$0.x,$0.y,$0.z,$0.w] })
  }
@@ -142,6 +144,6 @@ let station:[String:Any] = [
 var env=[String:String]()
 if let sky=scene.background.contents as? NSImage { env["sky"]=texture(sky,limit:2048) }
 if let probe=scene.lightingEnvironment.contents as? NSImage { env["probe"]=texture(probe,limit:256) }
-let result:[String:Any]=["env":env,"station":station,"lifts":lifts,"mats":mats,"signs":signs,"stops":stops,"solids":solids,"areas":areas]
+let result:[String:Any]=["town":SceneBuilder.townLight,"env":env,"station":station,"lifts":lifts,"mats":mats,"signs":signs,"stops":stops,"solids":solids,"areas":areas]
 try! JSONSerialization.data(withJSONObject:result).write(to:URL(fileURLWithPath:"raw/world.json"))
 print(mats.count,signs.count,solids.count,stops.count)
