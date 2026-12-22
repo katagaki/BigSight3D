@@ -1420,5 +1420,41 @@
     "pitch": 0.043,
     "fov": 50.84,
     "closed": false
+  },
+  "u11-men": {
+    "x": -148,
+    "y": 7.2,
+    "z": -177.4,
+    "yaw": 0.85,
+    "pitch": -0.02,
+    "fov": 60,
+    "closed": false
+  },
+  "u11-men-room": {
+    "x": -151.6,
+    "y": 7.2,
+    "z": -181.7,
+    "yaw": 1.35,
+    "pitch": -0.12,
+    "fov": 75,
+    "closed": false
+  },
+  "u11-women": {
+    "x": -163.6,
+    "y": 7.2,
+    "z": -176.2,
+    "yaw": 0,
+    "pitch": -0.05,
+    "fov": 70,
+    "closed": false
+  },
+  "u11-women-room": {
+    "x": -163.6,
+    "y": 7.2,
+    "z": -181.0,
+    "yaw": 1.4,
+    "pitch": -0.12,
+    "fov": 75,
+    "closed": false
   }
 }

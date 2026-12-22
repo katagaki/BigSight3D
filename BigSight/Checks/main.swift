@@ -1395,12 +1395,17 @@ walk("U11 trolley stops passage into crates",from:V3(-138.94,d,-178.31),[(-138.9
 walk("U11 shop approach",from:V3(-128.5,d,-175.15),[(-130.7,-175.15),(-130.7,-179.02)],expectY:d,area:"Station")
 walk("U11 shared entry back wall",from:V3(-172.35,d,-177.7),[(-172.35,-179.6)],barrier:true,expectY:d,area:"Station")
 walk("U11 ticket machines",from:V3(-125,d,-175),[(-128.5,-175),(-129.5,-170),(-132.5,-170)],expectY:d,area:"Station")
-walk("U11 north passage to men's entrance",from:V3(-143,d,-175.15),[(-146,-177.8),(-150,-177.8),(-150,-180.6)],expectY:d,area:"Station")
+walk("U11 north passage to men's entrance",from:V3(-143,d,-175.15),[(-146,-177.8),(-150,-177.8),(-150,-181.6),(-154,-181.2),(-158.6,-180.7)],expectY:d,area:"Station Men's Restroom",worldSpace:true)
+walk("U11 men's sight screen",from:V3(-150,d,-180.2),[(-152,-180.2)],barrier:true,expectY:d,area:"Station Men's Restroom",worldSpace:true)
 for (number,x,z,facing) in [("1",Float(-166.4),Float(-167.7),Float(1)),("2",-167.5,-174.6,-1)] {
     walk("U11 accessible toilet \(number) door",from:V3(x+facing*1.6,d,z),[(x-facing*0.5,z)],barrier:true,expectY:d,area:"Station",worldSpace:true)
-    verify(world.signs.contains { $0.text=="U11 wheelchair" && abs($0.pos.x-x)<0.1 && sin($0.yaw)*facing > 0.99 },"U11 accessible toilet \(number) faces the aisle")
+    verify(world.signs.contains { $0.text=="U11 wheelchair \(number)" && abs($0.pos.x-x)<0.1 && sin($0.yaw)*facing > 0.99 },"U11 accessible toilet \(number) faces the aisle")
 }
-walk("U11 women's entrance",from:V3(-150,d,-177.8),[(-163.6,-177.8),(-163.6,-180.6)],expectY:d,area:"Station")
+walk("U11 women's entrance",from:V3(-150,d,-177.8),[(-163.6,-177.8),(-163.6,-181.1),(-165.4,-181.1),(-168,-180.8)],expectY:d,area:"Station Women's Restroom",worldSpace:true)
+walk("U11 women's east basins",from:V3(-163.6,d,-181.1),[(-161.4,-181.1)],expectY:d,area:"Station Women's Restroom",worldSpace:true)
+for (mark,x,z) in [("U11 men",Float(-151.02),Float(-179.25)),("U11 women",-164.62,-179.25),("U11 all",-171.33,-176.35),("U11 all 1",-172.35,-178.77)] {
+    verify(world.signs.contains { $0.text==mark && abs($0.pos.x-x)<0.1 && abs($0.pos.z-z)<0.1 && cos($0.yaw)>0.99 },mark+" sign lies flat toward the concourse")
+}
 walk("U11 shared entrance",from:V3(-163.6,d,-177.8),[(-168.6,-177.8),(-168.6,-175.4),(-172.35,-175.4),(-172.35,-177.7)],expectY:d,area:"Station")
 walk("U11 return from north passage",from:V3(-168,d,-177.8),[(-148,-177.8),(-146,-175.15),(-139,-175.15),(-128.5,-175.15)],expectY:d,area:"Station")
 walk("station steps to ground", from: V3(-123.5, d, -160), [(-125, -153.5), (-152, -153.5)], expectY: 0, area: "-")

@@ -5338,6 +5338,12 @@ enum SceneBuilder {
         case .u11Accessible:
             m.diffuse.contents = rgb(0.05,0.5,0.39)
             m.roughness.contents = 0.5
+        case .u11Travertine:
+            panel(rgb(0.62,0.585,0.54),rgb(0.47,0.44,0.405),size:0.6,lineWidth:2,noise:0.05,roughness:0.55)
+            m.emission.contents = rgb(0.2,0.185,0.165)
+        case .u11RestroomFloor:
+            panel(rgb(0.27,0.27,0.28),rgb(0.15,0.15,0.155),size:0.45,lineWidth:2,noise:0.03,roughness:0.5)
+            m.emission.contents = rgb(0.045,0.045,0.047)
         case .u11Reflector:
             m.diffuse.contents = rgb(0.31,0.28,0.262)
             m.roughness.contents = 0.24
@@ -13999,33 +14005,54 @@ enum SceneBuilder {
         let aspect = size.width / (s.height.map { CGFloat($0) } ?? size.height)
         if let image = storefront(s.text,aspect:aspect) {
             m.diffuse.contents = image
-        } else if ["U11 men","U11 women","U11 all"].contains(s.text) {
-            m.diffuse.contents = bitmap(width:184,height:272) { rect in
-                let all = s.text == "U11 all", women = s.text == "U11 women"
-                (all ? rgb(0.07,0.07,0.08) : women ? rgb(0.71,0.095,0.31) : rgb(0.04,0.25,0.57)).setFill()
-                rect.fill()
-                NSColor.white.setFill()
-                for cx:CGFloat in all ? [46,138] : [92] {
-                    NSBezierPath(ovalIn:CGRect(x:cx-15,y:215,width:30,height:30)).fill()
-                    NSBezierPath(roundedRect:CGRect(x:cx-23,y:133,width:46,height:76),xRadius:12,yRadius:12).fill()
-                    if women || cx==46 {
-                        let skirt = NSBezierPath()
-                        skirt.move(to:CGPoint(x:cx-12,y:193))
-                        skirt.line(to:CGPoint(x:cx-34,y:121))
-                        skirt.line(to:CGPoint(x:cx+34,y:121))
-                        skirt.line(to:CGPoint(x:cx+12,y:193))
-                        skirt.fill()
+        } else if ["U11 men","U11 women","U11 all"].contains(where:{ s.text.hasPrefix($0) }) {
+            let all = s.text.hasPrefix("U11 all"), women = s.text.hasPrefix("U11 women")
+            let cutout = s.text.hasSuffix("figure")
+            let tint = all ? rgb(0.07,0.07,0.08) : women ? rgb(0.71,0.095,0.31) : rgb(0.04,0.25,0.57)
+            m.diffuse.contents = bitmap(width:Int(400*s.width),height:Int(400*(s.height ?? 1))) { rect in
+                (cutout ? NSColor.clear : tint).setFill()
+                rect.fill(using:.copy)
+                let scale:CGFloat = cutout ? (all ? 0.27 : 0.45) : all && s.width<0.6 ? 0.92 : 1.3
+                let spread:CGFloat = all ? 53*scale : 0
+                let foot = cutout ? 2 : 0.46*rect.height-112*scale
+                (cutout ? tint : NSColor.white).setFill()
+                for hand:CGFloat in all ? [-1,1] : [0] {
+                    let cx = rect.midX+hand*spread
+                    func bar(_ x:CGFloat,_ y:CGFloat,_ w:CGFloat,_ h:CGFloat,_ r:CGFloat) {
+                        NSBezierPath(roundedRect:CGRect(x:cx+x*scale,y:foot+y*scale,width:w*scale,height:h*scale),
+                                     xRadius:r*scale,yRadius:r*scale).fill()
                     }
-                    for dx:CGFloat in [-15,4] { CGRect(x:cx+dx,y:61,width:12,height:83).fill() }
+                    bar(-17,190,34,34,17)
+                    for side:CGFloat in [-1,1] { bar(side*9-7,0,14,96,3) }
+                    if women || hand<0 {
+                        let dress = NSBezierPath()
+                        for (k,point) in [(-22,184),(22,184),(45,68),(-45,68)].enumerated() {
+                            let to = CGPoint(x:cx+CGFloat(point.0)*scale,y:foot+CGFloat(point.1)*scale)
+                            if k == 0 { dress.move(to:to) } else { dress.line(to:to) }
+                        }
+                        dress.close()
+                        dress.fill()
+                    } else {
+                        bar(-20,84,40,100,8)
+                        for side:CGFloat in [-1,1] { bar(side*30-7,92,14,92,7) }
+                        bar(-37,166,74,18,9)
+                    }
                 }
-                let label = all ? "男女共用" : women ? "女子" : "男子"
-                (label as NSString).draw(at:CGPoint(x:all ? 33 : 63,y:10),withAttributes:[
-                    .font:NSFont.boldSystemFont(ofSize:29),.foregroundColor:NSColor.white])
+                if let number = s.text.last, number.isNumber {
+                    (String(number) as NSString).draw(at:CGPoint(x:26,y:rect.height-128),withAttributes:[
+                        .font:NSFont.systemFont(ofSize:92,weight:.medium),.foregroundColor:NSColor.white])
+                }
             }
-        } else if s.text == "U11 wheelchair" {
-            m.diffuse.contents = bitmap(width:240,height:240) { rect in
+        } else if s.text.hasPrefix("U11 wheelchair") {
+            m.diffuse.contents = bitmap(width:400,height:812) { rect in
                 rgb(0.05,0.5,0.39).setFill()
                 rect.fill()
+                (String(s.text.suffix(1)) as NSString).draw(at:CGPoint(x:30,y:684),withAttributes:[
+                    .font:NSFont.systemFont(ofSize:92,weight:.medium),.foregroundColor:NSColor.white])
+                let shift = NSAffineTransform()
+                shift.translateX(by:62,yBy:250)
+                shift.scale(by:1.1)
+                shift.concat()
                 NSColor.white.setFill()
                 NSColor.white.setStroke()
                 NSBezierPath(ovalIn:CGRect(x:82,y:188,width:36,height:36)).fill()

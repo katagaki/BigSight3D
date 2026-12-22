@@ -5324,6 +5324,139 @@ extension World {
         sign("U11 facade",-155.36,6.27,wall+side*0.05,yaw:side>0 ? south : north,width:10.96,height:1.51)
     }
 
+    private func yurikamomeRestrooms(_ z0:Float) {
+        let d = World.deck, back = z0+0.25
+        func part(_ a:Float,_ b:Float,_ z:Float,_ end:Float,_ h:Float,_ top:Float,_ mat:Mat,_ solid:Bool = false) {
+            box(min(a,b),max(a,b),d+h,d+top,min(z,end),max(z,end),mat,solid:solid)
+        }
+        func oval(_ x:Float,_ z:Float,_ w:Float,_ depth:Float,_ h:Float,_ top:Float,_ mat:Mat) {
+            let rim = (0..<16).map { i -> P2 in
+                let angle = Float(i)*Float.pi/8
+                return P2(x+w*cos(angle),z+depth*sin(angle))
+            }
+            prism(rim,d+h,d+top,mat,solid:false)
+        }
+        func entrance(_ x:Float,_ front:Float,_ side:Float,_ mark:String,_ tint:Mat) {
+            let panel = x+side*1.02, tab = x+side*0.86
+            part(panel-0.26,panel+0.26,front,front+0.08,0.09,2.28,tint)
+            sign(mark,panel,d+1.185,front+0.088,yaw:south,width:0.52,height:2.19)
+            part(tab-0.008,tab+0.008,front,front+0.23,2.28,2.3,tint)
+            for hand:Float in [-1,1] {
+                sign(mark+" figure",tab+hand*0.01,d+2.45,front+0.14,yaw:hand>0 ? east : west,width:0.2,height:0.3)
+                let jamb = x+hand*0.75
+                part(jamb-0.021,jamb+0.021,front-0.02,front+0.07,0.065,2.28,.steel)
+            }
+            overlay(rect(x-0.45,x+0.45,front+0.01,front+0.31),.u11Studs,y:d+0.063,t:0.012)
+        }
+
+        do {
+            let a:Float = -173.2, b:Float = -169.3, x:Float = -172.35, front:Float = -176.35, inner = front-2.42
+            part(a,x-0.75,z0,front,0,3.54,.u11Stone,true)
+            part(x+0.75,b,z0,front,0,3.54,.u11Stone,true)
+            part(x-0.75,x+0.75,z0,front,2.28,3.54,.u11Stone,true)
+            part(x-0.75,x+0.75,z0,inner,0,2.28,.u11Stone,true)
+            part(x-0.75,x+0.75,inner,front,0.06,0.064,.u11Ceiling)
+            part(x-0.74,x+0.74,inner,front,2.23,2.28,.ceiling)
+            part(x-0.18,x+0.18,front-1.46,front-1.32,2.205,2.23,.light)
+            part(x-0.75,x+0.75,inner,inner+0.012,0.06,2.24,.u11Travertine)
+            for hand:Float in [-1,1] { part(x+hand*0.738,x+hand*0.75,inner,front-0.02,0.06,2.24,.u11Travertine) }
+            entrance(x,front,1,"U11 all",.dark)
+            part(x-0.48,x+0.48,inner,inner+0.05,0.06,2.14,.dark)
+            sign("U11 all 1",x,d+1.1,inner+0.056,yaw:south,width:0.96,height:2.08)
+            part(x-0.42,x-0.39,inner+0.05,inner+0.1,0.82,1.3,.steel)
+            let door = front-1.68
+            part(x+0.7,x+0.74,door-0.48,door+0.48,0.06,2.14,.dark)
+            sign("U11 all 2",x+0.694,d+1.1,door,yaw:west,width:0.96,height:2.08)
+            part(x+0.65,x+0.7,door-0.42,door-0.39,0.82,1.3,.steel)
+        }
+
+        let front:Float = -179.25, wall = front-0.18
+        func vanity(_ a:Float,_ b:Float,_ count:Int) {
+            part(a,b,wall-0.54,wall,0.62,0.82,.southCabinet,true)
+            part(a-0.02,b+0.02,wall-0.58,wall,0.82,0.87,.ivory)
+            part(a,b,wall-0.03,wall,1.02,2.02,.steel)
+            part(a+0.02,b-0.02,wall-0.036,wall-0.03,1.04,2,.darkGlass)
+            part(a,b,wall-0.1,wall,2.03,2.07,.light)
+            let pitch = (b-a)/Float(count)
+            for i in 0..<count {
+                let x = a+(Float(i)+0.5)*pitch
+                oval(x,wall-0.32,0.24,0.18,0.87,0.895,.ivory)
+                oval(x,wall-0.32,0.2,0.145,0.895,0.899,.wallPanel)
+                part(x-0.018,x+0.018,wall-0.13,wall-0.09,0.87,1.04,.rail)
+                part(x-0.018,x+0.018,wall-0.24,wall-0.09,1.02,1.055,.rail)
+            }
+        }
+        func stalls(_ a:Float,_ b:Float,_ count:Int,_ face:Float) {
+            let pitch = (b-a)/Float(count)
+            for i in 0...count {
+                let edge = a+Float(i)*pitch
+                part(edge-0.02,edge+0.02,back,face,0.1,2.12,.u11Enamel,true)
+                if i == count { break }
+                let x = edge+pitch/2
+                for hand:Float in [-1,1] { part(x+hand*0.38,x+hand*pitch/2,face-0.04,face,0.1,2.12,.u11Enamel,true) }
+                if i%3 == 1 {
+                    part(x-0.375,x+0.375,face-0.035,face-0.005,0.12,2.1,.u11Enamel,true)
+                    part(x+0.26,x+0.32,face-0.005,face+0.015,1,1.06,.red)
+                } else {
+                    part(x-0.41,x-0.38,face-0.78,face-0.04,0.12,2.1,.u11Enamel,true)
+                    part(x-0.38,x-0.365,face-0.7,face-0.64,1,1.06,.steel)
+                }
+                part(x-0.42,x+0.42,back+0.02,back+0.16,0.06,1.05,.u11Travertine,true)
+                part(x-0.17,x+0.17,back+0.16,back+0.42,0.2,0.44,.ivory,true)
+                oval(x,back+0.46,0.19,0.27,0.24,0.46,.ivory)
+                oval(x,back+0.48,0.12,0.18,0.46,0.465,.wallPanel)
+            }
+            part(a,b,face-0.045,face+0.005,2.12,2.17,.steel)
+        }
+        for (a,b,x,men) in [(Float(-169.3),Float(-160),Float(-163.6),false),(-160,-149,-150,true)] {
+            let left = men ? a+0.06 : a, right = men ? x+0.75 : b-0.06
+            part(a,x-0.75,front-0.16,front,0,3.54,.u11Stone,true)
+            part(x+0.75,b,men ? z0 : front-0.16,front,0,3.54,.u11Stone,true)
+            part(x-0.75,x+0.75,front-0.16,front,2.28,3.54,.u11Stone,true)
+            part(left,x-0.75,wall,front-0.16,0.06,2.28,.u11Travertine)
+            if !men {
+                part(x+0.75,right,wall,front-0.16,0.06,2.28,.u11Travertine)
+                part(b-0.06,b+0.06,z0,front-0.16,0,2.4,.officeWall,true)
+                part(left,left+0.02,back,wall,0.06,2.28,.officeWall)
+            } else {
+                part(right-0.012,right,back,front-0.02,0.06,2.28,.u11Travertine)
+            }
+            part(left,right,back,back+0.02,0.06,2.28,.u11Travertine)
+            part(left,right,back,front-0.16,2.28,2.34,.ceiling)
+            part(left,right,back,front,0.06,0.064,.u11RestroomFloor)
+            part(left+0.4,x-1.1,-180.72,-180.62,2.255,2.28,.light)
+            part(x-0.3,x+0.3,-180.12,-180.02,2.255,2.28,.light)
+            entrance(x,front,-1,men ? "U11 men" : "U11 women",men ? .u11Blue : .u11Pink)
+            let title = men ? "Men's" : "Women's"
+            area("Station "+title+" Restroom",men ? "東京ビッグサイト駅 男子トイレ" : "東京ビッグサイト駅 女子トイレ",
+                 1,rect(left,right,z0,front),.outdoor,label:false)
+            part(x-0.83,x-0.75,men ? -180.9 : -180.6,front-0.02,0.06,2.28,.u11Travertine,true)
+            if men {
+                vanity(-153.7,-151,3)
+                stalls(left,-154.84,5,-181.56)
+                part(left,-154.3,wall-0.1,wall,0.06,1.2,.ivory,true)
+                for i in 0..<6 {
+                    let u = -154.9-Float(i)*0.82
+                    part(u-0.18,u+0.18,wall-0.3,wall-0.1,0.34,1.12,.ivory,true)
+                    oval(u,wall-0.29,0.18,0.17,0.3,0.55,.ivory)
+                    oval(u,wall-0.3,0.13,0.11,0.55,0.555,.wallPanel)
+                    part(u-0.04,u+0.04,wall-0.31,wall-0.3,0.98,1.05,.dark)
+                }
+                for hand:Float in [-1,1] {
+                    let rail = -154.9+hand*0.32
+                    for h:Float in [0.8,1.12] { part(rail-0.017,rail+0.017,wall-0.55,wall-0.1,h,h+0.034,.ivory) }
+                    part(rail-0.017,rail+0.017,wall-0.55,wall-0.516,0.8,1.154,.ivory)
+                }
+            } else {
+                part(x+0.75,x+0.83,-180.6,front-0.02,0.06,2.28,.u11Travertine,true)
+                part(x+1.1,right-0.4,-180.72,-180.62,2.255,2.28,.light)
+                vanity(-168.9,-164.8,5)
+                vanity(-162.4,-160.4,2)
+                stalls(left,right,8,-181.62)
+            }
+        }
+    }
+
     private func buildStation() {
         let d = World.deck
         let p: Float = 13
@@ -5377,21 +5510,21 @@ extension World {
 
         let lift = P2(-178.9, cz)
         let stairFoot:Float = -173.9, turn:Float = -180.4, rear:Float = -182.9, stairTop:Float = -190.2
-        let landing = d+(p-d)*21/46, south = cz+4.5
+        let landing = d+(p-d)*21/46, stairSide = cz+4.5
         escalator(from: P2(-154.6, cz), to: P2(-167.4, cz), y0: d, y1: p)
         stairs(from:P2(stairFoot,cz+3.05),to:P2(turn,cz+3.05),width:2.9,y0:d,y1:landing)
-        floor(rect(rear,turn,cz+1.5,south),y:landing,.stair,rail:false)
+        floor(rect(rear,turn,cz+1.5,stairSide),y:landing,.stair,rail:false)
         floor(rect(rear,turn+0.3,cz-1.5,cz+1.5),y:landing,.stair,rail:false)
         stairs(from:P2(rear,cz),to:P2(stairTop,cz),width:3,y0:landing,y1:p,hollow:true)
-        wallX(z:south,rear,stairFoot,d,p-0.8,.wallPanel)
+        wallX(z:stairSide,rear,stairFoot,d,p-0.8,.wallPanel)
         wallX(z:cz+1.6,rear,stairFoot+1.6,d,landing-0.8,.wallPanel)
-        wallZ(x:rear,cz+1.5,south,d,p-0.8,.wallPanel)
+        wallZ(x:rear,cz+1.5,stairSide,d,p-0.8,.wallPanel)
         wallZ(x:rear,cz-1.5,cz+1.5,d,landing-0.3,.wallPanel)
         for side:Float in [-1,1] { wallX(z:cz+side*1.6,stairTop,rear,8.9,p-0.8,.wallPanel) }
         wallX(z:cz-1.6,rear,lift.x-1.3,d,p-0.8,.wallPanel)
         box(stairTop-0.2,x0,8.84,8.9,cz-1.7,cz+1.7,.wallPanel,solid:false)
         box(stairTop-0.2,stairTop,8.9,p-0.8,cz-1.7,cz+1.7,.wallPanel,solid:false)
-        box(-175.56,-175.5,d+3.54,p-0.8,cz+1.5,south,.wallPanel,solid:false)
+        box(-175.56,-175.5,d+3.54,p-0.8,cz+1.5,stairSide,.wallPanel,solid:false)
         box(-175.56,lift.x+1.3,d+3.54,p-0.8,cz+1.44,cz+1.5,.wallPanel,solid:false)
         for z in [cz-1.38,cz+4.38] {
             box(rear+0.1,turn,landing+0.91,landing+0.99,z-0.035,z+0.035,.rail,solid:false)
@@ -5475,7 +5608,7 @@ extension World {
         }
         box(-169.3,-149,d+3.44,d+3.49,-179.21,-179.09,.light,solid:false)
         box(-169.3,-149,d+2.42,d+3.5,-179.24,-179.215,.u11Soffit,solid:false)
-        box(-166.4,-166.38,d+2.42,d+3.5,south+0.1,z1,.u11Soffit,solid:false)
+        box(-166.4,-166.38,d+2.42,d+3.5,stairSide+0.1,z1,.u11Soffit,solid:false)
         for j in 0..<33 {
             let x = -169.28+Float(j)*0.615
             box(x,x+0.014,d+2.42,d+3.48,-179.235,-179.2,.u11Sash,solid:false)
@@ -5483,47 +5616,10 @@ extension World {
                 beams.append(Beam(p0:V3(x,d+y,-179.205),p1:V3(x+0.61,d+y+0.53,-179.205),width:0.014,height:0.012,mat:.u11Sash))
             }
         }
-        for (a,b,x,front,label) in [(Float(-173.2),Float(-169.3),Float(-172.35),Float(-176.35),"男女共用   All Gender"),
-                                    (-169.3,-160,-163.6,-179.25,"女子   Women"),(-160,-149,-150,-179.25,"男子   Men")] {
-            let shared = a < -173, women = !shared && a < -165
-            let tint:Mat = shared ? .dark : women ? .u11Pink : .u11Blue
-            let mark = shared ? "U11 all" : women ? "U11 women" : "U11 men"
-            let inner = front-2.42
-            box(a,x-0.75,d,d+3.54,z0,front,.u11Stone)
-            box(x+0.75,b,d,d+3.54,z0,front,.u11Stone)
-            box(x-0.75,x+0.75,d+2.28,d+3.54,z0,front,.u11Stone)
-            box(x-0.75,x+0.75,d,d+2.28,z0,inner,.u11Stone)
-            box(x-0.74,x+0.74,d+2.23,d+2.28,inner,front,.ceiling,solid:false)
-            box(x-0.18,x+0.18,d+2.205,d+2.23,front-1.46,front-1.32,.light,solid:false)
-            let signX = x+(shared ? 1.02 : -1.02)
-            box(signX-0.26,signX+0.26,d+0.09,d+2.28,front,front+0.08,tint,solid:false)
-            sign(mark,signX,d+1.43,front+0.095,yaw:south,width:0.46,height:0.68)
-            let blade = x+(shared ? 0.76 : -0.76)
-            box(blade-0.016,blade+0.016,d+2.29,d+2.55,front+0.01,front+0.29,tint,solid:false)
-            for hand:Float in [-1,1] {
-                sign(mark,blade+hand*0.018,d+2.42,front+0.15,yaw:hand>0 ? east : west,width:0.21,height:0.25)
-            }
-            box(x-0.48,x+0.48,d+0.06,d+2.14,inner,inner+0.05,.dark,solid:false)
-            if shared {
-                sign("U11 all",x,d+1.39,inner+0.07,yaw:south,width:0.55,height:0.73)
-                sign("1",x-0.35,d+1.96,inner+0.07,yaw:south,width:0.15,height:0.21)
-                box(x+0.7,x+0.74,d+0.06,d+2.14,front-2.16,front-1.2,.dark,solid:false)
-                sign("U11 all",x+0.69,d+1.39,front-1.68,yaw:west,width:0.55,height:0.73)
-                sign("2",x+0.69,d+1.96,front-1.34,yaw:west,width:0.15,height:0.21)
-            } else {
-                sign(label,x,d+1.52,inner+0.07,yaw:south,width:0.87,height:0.19)
-            }
-            box(x-0.4,x-0.36,d+0.86,d+1.13,inner+0.05,inner+0.11,.steel,solid:false)
-            box(x-0.75,x+0.75,d+0.06,d+0.064,inner,front,.u11Ceiling,solid:false)
-            for hand:Float in [-1,1] {
-                let jamb = x+hand*0.75
-                box(jamb-0.021,jamb+0.021,d+0.065,d+2.28,front-0.02,front+0.07,.steel,solid:false)
-            }
-            overlay(rect(x-0.45,x+0.45,front+0.01,front+0.31),.u11Studs,y:d+0.063,t:0.012)
-        }
+        yurikamomeRestrooms(z0)
         box(x0,-173.2,d,d+3.54,z0,cz-1.7,.u11Stone)
-        box(x0,-171,d,d+3.54,south+0.1,z1,.u11Stone)
-        box(-171,-166.4,d,d+3.54,south+0.1,z1,.u11Stone)
+        box(x0,-171,d,d+3.54,stairSide+0.1,z1,.u11Stone)
+        box(-171,-166.4,d,d+3.54,stairSide+0.1,z1,.u11Stone)
         func accessible(_ number:String,_ x:Float,_ z:Float,_ facing:Float) {
             let yaw = facing>0 ? east : west
             func plate(_ a:Float,_ b:Float,_ low:Float,_ high:Float,_ depth:Float,_ mat:Mat) {
@@ -5533,8 +5629,7 @@ extension World {
             plate(-0.56,0.56,0.06,2.16,0.03,.steel)
             plate(-0.5,0.5,0.07,2.1,0.045,.u11Accessible)
             plate(-facing*0.41-0.02,-facing*0.41+0.02,0.72,1.26,0.09,.steel)
-            sign("U11 wheelchair",x+facing*0.05,d+0.94,z+facing*0.09,yaw:yaw,width:0.52,height:0.52)
-            sign(number,x+facing*0.05,d+1.83,z+facing*0.29,yaw:yaw,width:0.16,height:0.24)
+            sign("U11 wheelchair "+number,x+facing*0.052,d+1.085,z,yaw:yaw,width:1,height:2.03)
             plate(-facing*0.78-0.11,-facing*0.78+0.11,0.98,1.24,0.03,.ivory)
         }
         accessible("1",-166.4,-167.7,1)
