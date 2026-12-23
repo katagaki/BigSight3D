@@ -188,7 +188,106 @@ const gateFinish=`
   if(abs(site.x+136.8)<1.2 && site.y<6.68){
     outgoingLight*=.29+.33*smoothstep(5.74,6.56,site.y);
   }`
+// Same facades as SceneBuilder.
+const skyline=body=>`
+  float along=dot(site.xz,vec2(axis.z,-axis.x));
+  vec3 finish;
+`+body+`
+  outgoingLight=finish*(outgoingLight/max(diffuseColor.rgb,vec3(.05))+.24);`
 const finishes={
+ channelTower:skyline(`
+  float across = abs(site.z+286.94);
+  vec2 local = site.xz-vec2(-596.3,site.z < -286.94 ? -314.6 : -259.0);
+  along = dot(local,vec2(axis.z,-axis.x));
+  float inner = 1.0-smoothstep(22.0,24.0,across);
+  float span = (1.0-step(14.0,across))*step(79.99,site.y);
+  float crownHeight = site.z < -286.94 ? 83.37 : 86.30;
+  float crown = step(crownHeight,site.y)*(1.0-inner);
+  float podium = 1.0-step(19.95,site.y);
+  vec2 cell = vec2(along/3.32,(site.y-2.5)/4.02);
+  cell.y = mix(cell.y,(site.y-crownHeight-1.1)/7.35,crown);
+  vec2 uv = abs(fract(cell)-0.5);
+  vec2 aa = clamp(fwidth(cell)*0.43,vec2(0.003),vec2(0.32));
+  vec2 opening = mix(vec2(0.286,0.301),vec2(0.328,0.376),crown);
+  vec2 inset = 1.0-smoothstep(opening-aa,opening+aa,uv);
+  float cap = smoothstep(crownHeight+14.1,crownHeight+15.5,site.y)*crown;
+  float pane = inset.x*inset.y*(1.0-cap);
+  vec3 limestone = vec3(0.69,0.514,0.382)*(1.0-0.17*podium);
+  vec3 recess = vec3(0.034,0.054,0.081);
+  vec3 masonry = mix(limestone,recess,pane);
+  masonry *= 1.0-0.16*(1.0-inset.x)*inset.y;
+  vec2 grid = vec2(mix(along,site.z+286.94,span)/1.59,(site.y-80.0)/4.145);
+  vec2 edge = 0.5-abs(fract(grid)-0.5);
+  vec2 blur = clamp(fwidth(grid),vec2(0.002),vec2(0.5));
+  vec2 mullion = (1.0-smoothstep(vec2(0.0),blur+0.034,edge))*min(vec2(1.0),0.045/blur);
+  vec3 curtain = mix(vec3(0.009,0.036,0.072),vec3(0.037,0.119,0.205),smoothstep(11.0,101.0,site.y));
+  curtain *= 1.0-0.54*max(mullion.x,mullion.y);
+  float glazed = max(span,inner*(1.0-0.82*podium));
+  finish = mix(masonry,curtain,glazed);
+  if (span>0.5 && site.y<81.4) finish = vec3(0.008,0.013,0.023);`),
+ channelOffice:skyline(`
+  vec2 unit = vec2(along/1.85,(site.y-3.4)/4.38);
+  vec2 uv = abs(fract(unit)-0.5);
+  vec2 blur = clamp(0.45*fwidth(unit),vec2(0.005),vec2(0.30));
+  vec2 limit = vec2(0.46,0.31);
+  vec2 inset = 1.0-smoothstep(limit-blur,limit+blur,uv);
+  vec3 stone = vec3(0.65,0.66,0.64);
+  vec3 glass = mix(vec3(0.024,0.057,0.086),vec3(0.10,0.20,0.28),smoothstep(0.0,100.0,site.y));
+  float pane = inset.x*inset.y;
+  finish = mix(stone,glass,pane);`),
+ frontierFacade:skyline(`
+  float centre = site.z < -268.0 ? -309.0 : -224.0;
+  float core = 1.0-smoothstep(4.6,5.0,abs(axis.x)>0.7 ? abs(site.z-centre) : abs(site.x+71.4));
+  vec2 cell = vec2(along/1.6,(site.y-1.2)/4.15);
+  vec2 blur = clamp(fwidth(cell),vec2(0.002),vec2(0.5));
+  float row = fract(cell.y), sky = smoothstep(18.0,110.0,site.y);
+  vec3 glass = mix(vec3(0.10,0.25,0.36),vec3(0.27,0.47,0.60),sky);
+  float mullion = (1.0-smoothstep(0.03,0.03+blur.x,0.5-abs(fract(cell.x)-0.5)))*(1.0-0.8*smoothstep(0.1,0.4,blur.x));
+  glass *= 1.0-0.22*mullion;
+  vec3 white = vec3(0.80,0.84,0.86);
+  if (site.z < -268.0) {
+   float band = smoothstep(0.0,blur.y,row)*(1.0-smoothstep(0.46-blur.y,0.46+blur.y,row));
+   band = max(band,smoothstep(108.5,109.0,site.y));
+   float seam = 0.88+0.12*smoothstep(0.02,0.05,abs(fract(along/2.4)-0.5));
+   finish = mix(glass,white*mix(1.0,seam,core),max(band,core));
+  } else {
+   float edge = 0.5-abs(fract(cell.y*2.0)-0.5);
+   float line = (1.0-smoothstep(0.07,0.07+2.0*blur.y,edge))*mix(1.0,0.42,smoothstep(0.1,0.5,blur.y));
+   finish = mix(glass*1.12,white,0.72*line);
+   finish = mix(finish,glass*0.42+0.1*line,core);
+  }`),
+ twinOffice:skyline(`
+  bool annex = site.z > -480.0;
+  vec2 cell = annex ? vec2(along/3.3,(site.y-2.4)/3.35) : vec2(along/2.4,(site.y-2.4)/4.05);
+  vec2 uv = abs(fract(cell)-0.5), aa = clamp(fwidth(cell)*0.5,vec2(0.004),vec2(0.3));
+  vec2 limit = annex ? vec2(0.42,0.24) : vec2(0.24,0.16);
+  vec2 inset = 1.0-smoothstep(limit-aa,limit+aa,uv);
+  float pane = inset.x*inset.y;
+  if (!annex) pane *= 0.62;
+  pane = max(pane,annex ? 0.0 : inset.x*step(92.2,site.y)*(1.0-step(94.2,site.y)));
+  vec3 stone = annex ? vec3(0.67,0.63,0.57) : vec3(0.77,0.80,0.80);
+  float joint = max(smoothstep(0.47-aa.x,0.5,uv.x),smoothstep(0.47-aa.y,0.5,uv.y));
+  finish = mix(stone*(1.0-0.13*joint),vec3(0.15,0.19,0.22),pane);`),
+ skylineOffice:skyline(`
+  vec2 cell = vec2(along/1.8,(site.y-1.0)/4.3);
+  float blur = clamp(fwidth(cell.y),0.003,0.5);
+  float row = fract(cell.y);
+  float band = (1.0-smoothstep(0.30-blur,0.30+blur,row))*(abs(axis.z)>0.6 ? 0.85 : 0.35);
+  finish = mix(vec3(0.10,0.13,0.17),vec3(0.46,0.48,0.49),band);`),
+ skylineTower:skyline(`
+  vec2 cell = vec2(along/3.4,(site.y-2.2)/3.3);
+  vec2 uv = abs(fract(cell)-0.5), aa = clamp(fwidth(cell)*0.5,vec2(0.004),vec2(0.3));
+  vec2 inset = 1.0-smoothstep(vec2(0.31,0.27)-aa,vec2(0.31,0.27)+aa,uv);
+  vec3 pale = vec3(0.70,0.70,0.67);
+  vec3 stone = pale;
+  finish = mix(stone,vec3(0.17,0.20,0.23),0.8*inset.x*inset.y);`),
+ skylineBrick:skyline(`
+  vec2 cell = vec2(along/3.4,(site.y-2.2)/3.3);
+  vec2 uv = abs(fract(cell)-0.5), aa = clamp(fwidth(cell)*0.5,vec2(0.004),vec2(0.3));
+  vec2 inset = 1.0-smoothstep(vec2(0.31,0.27)-aa,vec2(0.31,0.27)+aa,uv);
+  vec3 pale = vec3(0.70,0.70,0.67);
+  vec3 stone = mix(pale,vec3(0.27,0.13,0.125),smoothstep(3.4,3.8,abs(abs(axis.x)>0.7 ? site.z+738.5 : min(abs(site.x+1046.0),abs(site.x+983.0)))));
+  finish = mix(stone,vec3(0.17,0.20,0.23),0.8*inset.x*inset.y);`),
  u11Pink:gateFinish,
  u11Blue:gateFinish,
  u11StoreGlass:`

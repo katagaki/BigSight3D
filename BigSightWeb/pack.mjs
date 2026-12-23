@@ -175,6 +175,8 @@ function groundMesh(data, n, indices) {
   return [ids, vertices, points.length]
 }
 
+const skyline = new Set(['channelTower', 'channelOffice', 'frontierFacade', 'twinOffice', 'skylineBalcony',
+  'skylineTower', 'skylineBrick', 'skylineOffice', 'cityGlass', 'cityConcrete', 'parkCladding'])
 let total = 0
 for (let m = 0; m < world.mats.length; m++) {
   const buf = fs.readFileSync('raw/' + m), n = buf.readUInt32LE(0)
@@ -191,6 +193,9 @@ for (let m = 0; m < world.mats.length; m++) {
     const l = a[r] - x, h = a[r + 1] - a[p + 1], d = a[r + 2] - z
     if (detail && key !== 'base' && (v * d - w * h) ** 2 + (w * l - u * d) ** 2 + (u * h - v * l) ** 2 < 0.36)
       key += '~'
+    // City towers stay visible beyond the streaming radius.
+    if (skyline.has(world.mats[m].name) || Math.max(Math.abs(v), Math.abs(h), Math.abs(v - h)) > 48 ||
+        Math.min(a[p + 1], a[q + 1], a[r + 1]) > 66) key = 'base'
     if (world.mats[m].name === 'promenadeTree') key = 'promenade'
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key).push(idx[i], idx[i + 1], idx[i + 2])
