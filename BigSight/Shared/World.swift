@@ -24,6 +24,7 @@ enum Mat: Int, CaseIterable {
     case suiteBlue, suiteSoffit, suiteVault, suitePlaster, galleryLobbyGlass
     case bridgeScreen, nationalFlag, whiteFlag, eastLiner, eastClerestory, eastRoofHalo, dividerSteel, dividerHousing, dividerBand
     case leafLitter
+    case twinOffice, skylineTower, skylineBrick, skylineOffice
     case yaguraFabric, stationFascia, planterSlat, planterSoil, southPlanting, southRoofSkin, garageRoof
     case southSeat, southWainscot
     case sixthWall, sixthRaft, sixthWeave, sixthBlue, sixthDrape, sixthBrace, sixthDesk, sixthPane

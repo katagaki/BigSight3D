@@ -6268,39 +6268,10 @@ enum SceneBuilder {
             _surface.diffuse.rgb = finish;
             _surface.emission.rgb += 0.24*finish;
             """]
-        case .frontierFacade:
-            let glazing = bitmap(width:960,height:960) { rect in
-                rgb(0.075,0.123,0.205).setFill()
-                rect.fill()
-                for row in 0...4 {
-                    let y = row*240-22
-                    for col in 0..<10 {
-                        let x = col*96
-                        let tone = CGFloat((row*17+col*29+row*col*3+26)%13)/236
-                        rgb(0.014+tone,0.287+tone,0.623+tone).setFill()
-                        CGRect(x:x+2,y:y,width:92,height:240).fill()
-                        rgb(0.012+tone,0.088+tone,0.201+tone).setFill()
-                        CGRect(x:x+2,y:y+192,width:92,height:42).fill()
-                        rgb(0.38,0.52,0.64).setFill()
-                        CGRect(x:x,y:y,width:2,height:240).fill()
-                    }
-                    for offset in [0,66,134,201] {
-                        rgb(0.051,0.09,0.161).setFill()
-                        CGRect(x:0,y:y+offset,width:960,height:12).fill()
-                        rgb(0.95,0.955,0.963).setFill()
-                        CGRect(x:0,y:y+offset+5,width:960,height:6).fill()
-                    }
-                }
-            }
-            tiled(glazing,size:15.60)
-            m.emission.contents = glazing
-            m.emission.contentsTransform = m.diffuse.contentsTransform
-            m.emission.wrapS = .repeat
-            m.emission.wrapT = .repeat
-            m.emission.mipFilter = .linear
-            m.emission.intensity = 0.42
-            m.roughness.contents = 0.26
-            m.metalness.contents = 0.16
+        case .frontierFacade, .twinOffice, .skylineTower, .skylineBrick, .skylineOffice:
+            m.roughness.contents = 0.42
+            m.metalness.contents = 0.1
+            m.shaderModifiers = [.surface: skylineShader(mat)]
         case .tftFacade:
             townTile(3.18,4.15,256,332) { r in
                 rgb(0.80,0.81,0.80).setFill(); r.fill()
@@ -6616,7 +6587,7 @@ enum SceneBuilder {
             float sky = smoothstep(0.0,90.0,p.y);
             float3 glass = mix(float3(0.046,0.086,0.128),float3(0.21,0.37,0.50),sky);
             glass *= 0.84+0.22*variation;
-            float3 stone = float3(0.51,0.50,0.46);
+            float3 stone = \(balcony ? "float3(0.74,0.74,0.71)" : "float3(0.51,0.50,0.46)");
             float mask = pane.x*pane.y;
             if (\(balcony ? "true" : "false")) {
                 mask *= 0.57+0.43*pane.y;
@@ -16751,6 +16722,80 @@ enum SceneBuilder {
             group.addChildNode(node)
         }
         return group
+    }
+}
+
+extension SceneBuilder {
+    // Facade rhythms are read from the Commons views of 1 January 2019 and
+    // the park operator's promenade photographs. Colours are estimates.
+    static func skylineShader(_ mat:Mat) -> String {
+        let finish:String
+        switch mat {
+        case .frontierFacade:
+            finish = """
+            float centre = p.z < -268.0 ? -309.0 : -224.0;
+            float core = 1.0-smoothstep(4.6,5.0,abs(n.x)>0.7 ? abs(p.z-centre) : abs(p.x+71.4));
+            float2 cell = float2(along/1.6,(p.y-1.2)/4.15);
+            float2 blur = clamp(fwidth(cell),float2(0.002),float2(0.5));
+            float row = fract(cell.y), sky = smoothstep(18.0,110.0,p.y);
+            float3 glass = mix(float3(0.10,0.25,0.36),float3(0.27,0.47,0.60),sky);
+            float mullion = (1.0-smoothstep(0.03,0.03+blur.x,0.5-abs(fract(cell.x)-0.5)))*(1.0-0.8*smoothstep(0.1,0.4,blur.x));
+            glass *= 1.0-0.22*mullion;
+            float3 white = float3(0.80,0.84,0.86);
+            if (p.z < -268.0) {
+                float band = smoothstep(0.0,blur.y,row)*(1.0-smoothstep(0.46-blur.y,0.46+blur.y,row));
+                band = max(band,smoothstep(108.5,109.0,p.y));
+                float seam = 0.88+0.12*smoothstep(0.02,0.05,abs(fract(along/2.4)-0.5));
+                finish = mix(glass,white*mix(1.0,seam,core),max(band,core));
+            } else {
+                float edge = 0.5-abs(fract(cell.y*2.0)-0.5);
+                float line = (1.0-smoothstep(0.07,0.07+2.0*blur.y,edge))*mix(1.0,0.42,smoothstep(0.1,0.5,blur.y));
+                finish = mix(glass*1.12,white,0.72*line);
+                finish = mix(finish,glass*0.42+0.1*line,core);
+            }
+            """
+        case .twinOffice:
+            finish = """
+            bool annex = p.z > -480.0;
+            float2 cell = annex ? float2(along/3.3,(p.y-2.4)/3.35) : float2(along/2.4,(p.y-2.4)/4.05);
+            float2 uv = abs(fract(cell)-0.5), aa = clamp(fwidth(cell)*0.5,float2(0.004),float2(0.3));
+            float2 limit = annex ? float2(0.42,0.24) : float2(0.24,0.16);
+            float2 inset = 1.0-smoothstep(limit-aa,limit+aa,uv);
+            float pane = inset.x*inset.y;
+            if (!annex) pane *= 0.62;
+            pane = max(pane,annex ? 0.0 : inset.x*step(92.2,p.y)*(1.0-step(94.2,p.y)));
+            float3 stone = annex ? float3(0.67,0.63,0.57) : float3(0.77,0.80,0.80);
+            float joint = max(smoothstep(0.47-aa.x,0.5,uv.x),smoothstep(0.47-aa.y,0.5,uv.y));
+            finish = mix(stone*(1.0-0.13*joint),float3(0.15,0.19,0.22),pane);
+            """
+        case .skylineOffice:
+            finish = """
+            float2 cell = float2(along/1.8,(p.y-1.0)/4.3);
+            float blur = clamp(fwidth(cell.y),0.003,0.5);
+            float row = fract(cell.y);
+            float band = (1.0-smoothstep(0.30-blur,0.30+blur,row))*(abs(n.z)>0.6 ? 0.85 : 0.35);
+            finish = mix(float3(0.10,0.13,0.17),float3(0.46,0.48,0.49),band);
+            """
+        default:
+            finish = """
+            float2 cell = float2(along/3.4,(p.y-2.2)/3.3);
+            float2 uv = abs(fract(cell)-0.5), aa = clamp(fwidth(cell)*0.5,float2(0.004),float2(0.3));
+            float2 inset = 1.0-smoothstep(float2(0.31,0.27)-aa,float2(0.31,0.27)+aa,uv);
+            float3 pale = float3(0.70,0.70,0.67);
+            float3 stone = \(mat == .skylineBrick ? "mix(pale,float3(0.27,0.13,0.125),smoothstep(3.4,3.8,abs(abs(n.x)>0.7 ? p.z+738.5 : min(abs(p.x+1046.0),abs(p.x+983.0)))))" : "pale");
+            finish = mix(stone,float3(0.17,0.20,0.23),0.8*inset.x*inset.y);
+            """
+        }
+        return """
+        #pragma body
+        float3 p = (scn_frame.inverseViewTransform*float4(_surface.position,1.0)).xyz;
+        float3 n = normalize((scn_frame.inverseViewTransform*float4(_surface.normal,0.0)).xyz);
+        float along = dot(p.xz,float2(n.z,-n.x));
+        float3 finish;
+        \(finish)
+        _surface.diffuse.rgb = finish;
+        _surface.emission.rgb += 0.24*finish;
+        """
     }
 }
 

@@ -5707,6 +5707,24 @@ verify(pierStakes.count>=9 && pierStakes.count%3==0,
 let quayCaps = world.prisms.filter { $0.mat == .rescueWhite && $0.y0==0.64 && $0.y1==0.77 && $0.pts.allSatisfy { $0.x < -145 } }
 let channelGirders = world.beams.filter { $0.mat == .guideway && $0.p0.y==3.16 && $0.width==0.62 && $0.height==1.64 }
 verify(quayCaps.count==3 && channelGirders.count==4,"Three quay edges and twin channel road decks")
+let skylineMats: Set<Mat> = [.skylineTower,.skylineBrick,.skylineOffice]
+let skylineTowers = world.prisms.filter { skylineMats.contains($0.mat) }
+let skylineCrowns = [(P2(-1042,-738.5),118.3),(P2(-985,-738.5),118.3)] as [(P2,Float)]
+verify(skylineCrowns.allSatisfy { at, top in
+    skylineTowers.filter { Poly.contains($0.pts,at) }.map(\.y1).max()==top
+},"Paired brick towers at the ends of their mapped podium")
+let skylineSolids = world.solids.filter { solid in
+    solid.y0==0 && solid.y1>=22 && solid.pts.allSatisfy { $0.x < -400 } &&
+        skylineTowers.contains { $0.y0==0 && $0.y1>=22 && Poly.contains(solid.pts,($0.pts.reduce(P2(0,0),+))/Float($0.pts.count)) }
+}
+verify(skylineSolids.count==9,"Nine mapped Daiba outlines stay closed "+String(skylineSolids.count))
+let wasteStackFaces = world.bridgeFaces.filter { $0.4 == .canopy && max($0.0.y,$0.2.y)==140 }
+verify(wasteStackFaces.count==6 && wasteStackFaces.allSatisfy {
+    $0.0.x < -600 && $0.0.x > -630 && $0.0.z < -698 && $0.0.z > -723
+},"Twisted incineration stack stands on its aerial footprint")
+verify(!cityFootprints.contains { outline in
+    skylineTowers.contains { Poly.contains(outline,($0.pts.reduce(P2(0,0),+))/Float($0.pts.count)) }
+},"Distant towers stay outside the PLATEAU footprints")
 let cityTowers = world.prisms.filter { ($0.mat == .cityGlass || $0.mat == .cityConcrete || $0.mat == .parkCladding) && $0.y1>21 }
 for anchor in [P2(-595,-221),P2(-305,-273),P2(-310,-510),P2(-223,-510),P2(-224,-456),P2(-184,-443)] {
     verify(!cityTowers.contains { Poly.contains($0.pts,anchor) },"No old city extrusion at "+String(describing:anchor))
@@ -9838,6 +9856,14 @@ if let view = world.teleports.first(where:{$0.name=="Pier Fishing Walk"}) {
     shot("pier-fishing-walk",view.pos+V3(0,Player.eye,0),yaw:view.yaw,pitch:view.pitch,worldSpace:true)
 } else { verify(false,"Pier Fishing Walk destination") }
 verify(world.signs.filter { $0.text=="Pier caution" }.count==6,"Six fishing walk warning plates")
+do {
+    // Fitted to ten PLATEAU wall edges in the operator's img_slider5.
+    let lens = cam.camera!
+    let fov = lens.fieldOfView
+    lens.fieldOfView = 40.7
+    shot("pier-photo-skyline",V3(-156.6,2.4,369.1),yaw:0.388,pitch:0.02,worldSpace:true)
+    lens.fieldOfView = fov
+}
 shot("channel-quay",V3(-290,48,103),yaw:0.94,pitch:-0.245,worldSpace:true)
 shot("pier-bank",V3(-134.7,Player.eye,331),yaw:-0.39,pitch:-0.16,worldSpace:true)
 shot("channel-bridge",V3(-489,69,-281),yaw:1.6,pitch:0.085,worldSpace:true)
