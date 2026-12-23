@@ -504,41 +504,40 @@ enum SceneBuilder {
                     float h = fract((hit.x-5.06)/3.133333)*3.133333;
                     float dist = abs(fract(h/0.487+0.5)-0.5)*0.487;
                     float band = (1.0-smoothstep(0.042,0.105,dist))*step(h,1.62);
-                    float span = smoothstep(411.4,411.8,hit.y)*(1.0-smoothstep(429.6,430.0,hit.y));
-                    float rim = 1.0-smoothstep(0.026,0.09,abs(hit.y-420.3));
-                    float refl = max(band,rim)*span*step(4.94,hit.x)*step(hit.x,24.4)*step(0.0,t);
+                    float span = smoothstep(413.2,413.6,hit.y)*(1.0-smoothstep(429.6,430.0,hit.y));
+                    span *= 1.0-smoothstep(422.4,422.6,hit.y)*(1.0-smoothstep(423.8,424.0,hit.y));
+                    float rim = 1.0-smoothstep(0.026,0.09,min(abs(hit.y-422.5),abs(hit.y-423.9)));
+                    float refl = max(band,rim)*span*step(4.94,hit.x)*step(hit.x,24.95)*step(0.0,t);
                     {
                         // The screen stands 760 mm clear of the garage.
                         // Trace the backing separately so its posts slide
                         // behind the planter shelves as the viewer moves.
                         float2 back = q.yz+((-92.0-q.x)/v.x)*float2(v.y,-v.z);
                         float storey = fract((back.x-5.6)/3.133333)*3.133333;
-                        float bay = abs(fract((back.y-411.6)/2.175+0.5)-0.5)*2.175;
+                        float bay = abs(fract((back.y-413.4)/2.2286+0.5)-0.5)*2.2286;
                         float post = 1.0-smoothstep(0.042,0.105,bay);
                         float railDist = min(abs(storey-1.194),abs(storey-1.394));
                         float rails = 1.0-smoothstep(0.024,0.072,railDist);
-                        float opening = smoothstep(1.02,1.12,storey)*(1.0-smoothstep(2.00,2.09,storey));
-                        float wall = smoothstep(411.5,411.7,back.y)*(1.0-smoothstep(428.9,429.1,back.y));
+                        float opening = smoothstep(1.02,1.12,storey)*(1.0-smoothstep(1.91,2.00,storey));
+                        float wall = smoothstep(413.3,413.5,back.y)*(1.0-smoothstep(428.9,429.1,back.y));
                         wall *= step(5.6,back.x)*step(back.x,24.4);
                         float reveal = wall*opening*(1.0-refl);
                         _output.color.rgb *= 1.0-mix(0.82,0.37,lower)*reveal;
-                        // Before the first open bay, P3 has an eight-slat
-                        // louvre with a green blade every fourth course.
-                        float aa = clamp(fwidth(back.x)*(4.0/3.13),0.02,0.48);
-                        if (lower<1.0 && back.y<411.6 && back.x<24.4) {
-                            float course = storey*(8.0/3.13);
-                            float blade = 1.0-smoothstep(0.3125-aa,0.3125+aa,abs(fract(course)-0.5));
-                            float green = 1.0-step(0.5,abs(fmod(floor(course),4.0)-1.0));
-                            float screen = (1.0-lower)*(1.0-smoothstep(2.28,2.35,storey));
-                            _output.color.rgb *= 1.0-0.72*screen;
-                            _output.color.rgb += mix(float3(0.063,0.136,0.165),float3(0.032,0.086,0.04),green)*blade*screen;
+                        // Plain wall and open landings before the first planter.
+                        if (lower<1.0 && back.y<413.4 && back.y>407.3 && back.x<24.4) {
+                            float landing = smoothstep(410.5,410.7,back.y)*smoothstep(0.08,0.16,storey)*
+                                            (1.0-smoothstep(2.3,2.4,storey));
+                            float jamb = 1.0-smoothstep(0.08,0.16,abs(back.y-411.98));
+                            float pale = (1.0-lower)*(1.0-landing*(1.0-jamb));
+                            _output.color.rgb *= 1.0-0.6*(1.0-lower);
+                            _output.color.rgb += float3(0.036,0.078,0.094)*pale;
                         }
                         _output.color.rgb += float3(0.052,0.12,0.124)*reveal*max(post,0.6*rails);
                         // Three steel uprights per tray bay, on the inner
                         // face of the shelves (SouthDetails.addSouthRefinements).
                         float2 inner = q.yz+((-92.61-q.x)/v.x)*float2(v.y,-v.z);
-                        float pitch = mix(8.7,9.46,step(420.3,inner.y));
-                        float start = inner.y<420.3 ? 411.6 : 420.3;
+                        float pitch = mix(9.1,5.86,step(423.2,inner.y));
+                        float start = inner.y<423.2 ? 413.4 : 423.9;
                         float along = (inner.y-start)/pitch;
                         float brace = abs(fract(4.0*along+0.5)-0.5)*pitch*0.25;
                         float support = (1.0-smoothstep(0.032,0.096,brace))*step(0.1,along)*step(along,0.9);
@@ -566,7 +565,7 @@ enum SceneBuilder {
         switch mat {
         case .clippedHedge, .southPlanting:
             effect = """
-                if (p.y>4.95 && p.y<23.0 && (p.x < -92.35 || p.z > 429.43)) {
+                if (p.y>4.95 && p.y<25.6 && (p.x < -92.35 || p.z > 429.43)) {
                     float t = p.x < -92.35 ? p.z : p.x;
                     float clump = sin(t*7.2+p.y*12.3)+0.58*sin(t*29.5-p.y*19.0);
                     float top = smoothstep(-0.8,1.47,clump);
@@ -608,7 +607,7 @@ enum SceneBuilder {
                 cover *= smoothstep(379.0,385.0,p.z);
                 float3 eye = scn_frame.inverseViewTransform[3].xyz;
                 cover *= smoothstep(0.0,7.0,max(-103.5-eye.x,eye.z-407.0));
-                _output.color.rgb *= mix(float3(1.0),float3(0.08,0.093,0.12),cover);
+                _output.color.rgb *= mix(float3(1.0),float3(0.043,0.05,0.064),cover);
             }
             if (p.x> -93.14 && p.x< -4.71 && p.z>411.24 && p.z<430.83 && p.y>0.0 && p.y<26.0) {
                 \(effect)

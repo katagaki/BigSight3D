@@ -22,6 +22,11 @@ RECTANGLES = {
     "P3 end shelves": (933, 347, 1065, 533),
     "P3 base": (702, 559, 988, 608),
     "Gallery underside": (504, 569, 635, 608),
+    "P3 landings": (662, 295, 684, 530),
+    "P3 module gap": (798, 250, 812, 530),
+    "P3 upper bays": (822, 228, 870, 252),
+    "P3 lower bays": (822, 445, 870, 468),
+    "Link void": (516, 565, 622, 602),
     "All": (0, 0, 1280, 800),
 }
 POLYGONS = {

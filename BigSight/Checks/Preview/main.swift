@@ -76,7 +76,7 @@ func targetedChecks() {
     cross(V3(-5,0,279),V3(-23,0,279),"South 1 truck opening")
     cross(V3(-5,World.upper,349.9),V3(-23,World.upper,349.9),"South 4 truck opening")
     check(world.beams.filter { $0.mat == .eastSteel && $0.width==0.248 }.count==240,"East roof diamonds")
-    check(world.beams.filter { $0.mat == .canopy && $0.width==0.387 }.count==288,"P3 shelves")
+    check(world.beams.filter { $0.mat == .canopy && $0.width==0.387 }.count==351,"P3 shelves")
     check(world.prisms.filter { $0.mat == .rail && abs($0.y0-deck-0.107)<0.001 && abs($0.y1-deck-1.018)<0.001 }.count==world.galleryScreens.count*2,"East glass supports")
     check(world.bridgeFaces.filter { $0.4 == .towerSkin && $0.0.z < -42 && $0.0.y>=45.37 }.count==8,"Tower cap")
     check(world.airOutlets.filter { $0.radius==0.284 && $0.center.y==11.44 }.count==228,"West registers")

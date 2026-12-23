@@ -20666,43 +20666,65 @@ extension World {
             let openings = SouthGarage.connections.contains(i)
             // Beyond the link the projecting planters sit in front of
             // open parking bays. Preserve the full safety screen footprint.
-            wallZ(x:-91.91,397,411.6,y,top,.louvre,doors:openings ? [Door(SouthGarage.portalZ,4*SouthGarage.leaf,2.24)] : [],t:0.18)
-            solids.append(Solid(pts:rect(-92,-91.82,411.6,429),y0:y,y1:top))
+            wallZ(x:-91.91,397,407.3,y,top,.louvre,doors:openings ? [Door(SouthGarage.portalZ,4*SouthGarage.leaf,2.24)] : [],t:0.18)
+            // A plain wall separates the link from the open stair landings.
+            let storey = i==7 ? y+1.84 : floors[i+1]
+            solids.append(Solid(pts:rect(-92,-91.82,407.3,429),y0:y,y1:top))
+            let landing:Float = 410.6, start = SouthGarage.planters
+            let open = i>0 && i<7
+            box(-92.12,-91.82,y,storey,407.3,open ? landing : start,.wallPanel,solid:false)
+            if open {
+                box(-92.32,-91.82,y-0.3,y+0.12,landing,start,.wallPanel,solid:false)
+                box(-92.12,-91.82,y+2.35,storey-0.3,landing,start,.wallPanel,solid:false)
+                for h:Float in [0.6,1.12] { box(-92.05,-92.01,y+h,y+h+0.04,landing,start,.rail,solid:false) }
+                box(-92.14,-91.8,y+0.12,y+2.35,411.9,412.06,.wallPanel,solid:false)
+                box(-91.16,-91.02,y,storey-0.8,407.3,start,.pierFrame)
+                box(-91.02,-90.99,y,storey-0.8,407.2,start,.wallPanel,solid:false)
+                box(-91.82,-91.02,y,storey-0.8,407.2,407.32,.wallPanel)
+            }
             let guardTop = y+(i==0 ? 0.24 : 1.07)
-            box(-92,-91.82,y,guardTop,411.6,429,.pierFrame,solid:false)
+            box(-92,-91.82,y,guardTop,start,429,.pierFrame,solid:false)
+            let gap = SouthGarage.moduleGap
+            if i>0 { box(-92.16,-91.99,y,storey,gap.lowerBound,gap.upperBound,.pierFrame,solid:false) }
             if i<7 {
-                box(-92,-91.82,top-0.29,top,411.6,429,.pierFrame,solid:false)
-                for j in 0...8 {
-                    let z = 411.6+Float(j)*2.175
-                    let r:Float = j%4==0 ? 0.165 : 0.042
-                    box(-92.065,-91.83,guardTop,top-0.29,z-r,z+r,.steel,solid:false)
+                box(-92,-91.82,y+(i==0 ? 3.1 : 1.95),storey,start,429,.wallPanel,solid:false)
+                for j in 0...7 {
+                    let z = start+Float(j)*(429-start)/7
+                    box(-92.065,-91.83,guardTop,top-0.29,z-0.042,z+0.042,.steel,solid:false)
                 }
                 for h:Float in [1.17,1.37] {
-                    box(-92.034,-91.974,y+h,y+h+0.048,411.6,429,.steel,solid:false)
+                    box(-92.034,-91.974,y+h,y+h+0.048,start,429,.steel,solid:false)
                 }
             }
             wallZ(x:-5.09,397,429,y,top,.louvre,doors:i==0 ? [Door(405,11.4,4.2)] : [],t:0.18)
             for z:Float in [397.1,428.9] {
                 box(-92,-5,y,min(top,y+1.17),z-0.1,z+0.1,z>420 ? .pierFrame : .louvre)
                 if i<7 {
-                    box(-92,-5,top-0.38,top,z-0.1,z+0.1,z>420 ? .pierFrame : .louvre)
+                    box(-92,-5,z>420 && i>0 ? y+1.95 : top-0.38,top,z-0.1,z+0.1,z>420 ? .wallPanel : .louvre)
                     box(-92,-5,y+1.28,y+1.35,z-0.04,z+0.04,.rail,solid:false)
                 }
             }
             if i>0 {
-                for x:Float in [-92,-5] {
-                    box(x-0.24,x+0.24,y-0.82,y+0.08,397,429,.steel,solid:false)
+                box(-5.24,-4.76,y-0.82,y+0.08,397,429,.steel,solid:false)
+                let gap = SouthGarage.moduleGap
+                for (a,b) in [(397,407.3),(SouthGarage.planters,gap.lowerBound),(gap.upperBound,429)] {
+                    box(-92.24,-91.76,y-0.82,y+0.08,a,b,.steel,solid:false)
                 }
             }
         }
+        for j in 0..<5 {
+            let h = roof+1.27+Float(j)*0.125
+            box(-92,-91.85,h,h+0.05,397,407.3,.steel,solid:false)
+        }
+        box(-92.6,-91.4,roof+1.76,roof+1.92,397,SouthGarage.planters,.canopy,solid:false)
         for bay in 0..<10 {
             for post in 1...3 {
                 let x = -92+Float(bay)*8.7+Float(post)*2.175
-                box(x-0.045,x+0.045,0,roof+1.22,429.025,429.14,.steel,solid:false)
+                box(x-0.045,x+0.045,0,roof+1.76,429.025,429.14,.steel,solid:false)
             }
         }
         for x in stride(from:Float(-92),through:-5,by:8.7) {
-            box(x-0.23,x+0.23,0,roof+1.22,428.92,429.21,.wallPanel)
+            box(x-0.23,x+0.23,0,roof+1.76,428.92,429.21,.wallPanel)
         }
         for i in SouthGarage.connections {
             let y = floors[i], z = SouthGarage.portalZ

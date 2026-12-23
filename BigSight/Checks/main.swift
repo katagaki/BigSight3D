@@ -2780,10 +2780,10 @@ do {
            "South pier planted trays inside parking screens "+String(trays.count))
 }
 let p3Shelves = world.beams.filter { $0.mat == .canopy && $0.width==0.387 && $0.height==0.11 }
-verify(p3Shelves.count==288 && p3Shelves.allSatisfy { b in
-    min(b.p0.z,b.p1.z)>411.6 && max(b.p0.z,b.p1.z)<431
+verify(p3Shelves.count==13*27 && p3Shelves.allSatisfy { b in
+    min(b.p0.z,b.p1.z)>=411.6 && max(b.p0.z,b.p1.z)<431
 },"South P3 shelves clear of ramp "+String(p3Shelves.count))
-verify(world.beams.filter { ($0.mat == .clippedHedge || $0.mat == .southPlanting) && $0.width==0.287 }.count==864,"South P3 planted rows")
+verify(world.beams.filter { ($0.mat == .clippedHedge || $0.mat == .southPlanting) && $0.width==0.287 }.count==37*27,"South P3 planted rows")
 let markerJets = world.airOutlets.filter { abs($0.center.y-4.99)<0.001 && $0.radius==0.295 }
 verify(markerJets.count==6 && markerJets.filter { abs($0.facing.y)>0.25 }.count==4,"West folded outlet faces")
 verify(world.beams.filter { $0.mat == .westDuct && abs($0.p1.y-2.75)<0.001 && $0.width==0.104 }.count==4,"West four suspended tips above walking height")
