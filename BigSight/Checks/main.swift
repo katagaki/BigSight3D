@@ -6415,12 +6415,18 @@ serviceWalk("lockers",[P2(-12.72,-26.82),P2(-12.72,-30.18),P2(-11.5,-30.18)],"Co
 serviceWalk("pantry",[P2(-28.05,8.81),P2(-29.43,8.81),P2(-29.43,7.28),P2(-30.18,7.28)],"Pantry")
 serviceWalk("lift screen",[P2(36,20.73),P2(31.87,20.73)],"Lift Hall",blocked:true)
 serviceWalk("cloakroom counter",[P2(32.38,-9),P2(32.38,-18.2)],"Gallery",blocked:true)
-serviceWalk("relief shelf",[P2(31.1,-10),P2(27.1,-10)],"Gallery",blocked:true)
-serviceWalk("gallery seating",[P2(29,3),P2(31,3)],"Gallery",blocked:true)
+serviceWalk("relief shelf",[P2(35,-11),P2(37.4,-11)],"Gallery",blocked:true)
+serviceWalk("gallery seating",[P2(29.7,2.4),P2(28,2.4)],"Gallery",blocked:true)
 serviceWalk("gallery window return",[P2(35,-8),P2(35,-5)],"Gallery",blocked:true)
 serviceWalk("cloakroom gallery",[P2(28.63,-22.5),P2(28.63,-15.88),P2(33,-15.88),P2(33,-7),P2(29,-7),P2(29,7),P2(33,7),P2(33,15.8),
     P2(35.76,15.8),P2(35.76,20.73),P2(33.61,20.73)],"Lift Hall")
 serviceWalk("cloakroom to lift bank",[P2(32.38,-16),P2(28.56,-16),P2(28.56,-23.1)],"7F")
+let cloakGlass = world.prisms.filter { $0.mat == .clearPane && $0.y0>43.6 && $0.y0<43.7 && $0.pts.allSatisfy { $0.x>28 && $0.x<28.2 } }
+verify(cloakGlass.count==1 && (Poly.area(cloakGlass[0].pts)-0.09*26.25)<0.01,"Cloakroom gallery glazing overlooks the escalator well")
+verify(world.towerFaces.filter { $0.4 == .reliefLog && $0.0.x>37 && $0.0.x<38.3 }.count==68,"Log relief hangs on the solid east wall")
+verify(world.prisms.filter { $0.mat == .foyerWine && $0.y0>43.9 && $0.y0<44 && $0.pts.allSatisfy { $0.x>28.3 && $0.x<29.3 && abs($0.y)<11 } }.count==18,"Nine gallery sofas face away from the well")
+let raking = world.beams.filter { $0.mat == .steel && abs($0.p0.x-28.37)<0.01 && $0.width==0.33 && $0.height==0.58 }
+verify(raking.count==4 && raking.allSatisfy { abs(abs($0.p0.z-$0.p1.z)-2.45)<0.06 },"Four raking columns in front of the gallery glazing")
 for n in 1...12 {
     let center = (n <= 6 ? Float(27.3) : -13.05) - Float((n - 1) % 6) * 2.85
     let z = center + (n % 2 == 1 ? -0.72 : 0.72)
@@ -8376,6 +8382,7 @@ for (name, image) in [("Conference Room 703", "room703"), ("Speaker Room 7-5", "
 }
 shot("room701", V3(38.9, 45.13, -39.95), yaw: -2.01, pitch: 0.04)
 shot("office721", V3(28.56, 45.13, -32.96), yaw: 0.5, pitch: -0.1)
+shot("office722", V3(18.7, 45.13, 33.3), yaw: -0.45, pitch: -0.12, worldSpace: true)
 shot("speaker-1", V3(-21.26, 45.13, 23.9), yaw: .pi / 2, pitch: -0.1)
 shot("speaker-10", V3(-21.26, 45.13, -25), yaw: .pi / 2, pitch: -0.1)
 for dest in world.teleports where ["Conference Room 605","Conference Room 609"].contains(dest.name) {
@@ -8440,10 +8447,12 @@ shot("room804", V3(-22.9, 54.18, -5.22), yaw: 1.36, pitch: -0.14)
 shot("room805", V3(-22.9, 54.18, -1.13), yaw: .pi / 2, pitch: -0.15)
 shot("conference-bolsters",V3(-10.33,45.14,-1.55),yaw:-1.97,pitch:-0.45,worldSpace:true)
 shot("conference-pan",V3(-9.7,44.86,1.47),yaw:-1.07,pitch:-0.61,worldSpace:true)
-shot("conference-cloak-well",V3(35.71,45.13,-6.72),yaw:0.36,pitch:0.24,worldSpace:true)
-shot("conference-cloak-seating",V3(32.15,45.13,-11.4),yaw:-2.72,pitch:0.01,worldSpace:true)
-shot("conference-cloak-counter",V3(33.18,45.13,-12.7),yaw:0,pitch:0.04,worldSpace:true)
-shot("conference-cloak-relief",V3(35.55,45.13,-10.6),yaw:1.56,pitch:0.17,worldSpace:true)
+shot("conference-cloak-well",V3(31.45,44.96,-6.55),yaw:-0.71,pitch:0.42,worldSpace:true)
+shot("conference-cloak-seating",V3(31.45,44.96,-6.55),yaw:1.42,pitch:0.02,worldSpace:true)
+shot("conference-cloak-counter",V3(31.45,44.96,-6.55),yaw:-0.29,pitch:0.04,worldSpace:true)
+shot("conference-cloak-corridor",V3(31.45,44.96,-6.55),yaw:2.93,pitch:0.05,worldSpace:true)
+shot("conference-cloak-return",V3(31.45,44.96,-6.55),yaw:-1.9,pitch:0.1,worldSpace:true)
+shot("conference-cloak-relief",V3(31.45,44.96,-6.55),yaw:-1.13,pitch:0.09,worldSpace:true)
 shot("conference-service-east",V3(38.01,45.13,21.46),yaw:1.59,pitch:0,worldSpace:true)
 shot("conference-service-lockers",V3(-11.86,45.13,-27.43),yaw:-0.32,pitch:-0.15,worldSpace:true)
 shot("conference-service-screen",V3(15.98,45.13,29.72),yaw:1.59,pitch:-0.05,worldSpace:true)

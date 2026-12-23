@@ -6269,6 +6269,14 @@ enum SceneBuilder {
             _surface.emission.rgb += 0.24*finish;
             """]
         case .frontierFacade, .twinOffice, .skylineTower, .skylineBrick, .skylineOffice:
+            // The web viewer has no surface shaders and shows this average.
+            m.diffuse.contents = switch mat {
+            case .frontierFacade: rgb(0.6,0.71,0.78)
+            case .twinOffice: rgb(0.68,0.69,0.68)
+            case .skylineBrick: rgb(0.36,0.25,0.24)
+            case .skylineOffice: rgb(0.31,0.33,0.35)
+            default: rgb(0.61,0.61,0.59)
+            }
             m.roughness.contents = 0.42
             m.metalness.contents = 0.1
             m.shaderModifiers = [.surface: skylineShader(mat)]
@@ -6711,6 +6719,43 @@ enum SceneBuilder {
             float floorLight = 1.0-smoothstep(-0.49,-0.07,ray.y);
             _surface.emission.rgb += float3(0.024,0.029,0.032)+float3(0.35,0.46,0.56)*sky+float3(0.20,0.18,0.16)*floorLight;
             """]
+        case .speakerOak:
+            panel(rgb(0.6,0.43,0.24),rgb(0.56,0.39,0.21),size:0.9,lineWidth:1,noise:0.022,roughness:0.5)
+        case .loungeWeave:
+            panel(rgb(0.64,0.54,0.44),rgb(0.6,0.5,0.4),size:0.8,lineWidth:1,noise:0.05,roughness:1)
+        case .roomCream:
+            m.diffuse.contents = rgb(0.85,0.8,0.71)
+            m.emission.contents = rgb(0.37,0.335,0.285)
+            m.roughness.contents = 0.85
+        case .roomUmber:
+            panel(rgb(0.42,0.34,0.265),rgb(0.39,0.315,0.245),size:0.5,lineWidth:1,noise:0.06,roughness:1)
+        case .foyerGold:
+            panel(rgb(0.62,0.51,0.31),rgb(0.57,0.465,0.28),size:1.2,lineWidth:1,noise:0.06,roughness:1)
+            m.emission.contents = rgb(0.10,0.08,0.045)
+        case .foyerStone:
+            panel(rgb(0.55,0.545,0.47),rgb(0.44,0.435,0.375),size:1.2,lineWidth:2,noise:0.055,roughness:0.45)
+        case .roomOlive:
+            tiled(bitmap(width:512,height:512) { _ in
+                for i in 0..<4 {
+                    let x = CGFloat(i%2)*256, y = CGFloat(i/2)*256
+                    let turn = i==1 || i==2
+                    rgb(0.36,0.315,0.19).setFill()
+                    CGRect(x:x,y:y,width:256,height:256).fill()
+                    rgb(0.275,0.235,0.13).setFill()
+                    for j in 0..<16 {
+                        let k = CGFloat(j)*16
+                        (turn ? CGRect(x:x+k,y:y,width:8,height:256) : CGRect(x:x,y:y+k,width:256,height:8)).fill()
+                    }
+                }
+            },size:1)
+            m.roughness.contents = 1
+        case .roomYellow, .roomDado:
+            let dado = mat == .roomDado
+            m.diffuse.contents = dado ? rgb(0.63,0.63,0.59) : rgb(0.81,0.78,0.67)
+            m.emission.contents = dado ? rgb(0.17,0.17,0.16) : rgb(0.36,0.335,0.26)
+            m.roughness.contents = 0.85
+        case .reliefLog:
+            panel(rgb(0.36,0.17,0.08),rgb(0.27,0.115,0.05),size:1.3,lineWidth:1,noise:0.1)
         case .cedar:
             panel(rgb(0.68,0.41,0.21),rgb(0.48,0.27,0.12),size:1.8,lineWidth:1,noise:0.085)
         case .arcadeGlass:

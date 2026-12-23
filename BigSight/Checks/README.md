@@ -818,6 +818,8 @@ Choose **Go → Tower Solar Collectors**. Use W and S for a short flyover and E 
 
 The [1F plan](https://www.bigsight.jp/organizer/facilities/conference/pdf/C_1F.pdf) guides the two rows of columns, curved east wall, cloakroom, pantry and side vestibule. Their locations are estimates tied to the existing escalator. The [101–102 drawing](https://www.bigsight.jp/organizer/facilities/conference/pdf/C_layout_101-102.pdf) gives a 16.4 × 9.6 m interior for each classroom. The model uses the illustrated 120-seat arrangement in 101 with three people per 1.8 m desk and 100 seats in 102 with two per 1.5 m desk. This differs from the general listing of 100 seats for each. The aisle next to the doors is widened for the walking camera.
 
+The panoramas of the [foyer](https://lh3.googleusercontent.com/p/AF1QipMZHB2ANxne69_vdrXgPamh8SsW7HzWzUpQvM8W=w3000-h1500), [101](https://lh3.googleusercontent.com/p/AF1QipPPEGxTPVr_wcCmADP8tPpdaUr2SOuURmPQCMt7=w3000-h1500) and [103 and 104](https://lh3.googleusercontent.com/p/AF1QipMz3Hdl4PW4ssTAIaabo6NDTrBQi7h-VFXcV6dq=w3000-h1500) guide the finishes in `foyer1` and `room101` through `room104`. The foyer has gold carpet, gray-green stone on the curved wall and columns, and triangular lamps in a cream ceiling. The model keeps that ceiling flat and omits the movable benches. Rooms 101 and 102 have cream walls and an olive carpet laid in alternating squares. Rooms 103 and 104 have cream walls, brown carpet and a gray folding partition between them.
+
 The [103–104 drawing](https://www.bigsight.jp/organizer/facilities/conference/pdf/C_layout_103-104.pdf) gives clear spans of 7 × 4.7 m and 8.7 × 5.5 m. The [103 photo](https://www.bigsight.jp/organizer/facilities/conference/img/img-index-44.jpg) and [104 photo](https://www.bigsight.jp/organizer/facilities/conference/img/img-index-45.jpg) guide the boardroom and hollow-square arrangements. Chair profiles, light spacing and finishes are inferred. The checks count seat pans, compare the modeled footprints with these clear spans and walk through each entrance, the cloakroom gate and the connecting pantry.
 
 #### Reception Hall and entrance lifts
@@ -901,11 +903,36 @@ The model assumes a 0.96 m rise over six steps, with the carpet finish above the
 
 The [7F plan](https://www.bigsight.jp/organizer/facilities/conference/pdf/conference_7f.pdf) and [support room drawings](https://www.bigsight.jp/organizer/facilities/conference/pdf/conference_7f_layout.pdf) guide the two banks of six speaker rooms, offices 721 and 722 and cloakroom. Checks compare the speaker and organizer room rectangles with the plan dimensions and walk each entrance. The lift clearances, backstage boundary, fittings and finishes are approximate.
 
-Go → Cloakroom 7F looks across the gallery toward the counter. Compare conference-cloak-well, conference-cloak-relief, conference-cloak-counter and conference-cloak-seating with the [venue panorama](https://lh3.googleusercontent.com/p/AF1QipPhdO3eBu_8lP1zHF06I3DqhHZY8X5ia2G0c5aA=w3000-h1500). The counter and aisles follow the plan, including the 6 m deep window recess that narrows the gallery between the two wider ends. The 3.31 m soffit and 6.97 m high bay are estimates below the intact 8F slab. The upper lights simulate daylight. The relief, bench positions and closed shutter are visual approximations. Route checks cover both lift approaches, the public counter, the shelf, the seats and the original side gate into storage.
+Go → Cloakroom 7F looks across the gallery toward the counter. The views conference-cloak-counter, conference-cloak-relief, conference-cloak-return, conference-cloak-corridor, conference-cloak-seating and conference-cloak-well share one position. It was fitted to the counter, wall and column edges of the [venue panorama](https://lh3.googleusercontent.com/p/AF1QipPhdO3eBu_8lP1zHF06I3DqhHZY8X5ia2G0c5aA=w3000-h1500), with residuals below 2°. The fit puts the glazing, raking columns and sofas on the side of the escalator well and the log relief on the solid east wall. It also gives the triangular light bay, the louvre and low door on the return, and the sloped cladding over the corridor.
+
+The panorama places the west glazing about 1.8 m farther from the east wall than the model’s escalator well allows. The model keeps the well and shortens the corridor offsets to fit. The 4.25 m ceiling scales from an assumed camera height of 1.41 m. The bay stops at 7.98 m, below the 8F structure, although the photograph suggests that it continues higher. The far end, the position of the third and fourth columns and the southern return are estimates. Route checks cover both lift approaches, the public counter, the shelf, the seats and the original side gate into storage.
 
 The 7F service areas follow the same plan. Look for the offset washroom entrances beside offices 721 and 722, opposite the 4–5 lift bank and between the speaker-room groups. The pantry opens off the service passage beside 7-6. Only the 701 side has a locker symbol. Compare conference-service-east, conference-service-screen, conference-service-lockers, conference-service-basins and conference-service-pantry. The walking checks trace turns around screens and verify the partition beside the lifts. Fixture counts, cabinet details, finishes and signage are estimates.
 
+The finishes follow the venue panoramas of [7-1](https://lh3.googleusercontent.com/p/AF1QipNFq0jDnnu7zBeYutUd7biTpuJ8o8IWpX_rFwzQ=w3000-h1500), [7-6](https://lh3.googleusercontent.com/p/AF1QipOTpo7S2s6-Vi6yBixLD1cV1cYOAV1a8EEu98Jn=w3000-h1500), [722](https://lh3.googleusercontent.com/p/AF1QipO5vw1p8NmGFEx8KeCw6DpUXiNu09S2NBli1K9p=w3000-h1500), [701](https://lh3.googleusercontent.com/p/AF1QipM0BabhZS80pOx31ZD5JqAqHiLUrQ8ktAUav9qp=w3000-h1500) and [703](https://lh3.googleusercontent.com/p/AF1QipOQ5cZCjqUBOXW8ikoediyNtF3y_b1C7pR4DwUg=w3000-h1500). Compare `speaker-1`, `speaker-5`, `office722`, `room701` and `room703`. The speaker rooms have white plaster, gray carpet and oak screens around the entry niche. The offices have a kitchenette beside the door, three lockers and a row of chairs. Rooms 701–703 have a pale yellow wall above a gray dado and a panelled centre on both end walls. The other ten speaker rooms and 721 repeat the photographed finishes, mirrored where the plan is.
+
 The model uses the dimensioned classroom drawings for [701 and 702](https://www.bigsight.jp/organizer/facilities/conference/pdf/C_layout_701-702.pdf) and [703](https://www.bigsight.jp/organizer/facilities/conference/pdf/C_layout_703.pdf). These spans give smaller floor polygons than the rounded areas in the venue listing. Each classroom table seats three. Tests count 15, 15 and 33 tables respectively, excluding the presenters' desks. They also exercise both doors and a full seating aisle in 703. Table offsets allow clearance for the walking camera.
+
+##### Reference coverage of accessible rooms and service routes
+
+This table lists the strongest public reference behind each group of rooms. “Panorama” means the 360° views in the [conference](https://www.bigsight.jp/organizer/facilities/conference.html), [East](https://www.bigsight.jp/organizer/facilities/east.html), [West](https://www.bigsight.jp/organizer/facilities/west.html) and [South](https://www.bigsight.jp/organizer/facilities/south.html) pages.
+
+| Area | Reference | Still estimated |
+| --- | --- | --- |
+| Conference 1F foyer, 101, 103 and 104 | Panorama and plan | Folded foyer ceiling, benches, wall niches |
+| Conference 102 | Plan, repeats 101 | All finishes |
+| Reception Hall | Panorama and plan | Backstage finishes. Anteroom A is not modeled |
+| Conference 6F rooms | Panorama for 603–608 and 610, photographs for 602 and 609 | 601 repeats its neighbours |
+| 7F gallery, 701, 703, 7-1, 7-6 and 722 | Panorama and plan | See the seventh-floor notes |
+| 7F washrooms, lockers and pantry | Plan only | Fixtures, finishes and signs |
+| Conference 8F rooms | Panorama and plan | Movable furniture |
+| East 1–6 offices, meeting rooms and dressing rooms | Panorama and plan | Door leaves, spaces beside the stair cores |
+| East, West and South loading yards | Panorama and plan | Lamp spacing, painted lines |
+| West offices and meeting rooms | Panorama for twelve rooms, plan for all | Unphotographed rooms, dressing rooms, kitchenettes |
+| South offices and meeting rooms | Panorama for twelve rooms, plan for all | Unphotographed rooms, washrooms |
+| East service channels and West passage | Plan and hall photographs | Pipework, door hardware |
+
+Plant rooms, kitchens and staff areas have no public reference and stay outside the walkthrough.
 
 #### Conference Tower 8F
 
