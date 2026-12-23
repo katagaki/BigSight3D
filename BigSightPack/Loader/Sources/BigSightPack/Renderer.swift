@@ -533,11 +533,11 @@ public final class PackRenderer {
         let manifest = pack.manifest
         shared = try PackBuffer(url: pack.url.appendingPathComponent(manifest.shared.file), device: device)
         movableData = try PackBuffer(url: pack.url.appendingPathComponent(manifest.movableFile.file), device: device)
-        streamer = PackStreamer(pack: pack, device: device, configuration: configuration,
-                                baseBytes: manifest.shared.residentBytes + manifest.movableFile.residentBytes
-                                    + (manifest.environment.shadow?.residentBytes ?? 0))
-        try streamer.textures.retain(manifest.shared.textures + manifest.movableFile.textures
-                                     + [manifest.environment.sky, manifest.environment.probe].compactMap { $0 })
+        streamer = try PackStreamer(pack: pack, device: device, configuration: configuration,
+                                    baseBytes: manifest.shared.residentBytes + manifest.movableFile.residentBytes
+                                        + (manifest.environment.shadow?.residentBytes ?? 0),
+                                    pinned: manifest.shared.textures + manifest.movableFile.textures
+                                        + [manifest.environment.sky, manifest.environment.probe].compactMap { $0 })
 
         var uniforms: [MaterialUniforms] = manifest.materials.map { m in
             let rgb = linear(m.color)

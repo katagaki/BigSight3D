@@ -315,9 +315,10 @@ public final class PackStreamer {
     private var pressure: Float = 1
     private var generation = 0
     private let bounds: [(SIMD3<Float>, SIMD3<Float>)]
+    private let pinned: Set<Int>
     public var onFailure: ((String) -> Void)?
 
-    public init(pack: Pack, device: MTLDevice, configuration: PackConfiguration, baseBytes: Int) {
+    public init(pack: Pack, device: MTLDevice, configuration: PackConfiguration, baseBytes: Int, pinned: [Int]) throws {
         self.pack = pack
         self.device = device
         self.configuration = configuration
@@ -325,7 +326,9 @@ public final class PackStreamer {
         bounds = pack.manifest.tiles.map {
             (SIMD3($0.bounds.min[0], $0.bounds.min[1], $0.bounds.min[2]), SIMD3($0.bounds.max[0], $0.bounds.max[1], $0.bounds.max[2]))
         }
+        self.pinned = Set(pinned)
         statistics.baseBytes = baseBytes
+        try textures.retain(pinned)
     }
 
     private func distance(_ index: Int, _ eye: SIMD3<Float>, tier: Int) -> Float {
@@ -353,8 +356,8 @@ public final class PackStreamer {
         kept.sort { $0.0 < $1.0 }
         let budget = Int(Float(configuration.memoryBudget) * pressure) - statistics.baseBytes
         statistics.budget = budget + statistics.baseBytes
-        var used = 0
-        var counted = Set<Int>()
+        var used = pinned.reduce(0) { $0 + textures.estimate($1) }
+        var counted = pinned
         var keep = Set<Int>()
         var load: [Int] = []
         for (_, i) in wanted + kept {

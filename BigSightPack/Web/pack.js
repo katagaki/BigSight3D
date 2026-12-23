@@ -247,11 +247,12 @@ export const defaults = () => ({ memoryBudget: 416 << 20, maxConcurrentLoads: 4,
   enabledLayers: new Set(), verticalWeight: 2.5 })
 
 export class Streamer {
-  constructor(pack, device, configuration, baseBytes) {
+  constructor(pack, device, configuration, baseBytes, pinned) {
     this.pack = pack
     this.device = device
     this.configuration = configuration
     this.textures = new TextureCache(pack, device)
+    this.pinned = new Set(pinned)
     this.resident = new Map()
     this.loading = new Set()
     this.waiting = []
@@ -287,8 +288,9 @@ export class Streamer {
     kept.sort((a, b) => a[0] - b[0])
     const budget = c.memoryBudget - this.statistics.baseBytes
     this.statistics.budget = c.memoryBudget
+    const counted = new Set(this.pinned), keep = new Set(), load = []
     let used = 0
-    const counted = new Set(), keep = new Set(), load = []
+    for (const t of counted) used += this.textures.estimate(t)
     for (const [, i] of wanted.concat(kept)) {
       const tile = manifest.tiles[i]
       let cost = tile.residentBytes

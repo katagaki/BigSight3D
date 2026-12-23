@@ -110,11 +110,11 @@ export class Renderer {
     this.shared = await PackBuffer.load(pack, device, manifest.shared.file)
     this.movableData = await PackBuffer.load(pack, device, manifest.movableFile.file)
     const shadow = manifest.environment.shadow
-    this.streamer = new Streamer(pack, device, configuration,
-      manifest.shared.residentBytes + manifest.movableFile.residentBytes + (shadow?.residentBytes ?? 0))
     const environment = manifest.environment
-    await this.streamer.textures.retain([...manifest.shared.textures, ...manifest.movableFile.textures, environment.sky, environment.probe]
-      .filter(t => t != null))
+    const pinned = [...manifest.shared.textures, ...manifest.movableFile.textures, environment.sky, environment.probe].filter(t => t != null)
+    this.streamer = new Streamer(pack, device, configuration,
+      manifest.shared.residentBytes + manifest.movableFile.residentBytes + (shadow?.residentBytes ?? 0), pinned)
+    await this.streamer.textures.retain(pinned)
 
     const materials = new Float32Array(Math.max(1, manifest.materials.length) * MATERIAL_STRIDE / 4)
     manifest.materials.forEach((m, i) => {
