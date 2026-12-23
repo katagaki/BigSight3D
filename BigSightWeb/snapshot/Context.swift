@@ -33,7 +33,8 @@ struct CityExterior: Decodable {
     var facade: Mat {
         switch kind {
         case "channelTower", "channelBase": return .channelTower
-        case "twinOffice", "channelOffice": return .channelOffice
+        case "twinOffice": return .twinOffice
+        case "channelOffice": return .channelOffice
         case "frontier": return .frontierFacade
         case "tft": return .tftFacade
         case "residential": return .skylineBalcony
@@ -64,6 +65,60 @@ struct CityExterior: Decodable {
 }
 
 extension World {
+    // Outlines and tagged heights are from OpenStreetMap. Tower positions
+    // on the podium and the studio frame follow img_slider2 and img_slider5.
+    private func distantTower(_ tower:[String:Any]) {
+        guard let kind = tower["t"] as? String, let flat = tower["p"] as? [NSNumber],
+              let height = (tower["h"] as? NSNumber)?.floatValue, flat.count>=6 else { return }
+        let outline = Poly.normalized(stride(from:0,to:flat.count-1,by:2).map { P2(flat[$0].floatValue,flat[$0+1].floatValue) })
+        let lo = outline.reduce(outline[0],simd_min), hi = outline.reduce(outline[0],simd_max)
+        switch kind {
+        case "residential":
+            prism(outline,0,height-6,.skylineTower)
+            let mid = (lo+hi)/2
+            prism(outline.map { mid+($0-mid)*0.62 },height-6,height,.skylineTower,solid:false)
+        case "podium":
+            prism(outline,0,height,.skylineTower)
+            for x in [lo.x+20,hi.x-17] {
+                let z = (lo.y+hi.y)/2
+                prism(Poly.rect(x-15,x+15,z-15,z+15),height,103,.skylineBrick,solid:false)
+                prism(Poly.rect(x-11,x+11,z-11,z+11),103,112,.skylineTower,solid:false)
+                prism(Poly.rect(x-7,x+7,z-7,z+7),112,118.3,.skylineTower,solid:false)
+            }
+        case "studio":
+            // Two slabs joined by bridges, with open bays between them.
+            solids.append(Solid(pts:outline,y0:0,y1:height))
+            prism(Poly.rect(lo.x,hi.x,lo.y,hi.y),0,24,.skylineTower,solid:false)
+            prism(Poly.rect(lo.x,lo.x+54,lo.y+8,hi.y-8),24,98,.skylineTower,solid:false)
+            prism(Poly.rect(hi.x-66,hi.x,lo.y+8,hi.y-8),24,108,.skylineTower,solid:false)
+            for y:Float in [40,66,92] {
+                prism(Poly.rect(lo.x+54,hi.x-66,lo.y+14,hi.y-14),y,y+9,.skylineTower,solid:false)
+            }
+            for x in stride(from:lo.x+72,to:hi.x-66,by:18) {
+                prism(Poly.rect(x-2,x+2,lo.y+16,hi.y-16),24,92,.skylineTower,solid:false)
+            }
+        default:
+            prism(outline,0,height-7,.skylineOffice)
+            prism(Poly.rect(lo.x+(hi.x-lo.x)*0.42,hi.x-3,lo.y+4,hi.y-4),height-7,height,.skylineOffice,solid:false)
+        }
+    }
+
+    // The stack beside the incineration plant is triangular in the GSI aerial
+    // and twists as it rises, which leaves the diagonal crease seen from the
+    // pier. The 140 m height is an estimate from img_slider5.
+    private func wasteStack() {
+        let base = [P2(-623.7,-721.8),P2(-608.4,-706.5),P2(-626.2,-700.5)]
+        let head = [P2(-616.7,-717.1),P2(-603.5,-704),P2(-621,-699.7)]
+        solids.append(Solid(pts:Poly.normalized(base),y0:0,y1:140))
+        func at(_ p:P2,_ y:Float) -> V3 { V3(p.x,y,p.y) }
+        for i in 0..<3 {
+            let j = (i+1)%3
+            bridgeFaces.append((at(base[i],0),at(base[j],0),at(head[i],140),at(head[i],140),.canopy))
+            bridgeFaces.append((at(base[j],0),at(head[j],140),at(head[i],140),at(head[i],140),.canopy))
+        }
+        prism(Poly.normalized(head),139,140,.canopy,solid:false)
+    }
+
     func loadContext(_ data: Data) {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let features = root["features"] as? [[String: Any]] else { return }
@@ -77,6 +132,10 @@ extension World {
                     solids.append(Solid(pts:footprint,y0:0,y1:top))
                 }
             }
+        }
+        if let skyline = root["skyline"] as? [String:Any], let towers = skyline["buildings"] as? [[String:Any]] {
+            for tower in towers { distantTower(tower) }
+            wasteStack()
         }
         // Match the basemap outlines by interior points. Several buildings
         // have both a parent polygon and separate wings in the basemap.

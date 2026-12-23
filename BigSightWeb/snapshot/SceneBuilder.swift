@@ -504,41 +504,40 @@ enum SceneBuilder {
                     float h = fract((hit.x-5.06)/3.133333)*3.133333;
                     float dist = abs(fract(h/0.487+0.5)-0.5)*0.487;
                     float band = (1.0-smoothstep(0.042,0.105,dist))*step(h,1.62);
-                    float span = smoothstep(411.4,411.8,hit.y)*(1.0-smoothstep(429.6,430.0,hit.y));
-                    float rim = 1.0-smoothstep(0.026,0.09,abs(hit.y-420.3));
-                    float refl = max(band,rim)*span*step(4.94,hit.x)*step(hit.x,24.4)*step(0.0,t);
+                    float span = smoothstep(413.2,413.6,hit.y)*(1.0-smoothstep(429.6,430.0,hit.y));
+                    span *= 1.0-smoothstep(422.4,422.6,hit.y)*(1.0-smoothstep(423.8,424.0,hit.y));
+                    float rim = 1.0-smoothstep(0.026,0.09,min(abs(hit.y-422.5),abs(hit.y-423.9)));
+                    float refl = max(band,rim)*span*step(4.94,hit.x)*step(hit.x,24.95)*step(0.0,t);
                     {
                         // The screen stands 760 mm clear of the garage.
                         // Trace the backing separately so its posts slide
                         // behind the planter shelves as the viewer moves.
                         float2 back = q.yz+((-92.0-q.x)/v.x)*float2(v.y,-v.z);
                         float storey = fract((back.x-5.6)/3.133333)*3.133333;
-                        float bay = abs(fract((back.y-411.6)/2.175+0.5)-0.5)*2.175;
+                        float bay = abs(fract((back.y-413.4)/2.2286+0.5)-0.5)*2.2286;
                         float post = 1.0-smoothstep(0.042,0.105,bay);
                         float railDist = min(abs(storey-1.194),abs(storey-1.394));
                         float rails = 1.0-smoothstep(0.024,0.072,railDist);
-                        float opening = smoothstep(1.02,1.12,storey)*(1.0-smoothstep(2.00,2.09,storey));
-                        float wall = smoothstep(411.5,411.7,back.y)*(1.0-smoothstep(428.9,429.1,back.y));
+                        float opening = smoothstep(1.02,1.12,storey)*(1.0-smoothstep(1.91,2.00,storey));
+                        float wall = smoothstep(413.3,413.5,back.y)*(1.0-smoothstep(428.9,429.1,back.y));
                         wall *= step(5.6,back.x)*step(back.x,24.4);
                         float reveal = wall*opening*(1.0-refl);
                         _output.color.rgb *= 1.0-mix(0.82,0.37,lower)*reveal;
-                        // Before the first open bay, P3 has an eight-slat
-                        // louvre with a green blade every fourth course.
-                        float aa = clamp(fwidth(back.x)*(4.0/3.13),0.02,0.48);
-                        if (lower<1.0 && back.y<411.6 && back.x<24.4) {
-                            float course = storey*(8.0/3.13);
-                            float blade = 1.0-smoothstep(0.3125-aa,0.3125+aa,abs(fract(course)-0.5));
-                            float green = 1.0-step(0.5,abs(fmod(floor(course),4.0)-1.0));
-                            float screen = (1.0-lower)*(1.0-smoothstep(2.28,2.35,storey));
-                            _output.color.rgb *= 1.0-0.72*screen;
-                            _output.color.rgb += mix(float3(0.063,0.136,0.165),float3(0.032,0.086,0.04),green)*blade*screen;
+                        // Plain wall and open landings before the first planter.
+                        if (lower<1.0 && back.y<413.4 && back.y>407.3 && back.x<24.4) {
+                            float landing = smoothstep(410.5,410.7,back.y)*smoothstep(0.08,0.16,storey)*
+                                            (1.0-smoothstep(2.3,2.4,storey));
+                            float jamb = 1.0-smoothstep(0.08,0.16,abs(back.y-411.98));
+                            float pale = (1.0-lower)*(1.0-landing*(1.0-jamb));
+                            _output.color.rgb *= 1.0-0.6*(1.0-lower);
+                            _output.color.rgb += float3(0.036,0.078,0.094)*pale;
                         }
                         _output.color.rgb += float3(0.052,0.12,0.124)*reveal*max(post,0.6*rails);
                         // Three steel uprights per tray bay, on the inner
                         // face of the shelves (SouthDetails.addSouthRefinements).
                         float2 inner = q.yz+((-92.61-q.x)/v.x)*float2(v.y,-v.z);
-                        float pitch = mix(8.7,9.46,step(420.3,inner.y));
-                        float start = inner.y<420.3 ? 411.6 : 420.3;
+                        float pitch = mix(9.1,5.86,step(423.2,inner.y));
+                        float start = inner.y<423.2 ? 413.4 : 423.9;
                         float along = (inner.y-start)/pitch;
                         float brace = abs(fract(4.0*along+0.5)-0.5)*pitch*0.25;
                         float support = (1.0-smoothstep(0.032,0.096,brace))*step(0.1,along)*step(along,0.9);
@@ -566,7 +565,7 @@ enum SceneBuilder {
         switch mat {
         case .clippedHedge, .southPlanting:
             effect = """
-                if (p.y>4.95 && p.y<23.0 && (p.x < -92.35 || p.z > 429.43)) {
+                if (p.y>4.95 && p.y<25.6 && (p.x < -92.35 || p.z > 429.43)) {
                     float t = p.x < -92.35 ? p.z : p.x;
                     float clump = sin(t*7.2+p.y*12.3)+0.58*sin(t*29.5-p.y*19.0);
                     float top = smoothstep(-0.8,1.47,clump);
@@ -608,7 +607,7 @@ enum SceneBuilder {
                 cover *= smoothstep(379.0,385.0,p.z);
                 float3 eye = scn_frame.inverseViewTransform[3].xyz;
                 cover *= smoothstep(0.0,7.0,max(-103.5-eye.x,eye.z-407.0));
-                _output.color.rgb *= mix(float3(1.0),float3(0.08,0.093,0.12),cover);
+                _output.color.rgb *= mix(float3(1.0),float3(0.043,0.05,0.064),cover);
             }
             if (p.x> -93.14 && p.x< -4.71 && p.z>411.24 && p.z<430.83 && p.y>0.0 && p.y<26.0) {
                 \(effect)
@@ -1321,6 +1320,7 @@ enum SceneBuilder {
             else { builder(p.mat).prism(p.pts, y0: p.y0, y1: p.y1, bottom: p.y0 > 0.5) }
         }
         for (i, p) in world.plazaTrees.enumerated() { MeshBuilder.plazaTree(at:p,index:i,builder:builder) }
+        for (i,p) in world.evergreens.enumerated() { MeshBuilder.evergreen(at:p.base,spread:p.spread,height:p.height,index:i,builder:builder) }
         for p in world.receptionChairs { MeshBuilder.receptionChair(p, builder: builder) }
         for (a,b,c,d,mat) in world.towerFaces { builder(mat).quad(a,b,c,d) }
         for sign in world.signs where sign.text == entranceName {
@@ -5381,7 +5381,7 @@ enum SceneBuilder {
             float3 p = (scn_frame.inverseViewTransform*float4(_surface.position,1.0)).xyz;
             float x = abs(p.x-0.8);
             float edge = 1.0-smoothstep(7.2,11.5,x);
-            float shelf = 1.0-smoothstep(34.48,35.27,p.y);
+            float shelf = 1.0-smoothstep(34.9,35.74,p.y);
             float panel = fract(sin(floor((p.x-0.8)/1.51)*31.13)*917.4);
             float shade = (0.34+0.66*edge)*(0.36+0.64*shelf)*(0.94+0.1*panel);
             _surface.diffuse.rgb *= shade;
@@ -5423,23 +5423,23 @@ enum SceneBuilder {
             float2 p = abs(pos.xz-float2(0.8,0.0));
             float opening = 5.1-min(p.x,p.y)-0.83*(pos.y-35.16);
             float sky = smoothstep(-0.2,0.2,opening);
-            float waterfront = smoothstep(30.0,33.0,p.x)*(1.0-step(0.8,pos.x));
-            float station = 1.0-step(-30.0,pos.z);
+            float waterfront = smoothstep(27.0,28.4,p.x)*(1.0-step(0.8,pos.x));
+            float station = (1.0-step(-28.3,pos.z))*(1.0-step(41.0,pos.y));
             float3 observer = scn_frame.inverseViewTransform[3].xyz;
-            if (observer.y>35.1 && observer.y<39.5 && abs(observer.z)>19.0 &&
-                abs(observer.z)<27.65 && observer.z*pos.z>0.0 && p.y>33.9 && abs(observer.x-0.8)<14.6) {
+            if (observer.y>35.1 && observer.y<39.5 && pos.y<41.0 &&
+                max(abs(observer.x-0.8),abs(observer.z))<27.65) {
                 _surface.diffuse.a = 0.035;
                 _surface.emission.rgb = float3(0.008,0.012,0.016);
             } else if (station>0.5) {
                 // Project the reflected ray onto the mouth of the triangular fold.
                 // Only the slice below the projecting lamp shelf can see the sky.
                 float3 ray = pos-scn_frame.inverseViewTransform[3].xyz;
-                float travel = 6.81/max(0.2,ray.z);
+                float travel = 4.04/max(0.2,ray.z);
                 float2 hit = float2(pos.x-0.8,pos.y)+travel*ray.xy;
                 // The shelf and the two inclined cheeks clip the reflection.
                 // The upper strip catches pale light from the shelf lip.
                 float aperture = (50.61-hit.y)*(15.8/23.31)-abs(hit.x);
-                float head = 41.94-hit.y;
+                float head = 42.95-hit.y;
                 float openSky = smoothstep(-0.16,0.19,aperture)*smoothstep(-0.12,0.14,head);
                 float cell = floor((pos.x-0.8)/1.68)+floor((pos.y-35.32)/1.54)*11.0;
                 // The low glazing sees the sky through the fold. Near the
@@ -5457,7 +5457,7 @@ enum SceneBuilder {
                 _surface.roughness = 0.34;
                 _surface.emission.rgb += tint*mix(float3(0.008,0.016,0.015)*shade,skyColor,openSky*stationReflection);
             } else {
-                _surface.diffuse.a = 0.50+0.07*sky+0.10*waterfront;
+                _surface.diffuse.a = 0.50+0.07*sky+(0.10+0.25*step(30.0,abs(observer.x-0.8)))*waterfront;
                 _surface.emission.rgb += float3(0.008,0.022,0.048)*sky;
             }
             """]
@@ -5975,11 +5975,6 @@ enum SceneBuilder {
                     _surface.diffuse.a = 0.18+0.16*hood+0.23*oblique;
                     _surface.emission.rgb += float3(0.046,0.057,0.072)*oblique*(1.0-hood);
                 }
-                if (abs(abs(p.z)-29.0)<0.09 && p.y>35.14 && p.y<40.13 && abs(p.x-0.8)<11.31 &&
-                    camera.y>35.1 && camera.y<39.5 && abs(camera.z)>19.0 && abs(camera.z)<27.65 &&
-                    camera.z*p.z>0.0 && abs(camera.x-0.8)<14.6) {
-                    _surface.diffuse.a = 0.025;
-                }
                 bool upperPane = abs(p.z-73.5)<0.08 && p.y>5.58 && p.y<12.48 && p.x<21.5;
                 bool lowerPane = abs(p.z-74.02)<0.08 && p.y<4.81 && p.x<(-4.3);
                 if ((upperPane || lowerPane) && p.x>(-21.5) && camera.z>74.2) {
@@ -6273,39 +6268,18 @@ enum SceneBuilder {
             _surface.diffuse.rgb = finish;
             _surface.emission.rgb += 0.24*finish;
             """]
-        case .frontierFacade:
-            let glazing = bitmap(width:960,height:960) { rect in
-                rgb(0.075,0.123,0.205).setFill()
-                rect.fill()
-                for row in 0...4 {
-                    let y = row*240-22
-                    for col in 0..<10 {
-                        let x = col*96
-                        let tone = CGFloat((row*17+col*29+row*col*3+26)%13)/236
-                        rgb(0.014+tone,0.287+tone,0.623+tone).setFill()
-                        CGRect(x:x+2,y:y,width:92,height:240).fill()
-                        rgb(0.012+tone,0.088+tone,0.201+tone).setFill()
-                        CGRect(x:x+2,y:y+192,width:92,height:42).fill()
-                        rgb(0.38,0.52,0.64).setFill()
-                        CGRect(x:x,y:y,width:2,height:240).fill()
-                    }
-                    for offset in [0,66,134,201] {
-                        rgb(0.051,0.09,0.161).setFill()
-                        CGRect(x:0,y:y+offset,width:960,height:12).fill()
-                        rgb(0.95,0.955,0.963).setFill()
-                        CGRect(x:0,y:y+offset+5,width:960,height:6).fill()
-                    }
-                }
+        case .frontierFacade, .twinOffice, .skylineTower, .skylineBrick, .skylineOffice:
+            // The web viewer has no surface shaders and shows this average.
+            m.diffuse.contents = switch mat {
+            case .frontierFacade: rgb(0.6,0.71,0.78)
+            case .twinOffice: rgb(0.68,0.69,0.68)
+            case .skylineBrick: rgb(0.36,0.25,0.24)
+            case .skylineOffice: rgb(0.31,0.33,0.35)
+            default: rgb(0.61,0.61,0.59)
             }
-            tiled(glazing,size:15.60)
-            m.emission.contents = glazing
-            m.emission.contentsTransform = m.diffuse.contentsTransform
-            m.emission.wrapS = .repeat
-            m.emission.wrapT = .repeat
-            m.emission.mipFilter = .linear
-            m.emission.intensity = 0.42
-            m.roughness.contents = 0.26
-            m.metalness.contents = 0.16
+            m.roughness.contents = 0.42
+            m.metalness.contents = 0.1
+            m.shaderModifiers = [.surface: skylineShader(mat)]
         case .tftFacade:
             townTile(3.18,4.15,256,332) { r in
                 rgb(0.80,0.81,0.80).setFill(); r.fill()
@@ -6621,7 +6595,7 @@ enum SceneBuilder {
             float sky = smoothstep(0.0,90.0,p.y);
             float3 glass = mix(float3(0.046,0.086,0.128),float3(0.21,0.37,0.50),sky);
             glass *= 0.84+0.22*variation;
-            float3 stone = float3(0.51,0.50,0.46);
+            float3 stone = \(balcony ? "float3(0.74,0.74,0.71)" : "float3(0.51,0.50,0.46)");
             float mask = pane.x*pane.y;
             if (\(balcony ? "true" : "false")) {
                 mask *= 0.57+0.43*pane.y;
@@ -6745,6 +6719,43 @@ enum SceneBuilder {
             float floorLight = 1.0-smoothstep(-0.49,-0.07,ray.y);
             _surface.emission.rgb += float3(0.024,0.029,0.032)+float3(0.35,0.46,0.56)*sky+float3(0.20,0.18,0.16)*floorLight;
             """]
+        case .speakerOak:
+            panel(rgb(0.6,0.43,0.24),rgb(0.56,0.39,0.21),size:0.9,lineWidth:1,noise:0.022,roughness:0.5)
+        case .loungeWeave:
+            panel(rgb(0.64,0.54,0.44),rgb(0.6,0.5,0.4),size:0.8,lineWidth:1,noise:0.05,roughness:1)
+        case .roomCream:
+            m.diffuse.contents = rgb(0.85,0.8,0.71)
+            m.emission.contents = rgb(0.37,0.335,0.285)
+            m.roughness.contents = 0.85
+        case .roomUmber:
+            panel(rgb(0.42,0.34,0.265),rgb(0.39,0.315,0.245),size:0.5,lineWidth:1,noise:0.06,roughness:1)
+        case .foyerGold:
+            panel(rgb(0.62,0.51,0.31),rgb(0.57,0.465,0.28),size:1.2,lineWidth:1,noise:0.06,roughness:1)
+            m.emission.contents = rgb(0.10,0.08,0.045)
+        case .foyerStone:
+            panel(rgb(0.55,0.545,0.47),rgb(0.44,0.435,0.375),size:1.2,lineWidth:2,noise:0.055,roughness:0.45)
+        case .roomOlive:
+            tiled(bitmap(width:512,height:512) { _ in
+                for i in 0..<4 {
+                    let x = CGFloat(i%2)*256, y = CGFloat(i/2)*256
+                    let turn = i==1 || i==2
+                    rgb(0.36,0.315,0.19).setFill()
+                    CGRect(x:x,y:y,width:256,height:256).fill()
+                    rgb(0.275,0.235,0.13).setFill()
+                    for j in 0..<16 {
+                        let k = CGFloat(j)*16
+                        (turn ? CGRect(x:x+k,y:y,width:8,height:256) : CGRect(x:x,y:y+k,width:256,height:8)).fill()
+                    }
+                }
+            },size:1)
+            m.roughness.contents = 1
+        case .roomYellow, .roomDado:
+            let dado = mat == .roomDado
+            m.diffuse.contents = dado ? rgb(0.63,0.63,0.59) : rgb(0.81,0.78,0.67)
+            m.emission.contents = dado ? rgb(0.17,0.17,0.16) : rgb(0.36,0.335,0.26)
+            m.roughness.contents = 0.85
+        case .reliefLog:
+            panel(rgb(0.36,0.17,0.08),rgb(0.27,0.115,0.05),size:1.3,lineWidth:1,noise:0.1)
         case .cedar:
             panel(rgb(0.68,0.41,0.21),rgb(0.48,0.27,0.12),size:1.8,lineWidth:1,noise:0.085)
         case .arcadeGlass:
@@ -6779,6 +6790,10 @@ enum SceneBuilder {
             panel(rgb(0.31,0.47,0.17),rgb(0.29,0.45,0.16),size:3.9,noise:0.094)
         case .clippedHedge:
             panel(rgb(0.24,0.39,0.095),rgb(0.21,0.36,0.08),size:1.38,noise:0.17)
+        case .leafLitter:
+            tiled(mineralFinish(base:(139,112,82)),size:1.9)
+            m.roughness.contents = 1
+            m.normal.contents = nil
         case .palmBark:
             tiled(mineralFinish(base:(132,105,85)),size:1.18)
             m.roughness.contents = 0.97
@@ -16752,6 +16767,80 @@ enum SceneBuilder {
             group.addChildNode(node)
         }
         return group
+    }
+}
+
+extension SceneBuilder {
+    // Facade rhythms are read from the Commons views of 1 January 2019 and
+    // the park operator's promenade photographs. Colours are estimates.
+    static func skylineShader(_ mat:Mat) -> String {
+        let finish:String
+        switch mat {
+        case .frontierFacade:
+            finish = """
+            float centre = p.z < -268.0 ? -309.0 : -224.0;
+            float core = 1.0-smoothstep(4.6,5.0,abs(n.x)>0.7 ? abs(p.z-centre) : abs(p.x+71.4));
+            float2 cell = float2(along/1.6,(p.y-1.2)/4.15);
+            float2 blur = clamp(fwidth(cell),float2(0.002),float2(0.5));
+            float row = fract(cell.y), sky = smoothstep(18.0,110.0,p.y);
+            float3 glass = mix(float3(0.10,0.25,0.36),float3(0.27,0.47,0.60),sky);
+            float mullion = (1.0-smoothstep(0.03,0.03+blur.x,0.5-abs(fract(cell.x)-0.5)))*(1.0-0.8*smoothstep(0.1,0.4,blur.x));
+            glass *= 1.0-0.22*mullion;
+            float3 white = float3(0.80,0.84,0.86);
+            if (p.z < -268.0) {
+                float band = smoothstep(0.0,blur.y,row)*(1.0-smoothstep(0.46-blur.y,0.46+blur.y,row));
+                band = max(band,smoothstep(108.5,109.0,p.y));
+                float seam = 0.88+0.12*smoothstep(0.02,0.05,abs(fract(along/2.4)-0.5));
+                finish = mix(glass,white*mix(1.0,seam,core),max(band,core));
+            } else {
+                float edge = 0.5-abs(fract(cell.y*2.0)-0.5);
+                float line = (1.0-smoothstep(0.07,0.07+2.0*blur.y,edge))*mix(1.0,0.42,smoothstep(0.1,0.5,blur.y));
+                finish = mix(glass*1.12,white,0.72*line);
+                finish = mix(finish,glass*0.42+0.1*line,core);
+            }
+            """
+        case .twinOffice:
+            finish = """
+            bool annex = p.z > -480.0;
+            float2 cell = annex ? float2(along/3.3,(p.y-2.4)/3.35) : float2(along/2.4,(p.y-2.4)/4.05);
+            float2 uv = abs(fract(cell)-0.5), aa = clamp(fwidth(cell)*0.5,float2(0.004),float2(0.3));
+            float2 limit = annex ? float2(0.42,0.24) : float2(0.24,0.16);
+            float2 inset = 1.0-smoothstep(limit-aa,limit+aa,uv);
+            float pane = inset.x*inset.y;
+            if (!annex) pane *= 0.62;
+            pane = max(pane,annex ? 0.0 : inset.x*step(92.2,p.y)*(1.0-step(94.2,p.y)));
+            float3 stone = annex ? float3(0.67,0.63,0.57) : float3(0.77,0.80,0.80);
+            float joint = max(smoothstep(0.47-aa.x,0.5,uv.x),smoothstep(0.47-aa.y,0.5,uv.y));
+            finish = mix(stone*(1.0-0.13*joint),float3(0.15,0.19,0.22),pane);
+            """
+        case .skylineOffice:
+            finish = """
+            float2 cell = float2(along/1.8,(p.y-1.0)/4.3);
+            float blur = clamp(fwidth(cell.y),0.003,0.5);
+            float row = fract(cell.y);
+            float band = (1.0-smoothstep(0.30-blur,0.30+blur,row))*(abs(n.z)>0.6 ? 0.85 : 0.35);
+            finish = mix(float3(0.10,0.13,0.17),float3(0.46,0.48,0.49),band);
+            """
+        default:
+            finish = """
+            float2 cell = float2(along/3.4,(p.y-2.2)/3.3);
+            float2 uv = abs(fract(cell)-0.5), aa = clamp(fwidth(cell)*0.5,float2(0.004),float2(0.3));
+            float2 inset = 1.0-smoothstep(float2(0.31,0.27)-aa,float2(0.31,0.27)+aa,uv);
+            float3 pale = float3(0.70,0.70,0.67);
+            float3 stone = \(mat == .skylineBrick ? "mix(pale,float3(0.27,0.13,0.125),smoothstep(3.4,3.8,abs(abs(n.x)>0.7 ? p.z+738.5 : min(abs(p.x+1046.0),abs(p.x+983.0)))))" : "pale");
+            finish = mix(stone,float3(0.17,0.20,0.23),0.8*inset.x*inset.y);
+            """
+        }
+        return """
+        #pragma body
+        float3 p = (scn_frame.inverseViewTransform*float4(_surface.position,1.0)).xyz;
+        float3 n = normalize((scn_frame.inverseViewTransform*float4(_surface.normal,0.0)).xyz);
+        float along = dot(p.xz,float2(n.z,-n.x));
+        float3 finish;
+        \(finish)
+        _surface.diffuse.rgb = finish;
+        _surface.emission.rgb += 0.24*finish;
+        """
     }
 }
 

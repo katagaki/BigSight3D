@@ -411,65 +411,43 @@ extension World {
         }
     }
 
-    // The 08 elevation shows the upper guard as a solid apron between
-    // two bright edges. In 10 the projecting deck ends and the six lamp
-    // recesses are visible from the side. All depths are estimates.
+    // The oblique 10 shows an open guard on the upper deck, with the
+    // same taupe facing behind it. All depths are estimates.
     private func stationGalleryFinishes() {
         func trim(_ a: Float, _ b: Float, _ low: Float, _ high: Float,
                   _ back: Float, _ front: Float, _ material: Mat) {
             box(0.8+a,0.8+b,low,high,-front,-back,material,solid:false)
         }
-        // Fold the facing over the intermediate guard rail and around
-        // the leading edge of the maintenance platform. Leave the joints
-        // at the posts open and expose the metal cap along the bottom.
+        // Cap the leading edge of the deck between the bracket ends.
         for j in -3..<3 {
-            let x = Float(j)*1.48
-            trim(x+0.027,x+1.453,43.56,44.54,42.15,42.18,.bayTrim)
-            trim(x+0.027,x+1.453,43.53,43.56,42.09,42.2,.shellMetal)
-            trim(x+0.027,x+1.453,43.435,43.45,40.97,42.11,.bayTrim)
-        }
-        for j in -3...3 {
-            let x = Float(j)*1.48
-            trim(x-0.026,x+0.026,43.39,44.54,42.12,42.16,.dark)
+            let x = Float(j)*1.558
+            trim(x+0.06,x+1.498,44.22,44.34,32.62,32.65,.shellMetal)
         }
         // In 08 a bright edge runs above the letters. The oblique 10
         // shows the metal folding back under the lower gallery between
         // the dark brackets. Keep each bracket and the open guard clear.
         for j in -7..<7 {
             let x = Float(j)*1.42
-            trim(x+0.056,x+1.364,35.35,35.46,35.23,35.26,.shellMetal)
-            trim(x+0.056,x+1.364,35.33,35.35,34.73,35.26,.bayTrim)
+            trim(x+0.056,x+1.364,35.82,35.93,29.73,29.76,.shellMetal)
+            trim(x+0.056,x+1.364,35.8,35.82,29.23,29.76,.bayTrim)
         }
-        // A narrow glazed light on the viewer's right of the centre
-        // stile. The raised bead continues above the low inset hidden
-        // behind the guard when viewed from the station.
-        trim(-0.91,-0.84,44.94,46.06,41.29,41.365,.steel)
-        trim(-0.84,-0.073,45.99,46.06,41.29,41.365,.steel)
-        trim(-0.84,-0.073,44.94,45.99,41.25,41.30,.darkGlass)
-        // Follow the two folded planes of Mesh.frustum. The panel
-        // joints turn at the crease from the nose to each shoulder.
-        let baseHalf: Float = 7.7+(34.35-27.3)*0.6245
-        let width: Float = (23.5-baseHalf)*(52.6-43.18)/(52.6-34.35)
-        let nose = V3(0.8,50.63,-45.8), ridge = V3(0.8,47.65,-40.42)
-        for side: Float in [-1,1] {
-            let shoulder = V3(0.8+side*width,43.18,-40.42)
-            let lip = V3(shoulder.x,43.18,width-47)
-            for t: Float in [0.33,0.66] {
-                let drop = V3(-side*0.018,-0.022,0)
-                let a = ridge+(nose-ridge)*t+drop
-                let b = shoulder+(nose-shoulder)*t+drop
-                let c = lip+(nose-lip)*t+drop
-                for (start,end) in [(a,b),(b,c)] {
-                    beams.append(Beam(p0:start,p1:end,width:0.039,height:0.039,mat:.portalLamp))
-                }
+        // A narrow framed light on the viewer's right of the centre
+        // stile stands on the sill and stops below the second bar.
+        trim(-1.0,-0.93,45.55,47.1,31.79,31.865,.pierFrame)
+        trim(-0.93,-0.073,47.03,47.1,31.79,31.865,.pierFrame)
+        // Panel joints run level from the mouth to the window.
+        for h: Float in [45.4,47.9] {
+            let u = (50.63-h)*6.17/7.91-0.018
+            for side: Float in [-1,1] {
+                beams.append(Beam(p0:V3(0.8+side*u,h,-42.3),p1:V3(0.8+side*u,h,-31.5),
+                                  width:0.039,height:0.039,mat:.portalLamp))
             }
         }
-        // Recess the lights between seven narrow divider returns.
-        // Keep the reflector mouths and the aperture below each free.
+        // Recess the lights between seven dividers behind a flat margin.
+        trim(-6.1,6.1,42.95,43.05,31.15,31.66,.bayTrim)
         for j in -3...3 {
-            let x = Float(j)*1.42
-            trim(x-0.047,x+0.047,41.73,41.95,35.63,40.91,.bayTrim)
-            trim(x-0.023,x+0.023,41.73,41.87,40.91,41.03,.pierFrame)
+            let x = Float(j)*1.558
+            trim(x-0.14,x+0.14,42.97,43.43,29.08,31.64,.bayTrim)
         }
     }
 }

@@ -30,19 +30,25 @@ extension World {
         // The bank path widens into a pale landing in front of the lawn.
         overlay(Poly.rect(-658,-160,-113.1,-110.72),.path,y:0.08,t:0.035)
         overlay(Poly.rect(-300,-227,-115.35,-113.1),.path,y:0.08,t:0.035)
-        // Fill gaps in the pre-existing 9 m forest grid without covering
+        // The promenade photographs show an unbroken belt of dark pines on this
+        // bank. Fill the pre-existing 9 m forest grid without covering
         // the open lawn or the two converging footpaths.
         func grove(_ x0: Float, _ x1: Float, _ z: Float, _ spread: Float) {
-            for x in stride(from:x0,through:x1,by:4.2) {
+            for (i,x) in stride(from:x0,through:x1,by:3.4).enumerated() {
                 let q = P2(x+0.56*sin(x*2.3),z+spread*cos(x*1.8))
-                if !trees.contains(where:{ simd_distance_squared($0,q)<10 }) { trees.append(q) }
+                if trees.contains(where:{ simd_distance_squared($0,q)<5 }) { continue }
+                evergreens.append((V3(q.x,0,q.y),3.0+0.4*sin(x*1.3),i%3==2 ? 6.4 : 9.4+0.9*sin(x)))
             }
         }
         grove(-463,-438,-117.8,1.6)
         grove(-430,-396,-117.1,1.2)
         grove(-370,-321,-117.8,1.4)
         grove(-424,-373,-143,2.3)
-        grove(-220,-166,-120.1,2.2)
+        grove(-236,-166,-120.1,2.2)
+        grove(-238,-190,-133,3)
+        grove(-324,-294,-120.5,2.2)
+        grove(-326,-296,-134,3)
+        grove(-398,-374,-131,3)
         grove(-530,-518,-131.7,1.7)
 
         // The two mapped road decks are at 6 m. Cap the running surfaces

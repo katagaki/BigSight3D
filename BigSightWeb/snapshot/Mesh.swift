@@ -931,6 +931,46 @@ final class MeshBuilder {
         }
     }
 
+    // Broad crown carried close to the ground on several short stems.
+    static func evergreen(at p:V3,spread:Float,height:Float,index:Int,builder:(Mat)->MeshBuilder) {
+        let bark = builder(.wood), core = builder(.clippedHedge)
+        let leaves = [builder(.palmShade),builder(.palmShade),builder(.plazaLeaf),builder(.palmShade),builder(.clippedHedge)]
+        let turn = Float(index)*2.4, tall = height>2.4
+        let foot:Float = tall ? height*0.13 : 0.05
+        let lobes = tall ? 6 : 4
+        for i in 0..<lobes {
+            let a = turn+Float(i)*2.4, top = i==0
+            let away = top ? 0 : spread*(0.46+0.1*sin(a*3))
+            let r = spread*(top ? 0.62 : 0.52+0.07*sin(a*5))
+            let half = (height-foot)*(top ? 0.34 : 0.29)
+            let y = top ? height-half : foot+half+(height-foot)*0.36*Float(i%3)/2*0.9
+            let c = p+V3(away*cos(a),y,away*sin(a))
+            if tall {
+                bark.limb(p+V3(0.07*cos(a),-0.05,0.07*sin(a)),c,0.05,0.024,sides:5)
+            }
+            func shell(_ u:Float,_ t:Float) -> V3 {
+                c+V3(cos(u)*cos(t)*r*0.84,sin(u)*half*0.84,cos(u)*sin(t)*r*0.84)
+            }
+            for j in 0..<4 {
+                let u0 = (Float(j)/4-0.5)*Float.pi, u1 = (Float(j+1)/4-0.5)*Float.pi
+                for k in 0..<7 {
+                    let t0 = Float(k)*2*Float.pi/7, t1 = Float(k+1)*2*Float.pi/7
+                    core.quad(shell(u0,t0),shell(u1,t0),shell(u1,t1),shell(u0,t1))
+                }
+            }
+            let count = tall ? 142 : 84
+            for k in 0..<count {
+                let h = 1-Float(k)*1.8/Float(count), t = Float(k)*2.4+a, w = sqrt(max(0,1-h*h))
+                let out = V3(w*cos(t),h,w*sin(t)), s = Float(k)*1.7+a
+                let q = c+V3(out.x*r,out.y*half,out.z*r)*(0.9+0.13*sin(s*2.3))
+                let n = simd_normalize(out+V3(sin(s*3.1),0.4*sin(s*5.3),cos(s*4.7))*0.55)
+                let u = simd_normalize(simd_cross(n,V3(sin(s),0.31,cos(s)))), v = simd_cross(n,u)
+                let size = (tall ? 0.148 : 0.125)*(1+0.25*sin(s*1.9))
+                leaves[k%5].leaf(q-u*size,q-v*size*0.55,q+u*size,q+v*size*0.55,normal:simd_normalize(out+n*0.4))
+            }
+        }
+    }
+
     static func plazaTree(at p: V3, index: Int, builder: (Mat) -> MeshBuilder) {
         let bark = builder(.wood), foliage = builder(.plazaLeaf)
         let height = 3.45 + 0.55*sin(Float(index)*3.8)
@@ -1020,7 +1060,7 @@ final class MeshBuilder {
             // The 6F window is recessed much farther than the 7F gallery.
             // Step the return inside the floor slab so the outer sheets
             // cannot slice through the occupied gallery at walking height.
-            let split:Float = 43.18
+            let split:Float = 42.72
             let middle = b + (t-b)*(split-y0)/(y1-y0)
             func cheeks(_ low:Float,_ high:Float,_ bottom:Float,_ top:Float,_ depth:Float) {
                 let inner = depth-23.5
@@ -1030,19 +1070,15 @@ final class MeshBuilder {
                      point(inner,-top,high),point(inner,-bottom,low))
             }
             cheeks(y0,split,b,middle,back)
-            // Fold the upper returns back from the mouth of the aperture,
-            // not from the roof lip. Join both halves on a recessed ridge.
-            // Each outer edge lies on the diagonal crease at the front.
+            // Run the upper returns straight back from the mouth to the
+            // window, where they meet on a level ridge.
             for across in [false,true] {
                 func bay(_ u:Float,_ h:Float,_ r:Float) -> V3 {
                     V3(axisX+sx*(across ? r : u),h,axisZ+sz*(across ? u : r))
                 }
-                let tip = bay(0,50.63,45.8)
-                let ridge = bay(0,47.65,40.42)
-                let shoulder = bay(23.5-middle,split,40.42)
-                let edge = bay(23.5-middle,split,23.5+middle)
-                tri(tip,ridge,shoulder)
-                tri(tip,shoulder,edge)
+                let mouth = 23.5-middle
+                quad(bay(0,50.63,45.8),bay(0,50.63,31.3),
+                     bay(mouth,split,31.3),bay(mouth,split,23.5+middle))
             }
         }
         if outerOnly && cx > 0 && cz < 0 {

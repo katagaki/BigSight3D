@@ -211,56 +211,54 @@ extension World {
         addSouthLinkDetail()
         southPierFrontage()
         let levels = SouthGarage.heights
-        // Follow the exposed end beyond the connection at z 407, then
-        // wrap the corner. Keep the screen clear of the 4F truck road.
-        let corner = P2(-92,429)
-        var base:[P2] = [P2(-92,411.6),P2(-92,420.3),corner]
-        var face:[P2] = [P2(-92.76,411.6),P2(-92.76,420.3),P2(-92.76,429.76)]
-        let depths:[Float] = [0.76,0.76,0.76,0.76,1.41,1.41,0.74,0.74,1.15,0.76]
-        for (i,depth) in depths.enumerated() {
-            let p = corner + P2(Float(i+1)*8.7,0)
-            base.append(p)
-            face.append(p+P2(0,depth))
+        // Follow the exposed end beyond the stair bay at z 407, then wrap
+        // the corner. The photograph breaks the west face into two modules
+        // and carries the second one past the corner without a post.
+        struct Run { let a:P2, b:P2, u:P2, v:P2, courses:Int }
+        let face:Float = -92.76, corner:Float = 429.76
+        var runs = [
+            Run(a:P2(face,SouthGarage.planters),b:P2(face,SouthGarage.moduleGap.lowerBound),
+                u:P2(-92,SouthGarage.planters),v:P2(-92,SouthGarage.moduleGap.lowerBound),courses:4),
+            Run(a:P2(face,SouthGarage.moduleGap.upperBound),b:P2(face,corner),
+                u:P2(-92,SouthGarage.moduleGap.upperBound),v:P2(-92,429),courses:2),
+            Run(a:P2(face,corner),b:P2(-90.42,corner),u:P2(-92,429),v:P2(-90.42,429),courses:1)]
+        let depths:[Float] = [0.76,0.76,0.76,0.76,0.76,1.41,1.41,0.74,0.74,1.15,0.76]
+        for i in 0..<10 {
+            let x0 = i==0 ? -90.12 : -92+Float(i)*8.7+0.15, x1 = -92+Float(i+1)*8.7-0.15
+            runs.append(Run(a:P2(x0,429+depths[i]),b:P2(x1,429+depths[i+1]),u:P2(x0,429),v:P2(x1,429),courses:3))
         }
         func member(_ p:P2,_ q:P2,_ h:Float,_ w:Float,_ t:Float,_ m:Mat) {
             beams.append(Beam(p0:V3(p.x,h,p.y),p1:V3(q.x,h,q.y),width:w,height:t,mat:m))
         }
-        let cap = levels[7]+1.22
-        for (i,p) in face.enumerated() {
-            let foot = levels[1]-0.76
-            box(p.x-0.065,p.x+0.065,foot,cap,p.y-0.065,p.y+0.065,.steel,solid:false)
-            for y in levels.dropFirst() {
-                member(base[i],p,y-0.38,0.146,0.17,.steel)
+        let foot = levels[1]-0.76, cap = levels[7]+1.84
+        for (n,run) in runs.enumerated() {
+            let a = run.a, b = run.b
+            let dir = simd_normalize(b-a), normal = P2(-dir.y,dir.x)
+            // A thin roof lip overhangs the louvred crown.
+            member(a-dir*(n==0 ? 0 : 0.7)-normal*0.05,b+dir*(n==1 ? 0.55 : 0.7)-normal*0.05,cap,1.2,0.17,.canopy)
+            for j in 0..<9 {
+                member(a,b,levels[7]+0.67+Float(j)*0.125,0.15,0.05,.steel)
             }
-        }
-        for bay in 0..<(face.count-1) {
-            let a = face[bay], b = face[bay+1]
-            let dir = simd_normalize(b-a)
-            let normal = P2(-dir.y,dir.x)
-            let start = a+dir*0.14, end = b-dir*0.14
-            member(a,b,cap,0.66,0.15,.canopy)
-            // Keep the RF crown open between the thin horizontal blades.
-            for j in 0..<7 {
-                member(start,end,levels[7]+0.09+Float(j)*0.16,0.19,0.062,.steel)
+            let columns = max(1,Int((simd_distance(a,b)/2.2).rounded()))
+            for k in 0...columns {
+                let t = Float(k)/Float(columns)
+                if n==2 && k==0 { continue }
+                let p = a+(b-a)*t-normal*0.25, q = run.u+(run.v-run.u)*t
+                box(p.x-0.04,p.x+0.04,foot,cap,p.y-0.04,p.y+0.04,.pierFrame,solid:false)
+                for y in levels.dropFirst() { member(q,p,y-0.38,0.09,0.14,.steel) }
             }
-            for floor in 1...6 {
+            for floor in 1...7 {
                 let y = levels[floor]
-                // Each shelf is tied back to the slab edge. Glazing bars
-                // and a continuous sill show through the gaps in foliage.
-                for fraction:Float in [0.25,0.5,0.75] {
-                    let p = a+(b-a)*fraction-normal*0.15
-                    let q = base[bay]+(base[bay+1]-base[bay])*fraction
-                    member(q,p,y-0.31,0.083,0.12,.steel)
-                    box(p.x-0.032,p.x+0.032,y-0.55,y+1.20,p.y-0.032,p.y+0.032,.rail,solid:false)
-                }
-                for row in 0..<4 {
+                for row in 0..<(floor==7 ? 3 : 4) {
                     let h = y-0.54+Float(row)*0.487
+                    let turn:Float = 0.19
+                    let start = a-dir*(n==2 ? turn : 0), end = b+dir*(n==1 ? turn : 0)
                     member(start,end,h,0.387,0.11,.canopy)
-                    member(start-normal*0.098,end-normal*0.098,h+0.105,0.19,0.056,.dark)
-                    for j in 0..<3 {
-                        let delta = (end-start)/3
-                        let p = start+delta*Float(j)
-                        let k = (bay*7+floor*5+row*3+j*2)%11
+                    member(a-normal*0.098,b-normal*0.098,h+0.105,0.19,0.056,.dark)
+                    for j in 0..<run.courses {
+                        let delta = (b-a)/Float(run.courses)
+                        let p = a+delta*Float(j)
+                        let k = (n*7+floor*5+row*3+j*2)%11
                         let height = 0.109+Float(k)*0.015
                         let offset = normal*(0.017+Float(k)*0.008)
                         member(p+dir*0.036+offset,p+delta-dir*0.036+offset,h+0.11,
@@ -269,6 +267,20 @@ extension World {
                 }
             }
         }
+        // Pale fins mark each step between modules on the long face.
+        for i in 0..<10 {
+            let x = i==0 ? Float(-90.27) : -92+Float(i)*8.7
+            box(x-0.1,x+0.1,foot,cap-0.09,429.1,429+depths[i]+0.1,.wallPanel,solid:false)
+        }
+        // Planters return below the ledge on either side of the entrance.
+        for (z0,z1,rows) in [(Float(413.5),Float(418.6),4),(427.3,429.76,7)] {
+            for row in 0..<rows {
+                let h = 0.62+Float(row)*0.52
+                member(P2(face,z0),P2(face,z1),h,0.36,0.1,.canopy)
+                member(P2(face-0.03,z0+0.04),P2(face-0.03,z1-0.04),h+0.12,0.25,0.15,.southPlanting)
+            }
+        }
+        box(-92.2,-92,3.05,foot,407.3,429,.wallPanel,solid:false)
     }
 
     // GSI seamlessphoto 18/232867–232868/103275–103276 shows two parallel

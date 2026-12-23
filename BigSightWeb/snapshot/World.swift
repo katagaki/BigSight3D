@@ -23,6 +23,8 @@ enum Mat: Int, CaseIterable {
     case southFluting
     case suiteBlue, suiteSoffit, suiteVault, suitePlaster, galleryLobbyGlass
     case bridgeScreen, nationalFlag, whiteFlag, eastLiner, eastClerestory, eastRoofHalo, dividerSteel, dividerHousing, dividerBand
+    case leafLitter, reliefLog, speakerOak, loungeWeave, roomYellow, roomDado, roomCream, roomUmber, roomOlive, foyerGold, foyerStone
+    case twinOffice, skylineTower, skylineBrick, skylineOffice
     case yaguraFabric, stationFascia, planterSlat, planterSoil, southPlanting, southRoofSkin, garageRoof
     case southSeat, southWainscot
     case sixthWall, sixthRaft, sixthWeave, sixthBlue, sixthDrape, sixthBrace, sixthDesk, sixthPane
@@ -169,6 +171,8 @@ enum SouthGarage {
     static let bounds = Poly.rect(-92,-5,397,429)
     static let lifts:[Float] = [-90.25,-87.05]
     static let connections = [1,4]
+    static let planters:Float = 413.4
+    static let moduleGap:ClosedRange<Float> = 422.5...423.9
     static let portalX:Float = -91.79, portalZ:Float = 404, leaf:Float = 1.25
     static func opening(eye:V3,level:Float) -> Float {
         guard eye.y>level-0.1 && eye.y<level+2.6 else { return 0 }
@@ -783,6 +787,7 @@ final class World {
     var reflectedFrontage: [Range<Int>] = []
     var plazaFurniture: [Range<Int>] = []
     var plazaTrees: [V3] = []
+    var evergreens: [(base:V3,spread:Float,height:Float)] = []
     var trees: [P2] = []
     // Reserve removed planting slots so later trees retain their scale and rotation.
     var treeSeedOffset: (from: Int, count: Int)?

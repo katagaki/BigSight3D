@@ -708,7 +708,7 @@ extension World {
         stationGarden()
         gardenDirectory()
         pierPark()
-        treeSeedOffset = (trees.count, 5)
+        treeSeedOffset = (trees.count, 53)
         // photo-south-parking.jpg and the GSI aerial show an open paved
         // foreground and a low verge by P3, beyond the pier park tree beds.
         // The gaps keep the gallery return and truck ramp landing clear.
@@ -6211,7 +6211,7 @@ extension World {
         }
     }
 
-    // 7F cloakroom panorama. The well fits below the continuous 8F slab.
+    // Fitted to the 7F cloakroom panorama. The bay stops below the 8F slab.
     private func cloakroomGallery(_ y:Float) {
         func part(_ a:Float,_ b:Float,_ c:Float,_ d:Float,_ h:Float,_ top:Float,_ mat:Mat,_ solid:Bool=false) {
             box(a,b,y+h,y+top,c,d,mat,solid:solid)
@@ -6227,116 +6227,138 @@ extension World {
             disc(x,z,h,0.155,.steel)
             disc(x,z,h-0.012,0.117,.light)
         }
-        area("Cloakroom Gallery 7F","国際会議場 クローク前",4,rect(27.42,37.5,-17.3,17.3),.tower,label:false)
-        part(27.4,37.56,-17.3,17.3,0.066,0.091,.foyerCarpet)
-        part(27.4,28.08,-14.65,10.44,0.091,0.098,.taupeCarpet)
+        let gallery = [P2(27.42,-17.3),P2(37.5,-17.3),P2(37.5,-6),P2(31.1,-6),P2(31.1,6),P2(37.5,6),P2(37.5,17.3),P2(27.42,17.3)]
+        area("Cloakroom Gallery 7F","国際会議場 クローク前",4,gallery,.tower,label:false)
+        part(27.4,31.12,-6.02,6.02,0.066,0.091,.foyerCarpet)
+        for side:Float in [-1,1] { part(27.4,37.56,side*6.02,side*17.3,0.066,0.091,.foyerCarpet) }
+        part(27.4,28,-14.65,11.6,0.091,0.098,.taupeCarpet)
+        part(30.42,31.02,-6.66,6.66,0.091,0.098,.taupeCarpet)
         for side:Float in [-1,1] {
+            part(31.02,37.46,side*6.06,side*6.66,0.091,0.098,.taupeCarpet)
             part(27.43,29.89,side*17.3,side*26.05,0.066,0.091,.foyerCarpet)
             part(34.86,37.54,side*17.3,side*26.05,0.066,0.091,.foyerCarpet)
         }
-        // The low deck frames a raised, daylight-filled transverse bay.
-        part(27.4,37.55,-15.6,-14.65,3.31,3.5,.officeWall)
-        part(27.4,37.55,-6.38,16,3.31,3.5,.officeWall)
-        part(35.06,37.55,-14.65,-6.38,3.31,3.5,.officeWall)
-        part(27.4,35.06,-14.65,-6.38,6.97,7.13,.ceiling)
-        for z:Float in [-14.65,-6.38] {
-            let s:Float = z < -10 ? 1 : -1
-            part(27.4,35.06,z-s*0.13,z,3.32,4.79,.towerBrace)
-            part(27.4,35.06,z-s*0.13,z,4.79,6.74,.eastDaylight)
-            part(27.4,35.06,z-s*0.13,z,6.74,7.02,.officeWall)
-            for h:Float in [3.32,4.76,6.04,6.71] {
-                part(27.4,35.06,z,z+s*0.078,h,h+0.064,.bayTrim)
-            }
-            for i in 0...8 {
-                let x = 27.43+Float(i)*0.95
-                part(x-0.036,x+0.036,z,z+s*0.114,4.78,6.78,.steel)
-                part(x-0.082,x+0.082,z,z+s*0.14,6.57,6.74,.rail)
-                if i%2==1 { lamp(x,z+s*0.92,6.97) }
-            }
-        }
-        for x:Float in [27.4,35.06] {
-            let s:Float = x<30 ? 1 : -1
-            part(x,x-s*0.1,-14.65,-6.38,3.31,7.02,.towerBrace)
-            for h:Float in [3.34,6.66] {
-                part(x,x+s*0.13,-14.65,-6.38,h,h+0.077,.steel)
-                part(x,x+s*0.083,-14.65,-6.38,h+0.08,h+0.14,.light)
-            }
-        }
-        for x:Float in [28.66,32.21,36.28] {
-            for j in 0...12 {
-                let z = Float(j)*2.62-16.13
-                if x>35.06 || z < -14.65 || z > -6.38 { lamp(x,z,3.31) }
-            }
-        }
-        // The escalator enclosure turns into the relief wall at the well.
-        part(27.22,27.4,-14.65,10.35,0,3.32,.officeWall,true)
-        part(27.39,27.46,-14.65,10.35,0.09,0.19,.bayTrim)
-        for i in 0..<8 {
-            let z = -6.23+Float(i)*2.07
-            part(27.4,27.41,z,z+0.018,0.2,3.31,.steel)
-        }
-        part(27.4,27.42,-6.28,10.34,1.53,1.546,.steel)
-        part(27.41,27.46,-6.23,-5.44,0.24,3.27,.dark)
-        for j in 0..<42 {
-            let h = 0.25+Float(j)*0.072
-            part(27.45,27.49,-6.22,-5.45,h,h+0.022,.rail)
-        }
-        // Faceted brown relief and projecting metal shelf above the skirting.
         func facet(_ a:V3,_ b:V3,_ c:V3,_ d:V3,_ mat:Mat) {
             towerFaces.append((a,b,c,d,mat))
             towerFaces.append((d,c,b,a,mat))
         }
-        func leaf(_ z:Float,_ h:Float,_ w:Float,_ r:Float,_ tilt:Float,_ mat:Mat) {
-            func point(_ u:Float,_ v:Float,_ depth:Float) -> V3 {
-                V3(27.43+depth,y+h+v*r+u*tilt,z+u*w)
+        // A triangular bay rises through the soffit. Its diagonal side
+        // carries the high windows, the return wall closes the south side.
+        let top:Float = 4.25, crown:Float = 7.98
+        let near = P2(30.95,-12), far = P2(36.6,-6.06)
+        let run = simd_distance(near,far), along = (far-near)/run, out = P2(along.y,-along.x)
+        func slope(_ t0:Float,_ t1:Float,_ d0:Float,_ d1:Float,_ h:Float,_ to:Float,_ mat:Mat) {
+            prism(Poly.normalized([near+along*t0+out*d0,near+along*t1+out*d0,near+along*t1+out*d1,near+along*t0+out*d1]),
+                  y+h,y+to,mat,solid:false)
+        }
+        func soffit(_ pts:[P2],_ h:Float) { prism(Poly.normalized(pts),y+h,y+h+0.16,.ceiling,solid:false) }
+        soffit(Poly.rect(27.4,30.95,-17.2,-6),top)
+        soffit([P2(30.95,-17.2),P2(37.55,-17.2),P2(37.55,-6),far,near],top)
+        soffit(Poly.rect(27.4,30.15,-6,6),top)
+        soffit(Poly.rect(27.4,37.55,6,17.2),top)
+        soffit([near,far,P2(30.95,-6)],crown)
+        slope(0,run,0,0.12,top,5.4,.officeWall)
+        slope(0,run,0,0.12,7.66,crown,.officeWall)
+        slope(0,0.62,0,0.12,5.4,7.66,.officeWall)
+        slope(0.62,run,0.05,0.11,5.4,7.66,.eastDaylight)
+        for h:Float in [5.38,6.83,7.62] { slope(0.62,run,-0.05,0.05,h,h+0.06,.steel) }
+        slope(0,run,-0.035,0,top,top+0.07,.steel)
+        for i in 0...7 {
+            let t = 0.62+(run-0.7)*Float(i)/7
+            slope(t,t+0.08,-0.09,0.05,5.4,7.66,.rail)
+        }
+        part(30.87,30.95,-12,-6,top,crown,.officeWall)
+        part(30.87,36.62,-6.06,-5.94,top,crown,.officeWall)
+        for q in [P2(31.75,-9.2),P2(32.7,-7.2),P2(34.6,-7.1)] { lamp(q.x,q.y,crown) }
+        for x:Float in [28.66,32.4,36.28] {
+            for j in 0...12 {
+                let z = Float(j)*2.62-16.13
+                if x>31.1 && abs(z)<6.2 { continue }
+                let gap = simd_dot(P2(x,z)-near,out)
+                if x<30.7 || z>0 || gap>0.35 { lamp(x,z,top) }
             }
-            let a = point(-1,0,0.03), b = point(-0.56,0.97,0.11)
-            let c = point(0.58,0.88,0.08), d = point(1,0,0.04)
-            let e = point(0.48,-0.88,0.1), f = point(-0.65,-0.92,0.07)
-            let m = point(-0.07,0.06,0.29)
-            facet(a,b,c,m,mat)
-            facet(c,d,e,m,.wood)
-            facet(e,f,a,m,mat)
         }
-        leaf(-13.48,2.06,0.7,0.78,0.38,.cedar)
-        leaf(-12.21,1.41,1.06,1.12,0.29,.wood)
-        leaf(-10.59,1.8,0.42,1.34,-0.42,.cedar)
-        leaf(-8.93,1.68,1.24,1.16,0.35,.wood)
-        leaf(-7.52,3.07,0.33,0.22,-0.14,.cedar)
-        part(27.44,28.04,-12.68,-7.63,1.54,1.77,.steel,true)
-        part(27.99,28.055,-12.68,-7.63,1.75,1.8,.rail)
-        // The glazed partition follows the inside edge of the window recess.
-        part(37.26,37.35,-2.7,2.7,0.1,3.31,.clearPane,true)
-        for z:Float in [-2.66,-1.33,0,1.33,2.66] {
-            part(37.22,37.41,z-0.04,z+0.04,0.1,3.31,.rail)
+        // Glazing overlooks the escalator well. Four raking columns stand
+        // in front of it under a clad header.
+        part(27.24,27.33,-14.65,11.6,0.1,3.1,.clearPane,true)
+        part(27.2,27.37,-14.65,11.6,0.09,0.19,.steel)
+        part(27.22,27.74,-14.72,11.67,3.1,top,.steel,true)
+        part(27.22,27.4,-17.2,17.2,top,8.24,.officeWall)
+        for i in 0...18 {
+            let z = Float(i-10)*1.4583
+            part(27.19,27.4,z-0.035,z+0.035,0.1,3.1,.rail)
+            if i<18 { part(27.74,27.75,z+0.71,z+0.722,3.1,top,.steel) }
         }
+        for (foot,head) in [(Float(-7.1),Float(-9.5)),(-3.6,-1.1),(2.4,-0.1),(5.9,8.3)] {
+            beams.append(Beam(p0:V3(27.57,y+0.06,foot),p1:V3(27.57,y+3.2,head),width:0.33,height:0.58,mat:.steel))
+        }
+        for center:Float in [-14.98,11.93] {
+            let ring = (0..<16).map { i -> P2 in
+                let t = Float(i)*Float.pi/8
+                return P2(27.36+0.27*cos(t),center+0.27*sin(t))
+            }
+            prism(ring,y+0.06,y+top,.steel)
+        }
+        for z:Float in [-9.6,-7.2,-4.8,-2.4,0,2.4,4.8,7.2,9.6] {
+            part(27.78,28.36,z-0.9,z+0.9,0.25,0.41,.dark)
+            part(27.78,28.42,z-0.87,z+0.87,0.41,0.55,.foyerWine,true)
+            part(27.57,27.78,z-0.87,z+0.87,0.41,1.04,.foyerWine,true)
+            for end in [z-0.92,z+0.92] {
+                part(27.55,28.43,end-0.05,end+0.05,0.1,0.69,.bayTrim,true)
+                part(27.54,28.44,end-0.06,end+0.06,0.69,0.74,.cedar)
+            }
+        }
+        // Window recess. Clad returns lead to the narrow pane in the middle.
         for s:Float in [-1,1] {
-            part(37.46,37.54,s*2.7,s*17.31,0.09,3.31,.clearPane,true)
-            for h:Float in [0.1,3.13] {
-                part(37.36,37.58,s*2.7,s*17.31,h,h+0.16,.steel)
+            part(31.02,37.56,s*5.94,s*6.06,0.09,top,.officeWall,true)
+            part(31.02,31.13,s*2.7,s*5.94,0.1,3.56,.steel,true)
+            for h:Float in [2.9,1.7] { part(32.75,37.46,s*6.06,s*6.066,h,h+0.012,.steel) }
+            for x:Float in [32.75,34.4,36.05] { part(x,x+0.012,s*6.06,s*6.066,0.1,top,.steel) }
+            part(31.012,31.02,s*4.18,s*4.192,0.1,3.56,.steel)
+            part(31.02,37.46,s*6.06,s*6.09,0.1,0.21,.bayTrim)
+            part(37.44,37.56,s*6.06,s*17.31,0.09,top,.officeWall,true)
+            part(37.44,37.56,s*17.31,s*28.83,0.09,3.31,.officeWall,true)
+            part(37.41,37.44,s*6.06,s*17.31,0.1,0.21,.bayTrim)
+            part(31.24,31.74,s*6.06,s*6.075,0.12,3.44,.dark)
+            for j in 0..<44 {
+                let h = 0.15+Float(j)*0.074
+                part(31.24,31.74,s*6.075,s*6.12,h,h+0.024,.rail)
             }
-            for j in 0...8 {
-                let z = s*(2.73+1.817*Float(j))
-                part(37.38,37.55,z-0.035,z+0.035,0.1,3.31,.rail)
-            }
-            for z:Float in [5.3,12.41] {
-                let l = V3(37.22,y+0.11,s*z), t = V3(37.22,y+3.29,s*(z+2))
-                let a = V3(0,0,s*0.68), b = V3(0.32,0,0)
-                facet(l,l+a,t+a,t,.towerBrace)
-                facet(l,l+b,t+b,t,.steel)
-                facet(l+a,l+a+b,t+a+b,t+a,.steel)
+            for x:Float in [31.2,31.74] { part(x,x+0.04,s*6.06,s*6.13,0.1,3.48,.steel) }
+            part(31.92,32.6,s*6.06,s*6.085,0.1,1.66,.wallPanel)
+            for x:Float in [31.89,32.6] { part(x,x+0.03,s*6.06,s*6.1,0.1,1.69,.steel) }
+            part(32.02,32.06,s*6.085,s*6.13,0.86,1,.dark)
+        }
+        part(31.02,31.11,-2.7,2.7,0.1,3.56,.clearPane,true)
+        for j in -2...2 {
+            let z = Float(j)*1.33
+            part(30.98,31.17,z-0.04,z+0.04,0.1,3.56,.rail)
+        }
+        facet(V3(30.15,y+top,-6),V3(30.15,y+top,6),V3(31.06,y+3.56,6),V3(31.06,y+3.56,-6),.steel)
+        for i in 0...6 {
+            let z = Float(i)*2-6
+            facet(V3(30.15,y+top-0.012,z),V3(30.15,y+top-0.012,z+0.014),V3(31.02,y+3.57,z+0.014),V3(31.02,y+3.57,z),.steel)
+        }
+        sign("↑ 703  会議室",32.3,y+2.15,-6.11,yaw:north,width:0.96,height:0.27)
+        // Sawn log sections and a steel shelf on the solid east wall.
+        func log(_ outline:[(Float,Float)],_ d0:Float,_ d1:Float,_ face:Mat,_ edge:Mat) {
+            let pts = outline.map { V3(0,y+$0.1,$0.0) }
+            let mid = pts.reduce(V3(0,0,0),+)/Float(pts.count)
+            for i in pts.indices {
+                let a = pts[i], b = pts[(i+1)%pts.count]
+                let front = V3(37.44-d1,0,0), back = V3(37.44-d0,0,0)
+                facet(a+front,b+front,mid+front,mid+front,face)
+                facet(a+back,b+back,b+front,a+front,edge)
             }
         }
-        for j in -5...5 {
-            let z = Float(j)*2.99
-            part(36.3,37.09,z-1.29,z+1.29,0.25,0.41,.dark)
-            part(36.25,36.89,z-1.24,z+1.24,0.41,0.55,.foyerWine,true)
-            part(36.89,37.1,z-1.24,z+1.24,0.41,1.04,.foyerWine,true)
-            for end in [z-1.27,z+1.27] {
-                part(36.24,37.12,end-0.06,end+0.06,0.1,0.69,.bayTrim,true)
-                part(36.23,37.13,end-0.07,end+0.07,0.69,0.74,.cedar)
-            }
-        }
+        log([(-14.58,3.76),(-15.11,3.59),(-15.6,3.28),(-15.75,2.81),(-15.45,2.13),(-15.02,1.53),(-14.84,2.74),(-14.66,2.98)],0.05,0.22,.reliefLog,.cedar)
+        log([(-14.75,3.05),(-13.68,3.08),(-13.01,2.78),(-12.77,2.25),(-12.68,1.63),(-12.94,1.12),(-13.45,0.7),(-14,0.59)],0.05,0.3,.reliefLog,.cedar)
+        log([(-12.89,3.98),(-12.61,3.99),(-11.82,0.44),(-12.09,0.37)],0.02,0.06,.rail,.steel)
+        log([(-11.96,3.83),(-11.79,3.75),(-11.39,1.41),(-11.54,1.41),(-12.52,1.96),(-12.56,2.69),(-12.31,3.47),(-12.12,3.67)],0.07,0.34,.reliefLog,.wood)
+        log([(-10.68,3.18),(-10.32,3.2),(-9.78,2.81),(-9.47,2.33),(-9.39,1.94),(-9.58,1.26),(-10,0.81),(-10.43,0.63),(-11.12,0.73),(-11.48,0.91)],0.05,0.3,.reliefLog,.cedar)
+        log([(-9.24,3.43),(-8.97,3.48),(-8.77,3.32),(-8.69,2.99)],0.12,0.17,.brick,.cedar)
+        log([(-8.53,3.95),(-8.33,3.94),(-8.17,3.73),(-8.17,3.58)],0.12,0.17,.cedar,.wood)
+        part(37.06,37.44,-13.45,-9.25,1.73,2.03,.rail,true)
         // Recessed counter under the service soffit with two solid returns.
         part(29.9,34.85,-17.7,-17.23,0.1,0.91,.towerBrace,true)
         part(29.9,34.85,-17.76,-17.09,0.91,1.015,.wood,true)
@@ -6358,17 +6380,17 @@ extension World {
             part(30.12,34.62,z-0.038,z+0.038,2.94,3.1,.light)
         }
         sign("クローク  Cloakroom",32.38,y+2.58,-17.17,yaw:south,width:2.25,height:0.32)
-        for x:Float in [28.55,30.45,32.35,34.25,36.15] {
+        for x:Float in [28.2,30.6,33,35.6] {
             let rim = (0..<20).map { j -> P2 in
                 let a = Float(j)*Float.pi/10
-                return P2(x+0.124*cos(a),y+3.06+0.124*sin(a))
+                return P2(x+0.124*cos(a),y+3.68+0.124*sin(a))
             }
             for j in 0..<9 {
                 func v(_ k:Int) -> V3 { V3(rim[k%20].x,rim[k%20].y,-17.12) }
                 facet(v(j),v(j+1),v(18-j),v(19-j),.dark)
             }
         }
-        part(27.42,37.54,-17.19,-17.13,2.88,3.32,.officeWall)
+        for z:Float in [-17.16,17.16] { part(27.42,37.54,z-0.03,z+0.03,2.88,top,.officeWall) }
     }
 
     // The east 6F lobby faces the twin flights. Its window aisle is
@@ -6694,8 +6716,8 @@ extension World {
         func item(_ x: Float, _ z: Float, _ w: Float, _ d: Float, _ low: Float, _ top: Float, _ mat: Mat, solid: Bool = false) {
             box(x - w / 2, x + w / 2, y + low, y + top, z - d / 2, z + d / 2, mat, solid: solid)
         }
-        func desk(_ x: Float, _ z: Float, _ w: Float, _ d: Float, h: Float = 0.7) {
-            item(x, z, w, d, h - 0.052, h, .canopy, solid: true)
+        func desk(_ x: Float, _ z: Float, _ w: Float, _ d: Float, h: Float = 0.7, top: Mat = .canopy) {
+            item(x, z, w, d, h - 0.052, h, top, solid: true)
             for sx: Float in [-1, 1] {
                 for sz: Float in [-1, 1] {
                     item(x + sx * (w / 2 - 0.07), z + sz * (d / 2 - 0.07), 0.044, 0.044, 0.08, h - 0.05, .rail)
@@ -6705,12 +6727,12 @@ extension World {
         func chair(_ x: Float, _ z: Float, back: P2, lounge: Bool = false) {
             let w: Float = lounge ? 0.66 : 0.44, d: Float = lounge ? 0.72 : 0.48
             let along = back.x != 0
-            let mat: Mat = lounge ? .velour : .seat
+            let mat: Mat = lounge ? .loungeWeave : .seat
             item(x, z, along ? d : w, along ? w : d, 0.4, 0.47, mat)
             let offset = d / 2 - 0.016
             if lounge {
-                item(x, z, 0.61, 0.63, 0.31, 0.46, .velour)
-                item(x, z + back.y * 0.29, 0.64, 0.13, 0.47, 0.94, .velour)
+                item(x, z, 0.61, 0.63, 0.31, 0.46, .loungeWeave)
+                item(x, z + back.y * 0.29, 0.64, 0.13, 0.47, 0.94, .loungeWeave)
             }
             item(x + back.x * offset, z + back.y * offset, along ? 0.065 : w, along ? w : 0.065, 0.46, 0.89, mat, solid: true)
             for side: Float in [-1, 1] {
@@ -6718,7 +6740,7 @@ extension World {
                 for k: Float in [-0.16, 0.16] {
                     item(p.x + k * back.x, p.y + k * back.y, 0.025, 0.025, 0.08, lounge ? 0.6 : 0.41, .rail)
                 }
-                if lounge { item(p.x, p.y, 0.06, 0.59, 0.6, 0.65, .velour) }
+                if lounge { item(p.x, p.y, 0.06, 0.59, 0.6, 0.65, .tftMaple) }
             }
         }
         func rack(_ x: Float, _ z: Float, _ width: Float) { coatRack(x,z,width,y:y) }
@@ -6920,7 +6942,7 @@ extension World {
                 wallX(z: inner, bounds.first!, bounds.last!, y, y + 4.6, .sixthWall,
                       doors: entries.map { Door($0, 1.78, 2.45) }, t: 0.16)
                 for x in bounds { wallZ(x: x, min(inner, 27.65*s), max(inner, 27.65*s), y, y + 4.6, .sixthWall, t: 0.16) }
-                for x: Float in [-11.7, 11.7] { wallX(z: 27.65*s, x - 3, x + 3, y, y + 4.2, .sixthPane, t: 0.08) }
+                for x: Float in [-12.85, 12.85] { wallX(z: 27.65*s, x - 1.85, x + 1.85, y, y + 4.2, .sixthPane, t: 0.08) }
                 for i in entries.indices {
                     let n = (s < 0 ? 604 : 610) - i
                     let x0 = bounds[i] + 0.08, x1 = bounds[i+1] - 0.08
@@ -7508,18 +7530,35 @@ extension World {
             wallZ(x: -28.7, a, b, y, y + 3, .wallPanel, doors: [Door(entry, 1.06, 2.15)], t: 0.12)
             wallX(z: a, -37.5, -28.7, y, y + 3, .wallPanel, t: 0.12)
             if n == 1 || n == 7 { wallX(z: b, -37.5, -28.7, y, y + 3, .wallPanel, t: 0.12) }
-            finish(-37.5, -28.7, a, b, 2.85, n <= 8 ? .roomCarpet : .taupeCarpet)
+            finish(-37.5, -28.7, a, b, 2.85, .taupeCarpet)
+            // Rooms 1 and 6 are photographed. White plaster, oak screens
+            // around the entry niche and gray carpet repeat in all twelve.
+            wallZ(x: -37.43, a + 0.06, b - 0.06, y + 0.08, y + 2.85, .officeWall, t: 0.02)
+            wallZ(x: -28.77, a + 0.06, b - 0.06, y + 0.08, y + 2.85, .officeWall, doors: [Door(entry, 1.06, 2.07)], t: 0.02)
+            for wall in [a + 0.07, b - 0.07] {
+                wallX(z: wall, -37.44, -28.76, y + 0.08, y + 2.85, .officeWall, t: 0.02)
+                let inward: Float = wall < z ? 1 : -1
+                item((-37.44 - 28.76) / 2, wall + inward * 0.018, 8.68, 0.016, 0.08, 0.14, .rail)
+            }
+            for s: Float in [-1, 1] {
+                item(-31.38, z + s * 1.115, 0.05, 0.59, 0.08, 2.32, .speakerOak, solid: true)
+                item(-30.55, z + s * 1.12, 1.62, 0.56, 2.16, 2.32, .speakerOak)
+            }
+            item(-31.47, z + side * 1.06, 0.09, 0.42, 1.98, 2.24, .dark)
+            item(-31.52, z + side * 1.06, 0.012, 0.38, 2, 2.22, .darkGlass)
+            sign("West room clock", -34.1, y + 2.36, z + side * 1.33, yaw: side > 0 ? north : south, width: 0.3, height: 0.3)
             for x: Float in [-36.15, -33.65, -31.15, -29.45] { item(x, z, 0.65, 0.65, 2.815, 2.85, .light) }
             sign("講演者控室 7-\(n)", -28.6, y + 2.39, z, yaw: east, width: 1.66)
             area("Speaker Room 7-\(n)", "講演者控室 7-\(n)", 4, rect(-37.5, -28.7, a, b), .tower, label: false)
             // Recessed vanity, full length mirror and garment stand.
             let vanity = z + side * 1.12
-            item(-30.55, vanity, 1.45, 0.55, 0.08, 0.84, .wood, solid: true)
+            item(-30.55, vanity, 1.45, 0.55, 0.08, 0.84, .speakerOak, solid: true)
             item(-30.55, vanity, 1.45, 0.55, 0.84, 0.9, .steel)
             item(-30.55, vanity, 0.55, 0.37, 0.9, 0.94, .canopy)
             item(-30.55, z + side * 1.34, 1.22, 0.04, 0.98, 2.02, .darkGlass)
             item(-30.55, z + side * 1.29, 1.28, 0.09, 2.03, 2.11, .light)
-            item(-31.65, z - side * 1.34, 0.56, 0.03, 0.23, 2, .darkGlass)
+            item(-31.86, z - side * 1.34, 0.6, 0.03, 0.2, 2.04, .steel)
+            item(-31.86, z - side * 1.32, 0.54, 0.02, 0.23, 2.01, .darkGlass)
             rack(-30.58, z - side * 1.1, 1.34)
             if n <= 4 {
                 for dx: Float in [-0.9, 0.9] {
@@ -7535,14 +7574,14 @@ extension World {
                     for s: Float in [-1, 1] { chair(-36.1 + Float(i) * 0.78, z + s * 0.87, back: P2(0, s), lounge: lounge) }
                 }
                 if lounge {
-                    for dx: Float in [-1.2, 0, 1.2] { desk(-34.82 + dx, z, 1.18, 0.6, h: 0.4) }
+                    for dx: Float in [-1.2, 0, 1.2] { desk(-34.82 + dx, z, 1.18, 0.6, h: 0.4, top: .tftMaple) }
                 } else {
                     for dx: Float in [-0.75, 0.75] {
                         for dz: Float in [-0.265, 0.265] { desk(-34.82 + dx, z + dz, 1.5, 0.53) }
                     }
                 }
-                desk(-32.15, z + side * 0.69, 0.8, 1.2)
-                chair(-32.8, z + side * 0.69, back: P2(-1, 0))
+                desk(-31.84, z + side * 0.8, 0.8, 1.12, top: .speakerOak)
+                chair(-32.5, z + side * 0.8, back: P2(-1, 0))
             }
         }
 
@@ -7554,18 +7593,37 @@ extension World {
             wallX(z: side * 34.25, 17.35, 21.2, y, y + 3, .wallPanel, t: 0.14)
             wallX(z: side * 28.9, 17.35, 21.2, y, y + 3, .wallPanel, doors: [Door(entry, 1.05, 2.15)], t: 0.14)
             finish(17.35, 21.2, a, b, 2.9, .taupeCarpet)
+            for x: Float in [17.43, 21.12] { wallZ(x: x, a + 0.07, b - 0.07, y + 0.08, y + 2.9, .officeWall, t: 0.02) }
+            wallX(z: side * 34.17, 17.42, 21.13, y + 0.08, y + 2.9, .officeWall, t: 0.02)
+            wallX(z: side * 28.98, 17.42, 21.13, y + 0.08, y + 2.9, .officeWall, doors: [Door(entry, 1.05, 2.07)], t: 0.02)
             area("Organizer Office \(number)", "主催者事務室 \(number)", 4, rect(17.35, 21.2, a, b), .tower, label: false)
             sign("\(number)  主催者事務室", 19.3, y + 2.48, side * 28.78, yaw: side < 0 ? south : north, width: 2.2)
             for d: Float in [-1.3, 0, 1.3] { item(19.25, z + d, 1.3, 0.5, 2.84, 2.9, .light) }
             for d: Float in [-0.75, 0.75] { desk(19.27, z + d, 0.75, 1.5) }
             for s: Float in [-1, 1] {
                 for i in 0..<4 { chair(19.27 + s * 0.69, z + (Float(i) - 1.5) * 0.73, back: P2(s, 0)) }
-                for d: Float in [-0.3, 0.3] { chair(19.27 + s * 1.51, z + d, back: P2(s, 0)) }
             }
             item(18.34, side * 29.28, 1.6, 0.55, 0.08, 0.88, .steel, solid: true)
-            item(18.34, side * 29.28, 1.6, 0.55, 0.88, 0.94, .canopy)
-            item(18.2, side * 34.08, 1.3, 0.07, 0.88, 1.97, .canopy)
-            item(17.73, side * 32.92, 0.54, 0.86, 0.08, 1.92, .steel, solid: true)
+            item(18.34, side * 29.28, 1.6, 0.55, 0.88, 0.94, .rail)
+            item(18.34, side * 29.18, 1.6, 0.36, 1.72, 2.34, .canopy)
+            item(19.18, side * 29.3, 0.05, 0.62, 0.08, 2.9, .officeWall, solid: true)
+            for i in 0..<4 {
+                let x = 17.74 + Float(i) * 0.4
+                item(x, side * 29.565, 0.384, 0.02, 0.14, 0.85, .canopy)
+                item(x, side * 29.365, 0.384, 0.012, 1.73, 2.33, .canopy)
+            }
+            // Three lockers and a row of chairs along the entry-side wall.
+            for i in 0..<3 {
+                let z = side * (30.99 + Float(i) * 0.31)
+                item(20.9, z, 0.44, 0.304, 0.08, 1.92, .steel, solid: true)
+                item(20.67, z, 0.016, 0.29, 0.13, 1.88, .rail)
+                item(20.656, z - 0.1, 0.02, 0.02, 0.98, 1.08, .dark)
+            }
+            for i in 0..<5 { chair(20.84, side * (31.98 + Float(i) * 0.48), back: P2(1, 0)) }
+            sign("West room clock", 21.1, y + 2.4, side * 32.7, yaw: west, width: 0.36, height: 0.36)
+            item(18.2, side * 34.02, 1.3, 0.05, 0.98, 1.92, .canopy)
+            item(18.2, side * 34, 1.36, 0.09, 0.94, 0.98, .rail)
+            for x: Float in [17.52, 18.88] { item(x, side * 34, 0.04, 0.06, 0.08, 1.95, .rail) }
         }
 
         // The shared ceiling continues above the counter and the service corridors.
@@ -7579,9 +7637,9 @@ extension World {
                 item(-28.05, z, 0.49, 0.85, 3.02, 3.07, .light)
             }
         }
-        item(33.1, -22.1, 11.2, 13, 3.31, 3.45, .ceiling)
+        item(33.1, -22.9, 11.2, 11.4, 3.31, 3.45, .ceiling)
         for x: Float in [28.65, 36.6] {
-            item(x, -22.1, 0.28, 10.9, 3.22, 3.31, .light)
+            item(x, -22.5, 0.28, 10.1, 3.22, 3.31, .light)
         }
 
         // Cloakroom storage is behind the public counter and its side gate.
@@ -7624,8 +7682,19 @@ extension World {
             for s: Float in [-1, 1] {
                 item(cx, cz + s * 4.03, x1 - x0, 0.55, 0.081, 0.09, .auditoriumBlue)
                 let hasDoors = large ? s < 0 : s > 0
-                wallX(z: cz + s * 4.22, x0, x1, y + 0.1, y + 1.12, .concrete,
+                wallX(z: cz + s * 4.22, x0, x1, y + 0.1, y + 1.02, .roomDado,
                       doors: hasDoors ? entrances.map { Door($0, 1.56, 2.25) } : [], t: 0.07)
+                wallX(z: cz + s * 4.225, x0, x1, y + 1.02, y + 4.19, .roomYellow,
+                      doors: hasDoors ? entrances.map { Door($0, 1.56, 1.23) } : [], t: 0.05)
+            }
+            for (x, s) in [(x0 + 0.1, Float(1)), (x1 - 0.1, -1)] {
+                item(x, cz, 0.04, 8.4, 0.1, 1.02, .roomDado)
+                item(x - s * 0.005, cz, 0.03, 8.4, 1.02, 4.19, .roomYellow)
+                for i in 0..<4 {
+                    for (low, high) in [(Float(1.04), Float(2.02)), (2.04, 3.02)] {
+                        item(x + s * 0.03, cz + (Float(i) - 1.5) * 0.93, 0.02, 0.918, low, high, .canopy)
+                    }
+                }
             }
             let bands = large ? 6 : 3
             let pitch = (x1 - x0) / Float(bands)
@@ -7686,12 +7755,13 @@ extension World {
             let t = Float(k)*2.3
             panel(t-0.038,t+0.038,52.6,53.66,43.66,43.74,.pierFrame)
         }
-        func gallery(_ span:Float,_ y:Float,_ back:Float,_ front:Float,_ count:Int) {
+        func gallery(_ span:Float,_ y:Float,_ back:Float,_ front:Float,_ count:Int,_ upper:Bool = false) {
             let pitch = 2*span/Float(count)
             panel(-span,span,y-0.14,y,back,front,.pierFrame)
             for i in 0...count {
                 let x = -span+Float(i)*pitch
-                panel(x-0.04,x+0.04,y-0.19,y+0.92,front-0.09,front,.pierFrame)
+                let post:Float = upper ? 0.022 : 0.04
+                panel(x-post,x+post,y-0.19,y+(upper ? 1.18 : 0.92),front-2.2*post,front,.pierFrame)
                 panel(x-0.055,x+0.055,y-0.24,y-0.13,back,front+0.03,.dark)
                 if i == count { continue }
                 for j in 0..<4 {
@@ -7699,63 +7769,58 @@ extension World {
                     panel(start+0.015,start+pitch/4-0.015,y-0.18,y-0.14,back,front,.steel)
                 }
             }
-            for h:Float in [0.38,0.92] {
-                panel(-span,span,y+h,y+h+0.05,front-0.1,front+0.03,.rail)
+            for h:Float in upper ? [1.08,1.17] : [0.38,0.92] {
+                panel(-span,span,y+h,y+h+(upper ? 0.032 : 0.05),front-0.1,front+0.03,.rail)
             }
         }
         for side:Float in [-1,1] {
             func jamb(_ a:Float,_ b:Float,_ low:Float,_ high:Float,_ near:Float,_ far:Float,_ mat:Mat) {
                 panel(min(a*side,b*side),max(a*side,b*side),low,high,near,far,mat)
             }
-            jamb(2.7,5.42,43.54,48.28,40.72,40.83,.pierFrame)
             if station {
-                jamb(8.68,11.04,35.16,40.12,34.58,34.69,.pierFrame)
-                jamb(7.43,8.69,35.16,40.12,32.93,33.01,.darkGlass)
-                jamb(8.61,8.69,35.16,40.12,33.01,34.58,.bayTrim)
+                jamb(8.68,11.04,35.16,40.12,29.08,29.19,.pierFrame)
+                jamb(7.43,8.69,35.16,40.12,28.44,28.5,.darkGlass)
+                jamb(8.61,8.69,35.16,40.12,28.5,29.08,.bayTrim)
             } else {
-                jamb(7.66,8.7,35.16,40.12,33.02,33.09,.darkGlass)
-                jamb(8.61,8.7,35.16,40.12,34.08,34.83,.pierFrame)
-                jamb(8.68,11.04,35.16,40.12,34.68,34.77,.darkGlass)
+                jamb(7.66,8.7,35.16,40.12,28.42,28.49,.darkGlass)
+                jamb(8.61,8.7,35.16,40.12,28.58,29.33,.pierFrame)
+                jamb(8.68,11.04,35.16,40.12,29.18,29.27,.darkGlass)
                 for h:Float in [35.32,36.86,38.4,39.97] {
-                    jamb(8.68,11.04,h,h+0.085,34.77,34.91,.pierFrame)
+                    jamb(8.68,11.04,h,h+0.085,29.27,29.41,.pierFrame)
                 }
             }
         }
-        gallery(9.94,35.53,34.15,35.23,14)
-        gallery(4.44,43.63,40.93,42.12,6)
+        // Both decks follow the 1:600 plans: the 6F edge is 29 m and
+        // the 7F edge 32.6 m from the tower axis on every elevation.
+        gallery(9.94,36,28.65,29.73,14)
+        gallery(4.674,44.35,31.43,32.62,6,true)
         if station {
-            // Opaque apron below the upper guard, with a narrow joint at
-            // each stanchion. The lower platform remains an open rail.
-            for j in -3..<3 {
-                let x = Float(j)*1.48
-                panel(x+0.045,x+1.435,43.62,44.48,41.99,42.04,.bayTrim)
-            }
             // Slim projecting rails split the glazed returns on either
             // side of the V, level with the bars across the main window.
             for h:Float in [35.32,36.86,38.4,39.97] {
                 for side:Float in [-1,1] {
                     let u = 9.86*side
-                    panel(u-1.18,u+1.18,h,h+0.085,34.69,34.8,.pierFrame)
+                    panel(u-1.18,u+1.18,h,h+0.085,29.19,29.3,.pierFrame)
                 }
             }
         }
         // Vertical joints and folded lip. Only the station fascia has lettering.
         for i in -7...7 {
             let x = Float(i)*1.51
-            panel(x-0.016,x+0.016,33.45,35.3,34.68,34.73,.dark)
+            panel(x-0.016,x+0.016,33.45,35.77,29.18,29.23,.dark)
         }
-        panel(-11.66,11.66,34.35,34.38,34.68,34.74,.bayTrim)
-        panel(-11.66,11.66,33.25,33.44,34.56,34.9,.dark)
-        panel(-11.66,11.66,33.14,33.25,34.52,34.96,.steel)
-        panel(-11.66,11.66,33.56,33.63,34.54,34.91,.pierFrame)
-        panel(-11.66,11.66,33.44,33.49,34.54,34.79,.steel)
+        panel(-11.66,11.66,34.6,34.63,29.18,29.24,.bayTrim)
+        panel(-11.66,11.66,33.25,33.44,29.06,29.4,.dark)
+        panel(-11.66,11.66,33.14,33.25,29.02,29.46,.steel)
+        panel(-11.66,11.66,33.56,33.63,29.04,29.41,.pierFrame)
+        panel(-11.66,11.66,33.44,33.49,29.04,29.29,.steel)
         // The outer curtains gather into each jamb. The middle is open
         // through the V to the station skyline from rooms 602 and 603.
         if station {
             for side:Float in [-1,1] {
                 func pleat(_ k:Int) -> P2 {
                     let t = Float(k)/16
-                    let depth:Float = k.isMultiple(of:2) ? 32.84 : 33.07
+                    let depth:Float = k.isMultiple(of:2) ? 28.19 : 28.4
                     return P2(side*(5.65+1.78*t),-depth-0.025*sin(17*t))
                 }
                 for k in 0..<16 {
@@ -7763,95 +7828,92 @@ extension World {
                     prism(Poly.normalized([a,b,b+inset,a+inset]),35.18,40.02,.towerCurtain,solid:false)
                 }
                 let x = 5.61*side
-                panel(x-0.04,x+0.04,35.18,40.02,33.16,33.26,.bayTrim)
+                panel(x-0.04,x+0.04,35.18,40.02,28.42,28.5,.bayTrim)
             }
         }
-        panel(-8.68,8.68,39.99,42.02,33.94,34.11,.bayTrim)
+        // The east lobby floor passes over its window. The other three
+        // recesses are open to the underside of the upper deck.
+        let east = face == 3
+        let underside:Float = east ? 42.6 : 43.42, lip:Float = east ? 42.5 : 42.95
+        panel(-8.68,8.68,39.99,42.8,28.44,28.61,.bayTrim)
+        if !east {
+            panel(-6.1,6.1,42.6,43.56,29,29.06,.bayTrim)
+            for side:Float in [-1,1] {
+                panel(min(side*5.52,side*5.59),max(side*5.52,side*5.59),42.6,43.42,29,31.66,.bayTrim)
+                panel(min(side*5.52,side*6.16),max(side*5.52,side*6.16),42.6,42.74,29,31.66,.bayTrim)
+            }
+        }
         for j in -5...5 {
             let x = Float(j)*1.68
-            panel(x-0.044,x+0.044,39.99,42.02,34.12,34.22,.pierFrame)
+            panel(x-0.044,x+0.044,39.99,underside,28.62,28.72,.pierFrame)
         }
         for h:Float in [40.21,41.76] {
-            panel(-8.68,8.68,h,h+0.08,34.13,34.22,.pierFrame)
+            panel(-8.68,8.68,h,h+0.08,28.63,28.72,.pierFrame)
         }
         // The six station downlights sit in individual dark coffers between
         // transverse ribs. Two outer panels close against the cheeks.
-        let underside:Float = 41.94
+        let pitch:Float = 1.558
         for j in -4...3 {
-            let x = (Float(j)+0.5)*1.42
-            let front:Float = abs(x)>4.7 ? 40.24 : 40.94
-            panel(x-0.711,x+0.711,underside,42.11,34.21,front,.bayTrim)
-            panel(x-0.71,x-0.68,underside-0.04,underside,34.21,front,.dark)
-            for depth:Float in [35.57,39.59] {
-                panel(x-0.71,x+0.71,underside-0.035,underside,depth,depth+0.034,.dark)
+            let x = (Float(j)+0.5)*pitch
+            panel(x-0.78,x+0.78,underside,underside+0.14,28.62,31.66,.bayTrim)
+            for depth:Float in [29.08,31.4] {
+                panel(x-0.779,x+0.779,underside-0.035,underside,depth,depth+0.034,.dark)
             }
             guard station && j >= -3 && j < 3 else { continue }
-            panel(x-0.61,x+0.61,41.91,41.94,35.61,39.59,.dark)
+            panel(x-0.68,x+0.68,43.39,43.42,29.1,31.4,.dark)
             func disc(_ r:Float,_ y:Float,_ mat:Mat) {
                 let ring = (0..<24).map { k -> P2 in
                     let theta = Float(k)*Float.pi/12
-                    return P2(x+r*cos(theta),-37.68+r*sin(theta))
+                    return P2(x+r*cos(theta),-29.6+r*sin(theta))
                 }
                 prism(ring,y,y+0.032,mat,solid:false)
             }
-            disc(0.27,41.88,.pierFrame)
-            disc(0.236,41.85,.rail)
-            disc(0.184,41.82,.shellMetal)
-            beams.append(Beam(p0:point(x,41.83,37.68),p1:point(x,41.58,37.84),
+            disc(0.27,43.36,.pierFrame)
+            disc(0.236,43.33,.rail)
+            disc(0.184,43.3,.shellMetal)
+            beams.append(Beam(p0:point(x,43.31,29.6),p1:point(x,43.06,29.76),
                               width:0.475,height:0.112,mat:.bayReflector))
         }
-        // Fit the sill to the clear width of the fold at its top edge.
-        // The recess tapers inward by 15.8 m over its 23.31 m rise.
-        let sillHalf:Float = (50.61-43.53)*15.8/23.31-0.06
-        panel(-6.4,6.4,42.05,43.53,40.03,40.15,.bayTrim)
-        // The station face in img-index-10 has a continuous metal skirt
-        // below the deck brackets. Its vertical joints follow the coffer
-        // dividers. Allow 30 mm for the folded skin inside the sill line.
-        let sillFront:Float = station ? 40.93 : 40.96
-        panel(-sillHalf,sillHalf,42.05,42.95,37.9,sillFront,.bayTrim)
-        panel(-sillHalf,sillHalf,42.95,43.53,37.9,sillFront,.pierFrame)
+        panel(-5.6,5.6,43.56,43.6,28.44,31.4,.bayTrim)
+        // The skirt below the deck conceals the coffers. The cladding
+        // returns run straight back and trim both ends of each course.
+        panel(-6,6,lip,43.35,31.66,31.89,.bayTrim)
+        panel(-6,6,43.35,44.21,31.66,31.89,.pierFrame)
         if station {
-            panel(-sillHalf,sillHalf,42.05,43.53,sillFront,40.96,.bayTrim)
+            panel(-6,6,lip,44.21,31.89,31.92,.bayTrim)
         } else {
-            panel(-sillHalf,sillHalf,42.9,42.96,37.9,41.11,.dark)
+            panel(-6,6,43.3,43.36,31.66,32.06,.dark)
+            panel(-6,6,43.36,43.48,31.97,32.15,.steel)
         }
         for j in -3...3 {
-            let x = Float(j)*(station ? 1.42 : 1.34)
-            panel(x-0.025,x+0.025,42.05,43.51,40.95,41.01,.dark)
-            if !station { panel(x-0.025,x+0.025,42.87,42.92,37.9,41.04,.pierFrame) }
+            let x = Float(j)*pitch
+            panel(x-0.025,x+0.025,lip,44.19,31.91,31.97,.dark)
+            if !station {
+                panel(x-0.044,x+0.044,lip-0.16,43.35,31.92,31.99,.pierFrame)
+                panel(x-0.025,x+0.025,43.27,43.32,31.66,32,.pierFrame)
+            }
         }
-        // Close the soffit behind the trim and outline the transom.
-        panel(-6.44,6.44,41.97,42.08,34.21,40.15,.bayTrim)
-        // The frame follows the triangular head behind the maintenance
-        // rail. Three horizontal lights and a narrow inset panel on one
-        // side of the centre stile are visible in the station elevation.
-        beams.append(Beam(p0:point(0,47.55,40.42),p1:point(0,50.56,45.8),width:0.18,height:0.12,mat:.dark))
+        // The same facing rises behind the open guard to the window sill.
+        panel(-5.6,5.6,43.86,45.5,31.37,31.46,.bayTrim)
+        panel(-5.4,5.4,45.48,45.55,31.4,31.6,.pierFrame)
+        panel(-4.9,4.9,45.5,50.4,31.37,31.43,.darkGlass)
+        beams.append(Beam(p0:point(0,50.55,31.4),p1:point(0,50.56,45.8),width:0.18,height:0.12,mat:.dark))
+        // The triangular head follows the returns up to a level ridge.
+        // Three horizontal lights cross the two nested frames.
+        let slope:Float = 6.17/7.91
+        func half(_ h:Float,_ inset:Float) -> Float { (50.63-h)*slope-inset }
         for side:Float in [-1,1] {
-            beams.append(Beam(p0:point(0,47.46,41.3),p1:point(side*4.66,43.47,41.3),width:0.23,height:0.22,mat:.pierFrame))
-            beams.append(Beam(p0:point(0,47.12,41.17),p1:point(side*4.18,43.61,41.17),width:0.105,height:0.13,mat:.steel))
+            beams.append(Beam(p0:point(0,50.44,31.8),p1:point(side*half(45.55,0.146),45.55,31.8),width:0.23,height:0.22,mat:.pierFrame))
+            beams.append(Beam(p0:point(0,50.12,31.67),p1:point(side*half(45.55,0.4),45.55,31.67),width:0.105,height:0.13,mat:.steel))
             for k in 1...2 {
-                let u = side*Float(k)*1.36
-                panel(u-0.048,u+0.048,43.57,47.12-abs(u)*0.84,41.19,41.29,.pierFrame)
+                let u = Float(k)*pitch
+                panel(side*u-0.048,side*u+0.048,45.55,50.63-(u+0.4)/slope,31.69,31.79,.pierFrame)
             }
         }
-        panel(-0.073,0.073,43.6,47.42,41.19,41.29,.pierFrame)
-        for h:Float in [44.39,45.3,46.21] {
-            let w = (47.13-h)*1.19
-            panel(-w,w,h,h+0.084,41.22,41.32,.pierFrame)
-        }
-        if station {
-            panel(-0.91,-0.84,43.64,44.94,41.29,41.36,.steel)
-            panel(-0.91,0,44.87,44.94,41.29,41.36,.steel)
-        }
-        // The upper window sits behind the top rail in the deep recess.
-        panel(-4.53,4.53,43.52,48.1,40.87,40.93,.dark)
-        // On the station face the folded skirt replaces the glazing beads.
-        if !station {
-            panel(-4.68,4.68,42.96,43.08,41.01,41.19,.steel)
-            for j in -3...3 {
-                let x = Float(j)*1.42
-                panel(x-0.044,x+0.044,41.87,42.95,40.96,41.03,.pierFrame)
-            }
+        panel(-0.073,0.073,45.55,50.05,31.69,31.79,.pierFrame)
+        for h:Float in [46.41,47.2,48.63] {
+            let w = half(h,0.34)
+            panel(-w,w,h,h+0.084,31.72,31.82,.pierFrame)
         }
     }
 
@@ -7866,7 +7928,7 @@ extension World {
         for i in corners.indices {
             let a = corners[i], b = corners[(i+1)%4]
             let v = a / 6, u = b / 6
-            let end = v*34.5, wing = end + u*11.45
+            let end = v*29.1, wing = end + u*11.45
             let inner = (u+v)*11.45
             prism([a,end,wing,inner,(a+b)*0.5],33.52,33.64,.soffitSheet,solid:false)
             seam(a,b,0.17,.pierFrame)
@@ -7903,7 +7965,7 @@ extension World {
                     channel(v*11.45+offset*r,end+offset*r,0.042,0.065,33.36,.shellMetal)
                 }
                 channel(end-v*0.17,end-v*0.17+offset*11.14,0.23,0.13,33.42,.pierFrame)
-                for k in 0..<8 {
+                for k in 0..<6 {
                     let station = v*(12.825+2.85*Float(k))
                     channel(station+offset*11.18,station+offset*11.38,0.044,0.05,33.35,.steel)
                 }
@@ -8525,13 +8587,13 @@ extension World {
                 if i % 2 == 0 { box(-w, w, low, high, a, b, mat, solid: false) }
                 else { box(a, b, low, high, -w, w, mat, solid: false) }
             }
-            band(11.9, 6.9, 33.65, 34.38, 31.2, .titanium)
-            band(11.7, 0.25, 33.58, 35.17, 34.55, i == 0 ? .stationFascia : .steel)
-            band(11.7, 0.32, 33.45, 33.59, 34.55, .dark)
-            band(11.7, 0.32, 35.17, 35.29, 34.55, .rail)
+            band(11.9, 1.4, 33.65, 34.38, 28.45, .titanium)
+            band(11.7, 0.25, 33.58, 35.64, 29.05, i == 0 ? .stationFascia : .steel)
+            band(11.7, 0.32, 33.45, 33.59, 29.05, .dark)
+            band(11.7, 0.32, 35.64, 35.76, 29.05, .rail)
             // A second skin in front of the recessed conference windows.
             // The wide V is visible through the grid of external mullions.
-            let bayDepth:Float = 34.08
+            let bayDepth:Float = 28.58
             band(8.68,0.1,35.16,40.12,bayDepth,.towerBay)
             // Closely spaced outer bars in front of the two side returns.
             // The waterfront photo shows fourteen divisions between jambs.
@@ -8539,7 +8601,7 @@ extension World {
             let limit = i == 0 ? 5 : 7
             for k in -limit...limit {
                 let t = Float(k)*pitch
-                let depth:Float = abs(t) > 8.68 ? 34.84 : bayDepth+0.095
+                let depth:Float = abs(t) > 8.68 ? 29.34 : bayDepth+0.095
                 let v = i < 2 ? -depth : depth
                 let x = i.isMultiple(of:2) ? t : v, z = i.isMultiple(of:2) ? v : t
                 box(x-0.048,x+0.048,35.16,40.12,z-0.048,z+0.048,.pierFrame,solid:false)
@@ -8552,21 +8614,7 @@ extension World {
                     let v = i < 2 ? -depth : depth
                     return i.isMultiple(of:2) ? V3(u*side,y,v) : V3(v,y,u*side)
                 }
-                beams.append(Beam(p0:point(0.12,35.32,33.56),p1:point(4.54,39.54,33.56),width:0.46,height:i == 0 ? 0.89 : 0.74,mat:i == 0 ? .towerBrace : .truss))
-            }
-            band(11.3, 0.16, 35.15, 40.12, 29, i == 3 ? .darkGlass : .clearPane)
-            band(10.6, 0.25, 38.75, 38.9, 29.28, .rail)
-            band(8.3, 1.1, 39.78, 40.15, 30.1, .steel)
-            band(5.5, 0.18, 43.55, 52.5, 37.8, .darkGlass)
-            for k in 0...5 {
-                let y = 43.54 + Float(k)*1.4
-                band(max(0.7,5.4-Float(k)*0.88),0.19,y,y+0.09,38,.steel)
-            }
-            for k in -5...5 {
-                let u = Float(k) * 1.85
-                let v: Float = i < 2 ? -29.2 : 29.2
-                let x = i % 2 == 0 ? u : v, z = i % 2 == 0 ? v : u
-                box(x - 0.05, x + 0.05, 35.15, 40.15, z - 0.05, z + 0.05, .rail, solid: false)
+                beams.append(Beam(p0:point(0.12,35.32,28.27),p1:point(4.54,39.54,28.27),width:0.46,height:i == 0 ? 0.89 : 0.74,mat:i == 0 ? .towerBrace : .truss))
             }
         }
         // The full terrace reaches the drip edge, but the concrete body
@@ -8598,12 +8646,14 @@ extension World {
                         (i == 1 && abs(a.x + 39.7) < 0.01 && abs(b.x + 39.7) < 0.01))
                     let sixthWindow = y0 == f6 && ((abs(a.y) == 27.9 && a.y == b.y) || (a.x == -27.9 && b.x == a.x))
                     let roomPane = sixthWindow && a.y == b.y
-                    wall(a, b, y0, y1, roomPane ? .sixthPane : (meetingWindow || sixthWindow ? .clearPane : .glass), doors: doors)
+                    // Keep the side glazing behind the inclined cladding returns.
+                    let recess = line.count == 6 && (j == 1 || j == 3)
+                    wall(a, b, y0, y1, roomPane ? .sixthPane : (meetingWindow || sixthWindow ? .clearPane : .glass), doors: doors, t: recess ? 0.16 : 0.5)
                 }
             }
         }
-        ring(f6, f6 + 5, [P2(-34.5, 34.5), P2(-8.7, 34.5), P2(-8.7, 27.9), P2(8.7, 27.9), P2(8.7, 34.5), P2(34.5, 34.5)])
-        ring(f7, f8, [P2(-40.6, 40.6), P2(-2.7, 40.6), P2(-2.7, 37.5), P2(2.7, 37.5), P2(2.7, 40.6), P2(40.6, 40.6)])
+        ring(f6, f6 + 5, [P2(-34.5, 34.5), P2(-11, 34.5), P2(-11, 27.9), P2(11, 27.9), P2(11, 34.5), P2(34.5, 34.5)])
+        ring(f7, f8, [P2(-40.6, 40.6), P2(-5.65, 40.6), P2(-5.65, 31.1), P2(5.65, 31.1), P2(5.65, 40.6), P2(40.6, 40.6)])
         ring(f8, roof, [P2(-31, 31), P2(-14.7, 31)])
         ring(f8, roof, [P2(-14.7, 31), P2(-5.3, 39.7), P2(5.3, 39.7), P2(14.7, 31), P2(31, 31)])
         for i in 0..<4 {
@@ -8614,9 +8664,10 @@ extension World {
 
         let hall = pts(-18.3, -10, -10.3, -18, 10.5, -18, 18.5, -10, 18.5, 10, 10.5, 18, -10.3, 18, -18.3, 10)
         func notches(_ w: Float, _ a: Float, _ b: Float) -> [[Float]] { [[-w, w, a, b], [-w, w, -b, -a], [a, b, -w, w], [-b, -a, -w, w]] }
-        slab(-34.5, 34.5, -34.5, 34.5, holes: shafts + notches(8.7, 27.9, 34.5), y: f6, top: .carpet)
-        slab(-34.5, 34.5, -34.5, 34.5, holes: shafts + [[23.8, 26.8, -12, 4]] + notches(8.7, 27.9, 34.5), y: f6 + 5, top: .slab)
-        slab(-40.6, 40.6, -40.6, 40.6, holes: shafts + [[23.8, 26.8, -12, 10.5]] + notches(2.7, 37.5, 40.6), y: f7, top: .carpet)
+        slab(-34.5, 34.5, -34.5, 34.5, holes: shafts + notches(11.42, 27.9, 34.5), y: f6, top: .carpet)
+        slab(-34.5, 34.5, -34.5, 34.5, holes: shafts + [[23.8, 26.8, -12, 4]] + notches(11.42, 27.9, 34.5), y: f6 + 5, top: .slab)
+        let soffits: [[Float]] = [[-5.6, 5.6, 29, 31.2], [-5.6, 5.6, -31.2, -29], [-31.2, -29, -5.6, 5.6]]
+        slab(-40.6, 40.6, -40.6, 40.6, holes: shafts + [[23.8, 26.8, -12, 10.5]] + notches(5.9, 31.2, 31.8) + notches(6.16, 31.8, 40.6) + soffits, y: f7, top: .carpet)
         slab(-31, 31, -31, 31, holes: shafts + [[-18.3, 18.5, -18, 18]], y: f8, top: .carpet)
         for corner in [pts(-18.3, -18, -10.3, -18, -18.3, -10), pts(18.5, -18, 10.5, -18, 18.5, -10),
                        pts(18.5, 18, 10.5, 18, 18.5, 10), pts(-18.3, 18, -10.3, 18, -18.3, 10)] {
@@ -8632,7 +8683,12 @@ extension World {
         func lights(_ x0: Float, _ x1: Float, _ z0: Float, _ z1: Float, _ y: Float) {
             for x in stride(from: x0 + 3, through: x1 - 3, by: 6.5) {
                 let limit: Float = y == c6 && abs(x) < 9.2 ? 27.3 : 100
-                box(x - 0.4, x + 0.4, y - 0.06, y - 0.02, max(z0 + 1.5, -limit), min(z1 - 1.5, limit), .light, solid: false)
+                // Leave the lounge ceiling dark behind the waterfront window.
+                let window: Float = y == c6 && x < -20 ? 11 : 0
+                for side: Float in window > 0 ? [-1, 1] : [0] {
+                    box(x - 0.4, x + 0.4, y - 0.06, y - 0.02, side > 0 ? window : max(z0 + 1.5, -limit),
+                        side < 0 ? -window : min(z1 - 1.5, limit), .light, solid: false)
+                }
             }
         }
         func door(_ c: Float, _ w: Float = 1.8) -> Door { Door(c, w, 2.6) }
@@ -12120,7 +12176,7 @@ extension World {
 
         connectingBridge()
 
-        sign("TOKYO BIG SIGHT", 0.8, 34.38, -34.69, yaw: north, width: 21.8)
+        sign("TOKYO BIG SIGHT", 0.8, 34.61, -29.19, yaw: north, width: 21.8)
         sign("西展示棟  West Halls 1–4  ↑", 62.7, d + 4.4, 21.1, yaw: north, width: 8)
         sign("レストラン街  Restaurant Street 1F", 138.8, 3.2, -29.9, yaw: north, width: 12)
 
@@ -12150,7 +12206,7 @@ extension World {
         func room(_ n: Int, _ a: Float, _ b: Float, _ lo: Float, _ hi: Float) {
             let outline = rect(a,b,lo,hi)
             area("Conference Room \(n)", "会議室 \(n)", 0, outline, .tower)
-            overlay(outline, n < 103 ? .taupeCarpet : .roomCarpet, y: 0.06, t: 0.02)
+            overlay(outline, n < 103 ? .roomOlive : .roomUmber, y: 0.06, t: 0.02)
             overlay(outline, .ceiling, y: n < 103 ? 4.2 : 2.5, t: 0.12)
         }
         // Lightweight folding tables with tubular legs. The normal points toward the seated side.
@@ -12210,6 +12266,9 @@ extension World {
                 sign("会議室 \(n)",x,2.94,-4.63,yaw:north,width:2.44)
                 for s: Float in [-1,1] { part(x+s*0.91,-4.51,0.075,0.27,0.08,2.43,.steel) }
             }
+            wallX(z:-4.388,cx-8.18,cx+8.18,0.08,4.18,.roomCream,doors:[Door(cx-6.42,1.76,2.34),Door(cx+6.42,1.76,2.34)].filter { abs($0.center-entries[0])<0.6 || abs($0.center-entries[1])<0.6 || abs($0.center-entries[2])<0.6 || abs($0.center-entries[3])<0.6 },t:0.02)
+            wallX(z:5.188,cx-8.18,cx+8.18,0.08,4.18,.roomCream,doors:[Door(78+side*1.38,1.1,2.07)],t:0.02)
+            for x in [cx-8.17,cx+8.17] { part(x,0.4,0.02,9.56,0.08,4.18,.roomCream) }
             part(78 + side*0.22,0.4,0.17,3.86,3.41,3.54,.steel)
             part(78 + side*0.23,0.4,0.045,3.6,0.71,3.41,.ceiling)
             part(78 + side*0.23,0.4,0.065,3.62,0.67,0.71,.dark)
@@ -12254,6 +12313,13 @@ extension World {
         wallZ(x:52.32,0,4.7,0,2.6,.wallPanel,doors:[Door(0.85,1.18,2.2)],t:0.16)
         wallZ(x:59.48,0,10.38,0,4.4,.wallPanel,t:0.16)
         wallZ(x:58.78,4.8,10.38,0,2.6,.wallPanel,t:0.16)
+        // Cream plaster on the fixed walls. The folding partition stays gray.
+        wallX(z:0.012,52.41,59.39,0.08,2.5,.roomCream,t:0.02)
+        wallZ(x:59.388,0.01,4.69,0.08,2.5,.roomCream,t:0.02)
+        wallZ(x:52.412,0.01,4.69,0.08,2.5,.roomCream,doors:[Door(0.85,1.18,2.12)],t:0.02)
+        wallX(z:10.288,50.01,58.69,0.08,2.5,.roomCream,doors:[Door(57.66,1.14,2.06)],t:0.02)
+        wallZ(x:58.688,4.81,10.29,0.08,2.5,.roomCream,t:0.02)
+        wallZ(x:50.012,4.81,10.29,0.08,2.5,.roomCream,t:0.02)
         sign("会議室 103・104",49.81,2.7,2,yaw:west,width:2.7)
         sign("103",52.21,2.34,0.85,yaw:west,width:0.75)
         sign("104",51.38,2.31,4.66,yaw:north,width:0.75)
@@ -12522,10 +12588,10 @@ extension World {
     private func buildReception() {
         let d = World.deck
         let c = d - 0.8
-        overlay(rect(48, 95, -26, -4.5), .carpet, y: 0.061, t: 0.02)
+        overlay(rect(48, 95, -26, -4.5), .foyerGold, y: 0.061, t: 0.02)
         overlay(rect(61, 95, -4.5, 8), .carpet)
         wallZ(x: 48, -26, -4.5, 0, c, .glass, doors: [Door(-12, 6, 3.2)])
-        wallX(z: -26, 48, 61, 0, c, .wallPanel)
+        wallX(z: -26, 48, 61, 0, c, .foyerStone)
         foyerRooms()
         // Shallow bowed wall between the foyer and the east service core.
         func foyerArc(_ index: Int) -> P2 {
@@ -12534,13 +12600,30 @@ extension World {
         }
         for i in 0..<24 {
             let a = foyerArc(i), b = foyerArc(i+1)
-            wall(a,b,0,c,.slatWood,t:0.18)
-            wall(a,b,0.08,0.24,.steel,t:0.22)
+            wall(a,b,0,c,.foyerStone,t:0.18)
+            wall(a,b,0.08,0.3,.dark,t:0.22)
             wall(a,b,c-0.31,c-0.26,.light,t:0.22)
         }
         columns(xs: [69.55,78,86.45], zs: [-21.45,-15.8], 0, c, size: 0.82)
-        for x in stride(from: Float(52), through: 92, by: 8) {
-            box(x - 0.4, x + 0.4, c - 0.06, c - 0.02, -24, -6, .light, solid: false)
+        for x:Float in [69.55,78,86.45] {
+            for z:Float in [-21.45,-15.8] { box(x-0.43,x+0.43,0.08,c-0.05,z-0.43,z+0.43,.foyerStone,solid:false) }
+        }
+        // Cream ceiling folded into square bays. A triangular lamp niche
+        // sits on each side of a bay corner in the venue panorama.
+        for (a,b,f,k) in [(Float(48),Float(95),Float(-26),Float(-19.8)),(48,95,-16.8,-4.5),(48,50.5,-19.8,-16.8),(60.9,95,-19.8,-16.8)] {
+            box(a,b,c-0.05,c-0.02,f,k,.roomCream,solid:false)
+        }
+        let stoneFront = [(Float(61.05),Float(62.36)),(64.14,75.21),(76.99,79.01),(80.79,91.86),(93.64,94.6)]
+        for (a,b) in stoneFront { box(a,b,0.08,2.45,-4.63,-4.605,.foyerStone,solid:false) }
+        box(61.05,94.6,2.45,c-0.05,-4.63,-4.605,.foyerStone,solid:false)
+        for i in 0..<11 {
+            let x = 50.1+Float(i)*4.2
+            box(x-0.012,x+0.012,c-0.056,c-0.05,-26,-4.5,.steel,solid:false)
+            for z:Float in [-23.7,-14.5,-9.9,-5.7] where x<94 {
+                for s:Float in [-1,1] {
+                    prism(Poly.normalized([P2(x+s*0.08,z-0.55),P2(x+s*0.08,z+0.55),P2(x+s*0.72,z)]),c-0.09,c-0.045,.light,solid:false)
+                }
+            }
         }
         escalator(from: P2(50.5, -18.3), to: P2(60.9, -18.3), y0: 0, y1: d)
         wallX(z: -19.8, 50.5, 60.9, d, d + 1.1, .glass, t: 0.08)
@@ -20670,43 +20753,65 @@ extension World {
             let openings = SouthGarage.connections.contains(i)
             // Beyond the link the projecting planters sit in front of
             // open parking bays. Preserve the full safety screen footprint.
-            wallZ(x:-91.91,397,411.6,y,top,.louvre,doors:openings ? [Door(SouthGarage.portalZ,4*SouthGarage.leaf,2.24)] : [],t:0.18)
-            solids.append(Solid(pts:rect(-92,-91.82,411.6,429),y0:y,y1:top))
+            wallZ(x:-91.91,397,407.3,y,top,.louvre,doors:openings ? [Door(SouthGarage.portalZ,4*SouthGarage.leaf,2.24)] : [],t:0.18)
+            // A plain wall separates the link from the open stair landings.
+            let storey = i==7 ? y+1.84 : floors[i+1]
+            solids.append(Solid(pts:rect(-92,-91.82,407.3,429),y0:y,y1:top))
+            let landing:Float = 410.6, start = SouthGarage.planters
+            let open = i>0 && i<7
+            box(-92.12,-91.82,y,storey,407.3,open ? landing : start,.wallPanel,solid:false)
+            if open {
+                box(-92.32,-91.82,y-0.3,y+0.12,landing,start,.wallPanel,solid:false)
+                box(-92.12,-91.82,y+2.35,storey-0.3,landing,start,.wallPanel,solid:false)
+                for h:Float in [0.6,1.12] { box(-92.05,-92.01,y+h,y+h+0.04,landing,start,.rail,solid:false) }
+                box(-92.14,-91.8,y+0.12,y+2.35,411.9,412.06,.wallPanel,solid:false)
+                box(-91.16,-91.02,y,storey-0.8,407.3,start,.pierFrame)
+                box(-91.02,-90.99,y,storey-0.8,407.2,start,.wallPanel,solid:false)
+                box(-91.82,-91.02,y,storey-0.8,407.2,407.32,.wallPanel)
+            }
             let guardTop = y+(i==0 ? 0.24 : 1.07)
-            box(-92,-91.82,y,guardTop,411.6,429,.pierFrame,solid:false)
+            box(-92,-91.82,y,guardTop,start,429,.pierFrame,solid:false)
+            let gap = SouthGarage.moduleGap
+            if i>0 { box(-92.16,-91.99,y,storey,gap.lowerBound,gap.upperBound,.pierFrame,solid:false) }
             if i<7 {
-                box(-92,-91.82,top-0.29,top,411.6,429,.pierFrame,solid:false)
-                for j in 0...8 {
-                    let z = 411.6+Float(j)*2.175
-                    let r:Float = j%4==0 ? 0.165 : 0.042
-                    box(-92.065,-91.83,guardTop,top-0.29,z-r,z+r,.steel,solid:false)
+                box(-92,-91.82,y+(i==0 ? 3.1 : 1.95),storey,start,429,.wallPanel,solid:false)
+                for j in 0...7 {
+                    let z = start+Float(j)*(429-start)/7
+                    box(-92.065,-91.83,guardTop,top-0.29,z-0.042,z+0.042,.steel,solid:false)
                 }
                 for h:Float in [1.17,1.37] {
-                    box(-92.034,-91.974,y+h,y+h+0.048,411.6,429,.steel,solid:false)
+                    box(-92.034,-91.974,y+h,y+h+0.048,start,429,.steel,solid:false)
                 }
             }
             wallZ(x:-5.09,397,429,y,top,.louvre,doors:i==0 ? [Door(405,11.4,4.2)] : [],t:0.18)
             for z:Float in [397.1,428.9] {
                 box(-92,-5,y,min(top,y+1.17),z-0.1,z+0.1,z>420 ? .pierFrame : .louvre)
                 if i<7 {
-                    box(-92,-5,top-0.38,top,z-0.1,z+0.1,z>420 ? .pierFrame : .louvre)
+                    box(-92,-5,z>420 && i>0 ? y+1.95 : top-0.38,top,z-0.1,z+0.1,z>420 ? .wallPanel : .louvre)
                     box(-92,-5,y+1.28,y+1.35,z-0.04,z+0.04,.rail,solid:false)
                 }
             }
             if i>0 {
-                for x:Float in [-92,-5] {
-                    box(x-0.24,x+0.24,y-0.82,y+0.08,397,429,.steel,solid:false)
+                box(-5.24,-4.76,y-0.82,y+0.08,397,429,.steel,solid:false)
+                let gap = SouthGarage.moduleGap
+                for (a,b) in [(397,407.3),(SouthGarage.planters,gap.lowerBound),(gap.upperBound,429)] {
+                    box(-92.24,-91.76,y-0.82,y+0.08,a,b,.steel,solid:false)
                 }
             }
         }
+        for j in 0..<5 {
+            let h = roof+1.27+Float(j)*0.125
+            box(-92,-91.85,h,h+0.05,397,407.3,.steel,solid:false)
+        }
+        box(-92.6,-91.4,roof+1.76,roof+1.92,397,SouthGarage.planters,.canopy,solid:false)
         for bay in 0..<10 {
             for post in 1...3 {
                 let x = -92+Float(bay)*8.7+Float(post)*2.175
-                box(x-0.045,x+0.045,0,roof+1.22,429.025,429.14,.steel,solid:false)
+                box(x-0.045,x+0.045,0,roof+1.76,429.025,429.14,.steel,solid:false)
             }
         }
         for x in stride(from:Float(-92),through:-5,by:8.7) {
-            box(x-0.23,x+0.23,0,roof+1.22,428.92,429.21,.wallPanel)
+            box(x-0.23,x+0.23,0,roof+1.76,428.92,429.21,.wallPanel)
         }
         for i in SouthGarage.connections {
             let y = floors[i], z = SouthGarage.portalZ
@@ -21023,21 +21128,21 @@ extension World {
             wall(p,q,0.44,h,.clippedHedge,t:1.46)
             hedges.append((p,q,h))
         }
-        planting(-128.2,209,216.75,0.88)
-        planting(-126.65,210,216.1,1.02)
+        quayHedge(-127.42,209,216.75,0.98,1.62)
         planting(-125.2,220,229.8,0.86)
         planting(-123.5,222,233.2,1.14)
         planting(-124.8,243,251,1.31)
         for (a,b) in [(Float(206),Float(236.7)),(241.4,258)] {
             box(-121.52,-118.26,0.07,1.48,a,b,.concrete)
             box(-121.58,-118.21,1.48,1.56,a,b,.path,solid:false)
-            planting(-119.41,a+0.16,b-0.16,2.49)
+            box(-121.08,-118.36,1.56,1.62,a+0.1,b-0.1,.planterSoil,solid:false)
+            solids.append(Solid(pts:rect(-120.9,-118.3,a,b),y0:1.56,y1:3))
+            for (i,z) in stride(from:a+0.9,through:b-0.7,by:1.24).enumerated() {
+                evergreens.append((V3(i%2==0 ? -120.05 : -119.2,1.56,z),0.98+0.12*sin(z*1.9),1.42+0.34*sin(z*2.3)))
+            }
             for i in 0..<Int((b-a)/2) {
                 let z = a+Float(i)*2
                 box(-121.56,-121.52,0.1,1.48,z,z+0.025,.dark,solid:false)
-            }
-            for z in stride(from:a+1,through:b-1,by:4.7) {
-                plazaTrees.append(V3(-119.89,1.56,z))
             }
             for j in 0..<4 {
                 let y = Float(j)*0.18+1.64
@@ -21049,9 +21154,10 @@ extension World {
                 box(-121.2,-121.09,1.56,2.36,z-0.058,z+0.058,.dark,solid:false)
             }
         }
-        for p in [P2(-126.8,213.8),P2(-123.5,224.1),P2(-125.2,230.1),P2(-124.8,245)] {
-            plazaTrees.append(V3(p.x,0.47,p.y))
-        }
+        // One broad evergreen stands ahead of the retaining wall in the
+        // venue photograph. The planting south of the crossing stays low.
+        evergreens.append((V3(-123.5,0.47,224.1),1.72,4.1))
+        evergreens.append((V3(-124.8,0.47,247),1.2,2.3))
     }
 
     // Register the 1F plan's straight quay with the turning circle and
@@ -21113,16 +21219,6 @@ extension World {
         bed(pts(-120.2,132,-118.2,132,-118.2,208,-129.9,208))
         bed(pts(-132.6,255,-132.6,368,-129.4,368,-123.6,255))
         bed(pts(-120.5,263,-126.1,368,-118.1,368,-118.1,263))
-        for i in 0..<10 {
-            let z:Float = 130+Float(i)*7.7
-            trees.append(P2(-131+max(0,3-Float(i)*0.53),z))
-            trees.append(P2(-119.3,z+1.4))
-        }
-        for i in 0..<14 {
-            let z:Float = 259+Float(i)*7.9
-            trees.append(P2(-128.1-Float(i)*0.21,z))
-            trees.append(P2(-119.5,z+2))
-        }
         for z in stride(from:Float(112),through:398,by:22) {
             if z == 222 { continue } // Keep the timber terrace clear.
             columns(xs:[-132.92],zs:[z],0,4.66,size:0.12,round:true,mat:.dark)
@@ -25282,7 +25378,7 @@ extension World {
             Teleport(name: "East Hall 8", pos: V3(559, 0, 60), yaw: -0.55, pitch: 0.13),
             Teleport(name: "Conference Room 703", pos: V3(37.62, 43.55, 31.93), yaw: .pi / 2, pitch: 0.06),
             Teleport(name: "Speaker Room 7-5", pos: V3(-28.55, 43.55, 15.9), yaw: .pi / 2),
-            Teleport(name: "Cloakroom 7F", pos: V3(35.71, 43.55, -5.73), yaw: 0.36, pitch: 0.24),
+            Teleport(name: "Cloakroom 7F", pos: V3(31.5, 43.55, -6.9), yaw: -0.55, pitch: 0.24),
             Teleport(name: "Conference Room 802", pos: V3(-3.68, 52.6, 31.04), yaw: -2.17, pitch: -0.1),
             Teleport(name: "Reception Room 805", pos: V3(-30.3, 52.6, 2.27), yaw: .pi / 2, pitch: -0.15),
             Teleport(name: "Conference Room 605", pos: V3(1.62, 35.15, -11.91), yaw: -2.04, pitch: -0.09),
