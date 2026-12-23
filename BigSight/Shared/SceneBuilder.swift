@@ -5381,7 +5381,7 @@ enum SceneBuilder {
             float3 p = (scn_frame.inverseViewTransform*float4(_surface.position,1.0)).xyz;
             float x = abs(p.x-0.8);
             float edge = 1.0-smoothstep(7.2,11.5,x);
-            float shelf = 1.0-smoothstep(34.48,35.27,p.y);
+            float shelf = 1.0-smoothstep(34.9,35.74,p.y);
             float panel = fract(sin(floor((p.x-0.8)/1.51)*31.13)*917.4);
             float shade = (0.34+0.66*edge)*(0.36+0.64*shelf)*(0.94+0.1*panel);
             _surface.diffuse.rgb *= shade;
@@ -5423,23 +5423,23 @@ enum SceneBuilder {
             float2 p = abs(pos.xz-float2(0.8,0.0));
             float opening = 5.1-min(p.x,p.y)-0.83*(pos.y-35.16);
             float sky = smoothstep(-0.2,0.2,opening);
-            float waterfront = smoothstep(30.0,33.0,p.x)*(1.0-step(0.8,pos.x));
-            float station = 1.0-step(-30.0,pos.z);
+            float waterfront = smoothstep(27.0,28.4,p.x)*(1.0-step(0.8,pos.x));
+            float station = (1.0-step(-28.3,pos.z))*(1.0-step(41.0,pos.y));
             float3 observer = scn_frame.inverseViewTransform[3].xyz;
-            if (observer.y>35.1 && observer.y<39.5 && abs(observer.z)>19.0 &&
-                abs(observer.z)<27.65 && observer.z*pos.z>0.0 && p.y>33.9 && abs(observer.x-0.8)<14.6) {
+            if (observer.y>35.1 && observer.y<39.5 && pos.y<41.0 &&
+                max(abs(observer.x-0.8),abs(observer.z))<27.65) {
                 _surface.diffuse.a = 0.035;
                 _surface.emission.rgb = float3(0.008,0.012,0.016);
             } else if (station>0.5) {
                 // Project the reflected ray onto the mouth of the triangular fold.
                 // Only the slice below the projecting lamp shelf can see the sky.
                 float3 ray = pos-scn_frame.inverseViewTransform[3].xyz;
-                float travel = 6.81/max(0.2,ray.z);
+                float travel = 4.04/max(0.2,ray.z);
                 float2 hit = float2(pos.x-0.8,pos.y)+travel*ray.xy;
                 // The shelf and the two inclined cheeks clip the reflection.
                 // The upper strip catches pale light from the shelf lip.
                 float aperture = (50.61-hit.y)*(15.8/23.31)-abs(hit.x);
-                float head = 41.94-hit.y;
+                float head = 42.95-hit.y;
                 float openSky = smoothstep(-0.16,0.19,aperture)*smoothstep(-0.12,0.14,head);
                 float cell = floor((pos.x-0.8)/1.68)+floor((pos.y-35.32)/1.54)*11.0;
                 // The low glazing sees the sky through the fold. Near the
@@ -5457,7 +5457,7 @@ enum SceneBuilder {
                 _surface.roughness = 0.34;
                 _surface.emission.rgb += tint*mix(float3(0.008,0.016,0.015)*shade,skyColor,openSky*stationReflection);
             } else {
-                _surface.diffuse.a = 0.50+0.07*sky+0.10*waterfront;
+                _surface.diffuse.a = 0.50+0.07*sky+(0.10+0.25*step(30.0,abs(observer.x-0.8)))*waterfront;
                 _surface.emission.rgb += float3(0.008,0.022,0.048)*sky;
             }
             """]
@@ -5974,11 +5974,6 @@ enum SceneBuilder {
                     _surface.diffuse.rgb = float3(0.09,0.095,0.10);
                     _surface.diffuse.a = 0.18+0.16*hood+0.23*oblique;
                     _surface.emission.rgb += float3(0.046,0.057,0.072)*oblique*(1.0-hood);
-                }
-                if (abs(abs(p.z)-29.0)<0.09 && p.y>35.14 && p.y<40.13 && abs(p.x-0.8)<11.31 &&
-                    camera.y>35.1 && camera.y<39.5 && abs(camera.z)>19.0 && abs(camera.z)<27.65 &&
-                    camera.z*p.z>0.0 && abs(camera.x-0.8)<14.6) {
-                    _surface.diffuse.a = 0.025;
                 }
                 bool upperPane = abs(p.z-73.5)<0.08 && p.y>5.58 && p.y<12.48 && p.x<21.5;
                 bool lowerPane = abs(p.z-74.02)<0.08 && p.y<4.81 && p.x<(-4.3);

@@ -1020,7 +1020,7 @@ final class MeshBuilder {
             // The 6F window is recessed much farther than the 7F gallery.
             // Step the return inside the floor slab so the outer sheets
             // cannot slice through the occupied gallery at walking height.
-            let split:Float = 43.18
+            let split:Float = 42.72
             let middle = b + (t-b)*(split-y0)/(y1-y0)
             func cheeks(_ low:Float,_ high:Float,_ bottom:Float,_ top:Float,_ depth:Float) {
                 let inner = depth-23.5
@@ -1030,19 +1030,15 @@ final class MeshBuilder {
                      point(inner,-top,high),point(inner,-bottom,low))
             }
             cheeks(y0,split,b,middle,back)
-            // Fold the upper returns back from the mouth of the aperture,
-            // not from the roof lip. Join both halves on a recessed ridge.
-            // Each outer edge lies on the diagonal crease at the front.
+            // Run the upper returns straight back from the mouth to the
+            // window, where they meet on a level ridge.
             for across in [false,true] {
                 func bay(_ u:Float,_ h:Float,_ r:Float) -> V3 {
                     V3(axisX+sx*(across ? r : u),h,axisZ+sz*(across ? u : r))
                 }
-                let tip = bay(0,50.63,45.8)
-                let ridge = bay(0,47.65,40.42)
-                let shoulder = bay(23.5-middle,split,40.42)
-                let edge = bay(23.5-middle,split,23.5+middle)
-                tri(tip,ridge,shoulder)
-                tri(tip,shoulder,edge)
+                let mouth = 23.5-middle
+                quad(bay(0,50.63,45.8),bay(0,50.63,31.3),
+                     bay(mouth,split,31.3),bay(mouth,split,23.5+middle))
             }
         }
         if outerOnly && cx > 0 && cz < 0 {

@@ -1681,5 +1681,25 @@
     "pitch": 0.1,
     "fov": 60,
     "closed": false
+  },
+  "tower-photo-08": {
+    "x": 0.56,
+    "y": 8.115,
+    "z": -117.665,
+    "yaw": 3.14259,
+    "pitch": 0.3696,
+    "fov": 41.35,
+    "closed": false,
+    "near": 60
+  },
+  "tower-photo-10": {
+    "x": -34.676,
+    "y": 7.957,
+    "z": -113.93,
+    "yaw": 3.50909,
+    "pitch": 0.3263,
+    "fov": 40.31,
+    "closed": false,
+    "near": 60
   }
 }

@@ -5,6 +5,7 @@ import SceneKit
 struct Pose: Codable {
     let x,y,z,yaw,pitch,fov: Float
     let closed: Bool
+    var near: Double?
 }
 // OUT POSES --worker accepts one JSON Request per line, until EOF or quit.
 // The caller starts a fresh process whenever the binary or context changes.
@@ -126,6 +127,7 @@ let shades = scene.rootNode.childNode(withName:"Galleria roof shades",recursivel
 let baselineClosed = world.westShuttersClosed
 let baselineCamera = cam.simdTransform
 let baselineFOV = cam.camera?.fieldOfView ?? 60
+let baselineNear = cam.camera?.zNear ?? 0.2
 func setShutters(_ closed:Bool) {
     guard closed != world.westShuttersClosed else { return }
     check(world.setWestShutters(closed:closed,player:V3(8.3,0,160)), "Set West shutters")
@@ -140,6 +142,7 @@ func resetScene() {
     setShutters(baselineClosed)
     cam.simdTransform = baselineCamera
     cam.camera?.fieldOfView = baselineFOV
+    cam.camera?.zNear = baselineNear
     syncDoors()
 }
 func render(_ request:Request) throws {
@@ -181,6 +184,7 @@ func render(_ request:Request) throws {
             cam.simdPosition = V3(pose.x,pose.y,pose.z)
             cam.simdEulerAngles = V3(pose.pitch,pose.yaw,0)
             cam.camera?.fieldOfView = CGFloat(pose.fov)
+            cam.camera?.zNear = pose.near ?? baselineNear
             syncDoors()
             let size = CGSize(width:name=="hall-atrium-photo40" ? 1200 : 1280,height:800)
             let snapshot = now()

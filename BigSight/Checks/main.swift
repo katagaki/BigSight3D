@@ -2746,8 +2746,11 @@ do {
     let ducts = world.beams.filter { $0.mat == .galleryDuct }
     verify(sleeves.count == ducts.count+2 && sleeves.allSatisfy { $0.p0.y>9.8 && $0.p1.y<10.1 },
            "Galleria duct end and joint sleeves "+String(sleeves.count))
-    let apron = world.prisms.filter { $0.mat == .bayTrim && $0.y0 == 43.56 && $0.y1 == 44.54 }
-    verify(apron.count == 6,"Station gallery six apron panels")
+    func gratings(_ y:Float,_ near:Float) -> Int {
+        world.prisms.filter { $0.mat == .steel && abs($0.y0-y+0.18)<0.001 && abs($0.y1-y+0.14)<0.001 &&
+            abs(($0.pts.map { $0.y }.max()!)+near)<0.01 }.count
+    }
+    verify(gratings(36,28.65) == 56 && gratings(44.35,31.43) == 24,"Station gallery decks follow the plan depths")
     let jambs = world.prisms.filter { $0.mat == .steel && $0.y0==0 && $0.pts.allSatisfy { $0.y>429.01 && $0.y<429.15 } }
     verify(jambs.count == 30,"P3 seaward intermediate posts "+String(jambs.count))
     for y in SouthGarage.heights {
@@ -2759,8 +2762,6 @@ do {
     verify(soffits.count == 4 && soffits.allSatisfy { slab in
         slab.pts.allSatisfy { abs($0.x-0.8)<46.5 && abs($0.y)<46.5 }
     },"8F terrace soffit stays behind the four inclined faces "+String(soffits.count))
-    let edge = world.prisms.filter { $0.mat == .shellMetal && $0.y0 == 35.35 && $0.y1 == 35.46 && $0.pts[0].y < -35.2 }
-    verify(edge.count == 14,"Station gallery fourteen bracket infills "+String(edge.count))
     let runs = world.prisms.filter { $0.mat == .galleryAisle }
     let folds = world.beams.filter { b in
         b.height == 0.005 && b.width>1 && b.p0.y>World.deck+0.21 && b.p0.y<World.deck+0.28 &&
@@ -5315,10 +5316,10 @@ do {
             }
             // A ray across the centre at the back of the recess
             // should clear the glazing, then hit the ridge above it.
-            let eye = V3(0.8+(across ? 0.03 : s*41.36),47.18,across ? s*41.36 : 0.03)
-            verify(!crossesCladding(eye,V3(0,0.45,0)) && crossesCladding(eye,V3(0,1.4,0)),
+            let eye = V3(0.8+(across ? 0.03 : s*32),47.18,across ? s*32 : 0.03)
+            verify(!crossesCladding(eye,V3(0,3.3,0)) && crossesCladding(eye,V3(0,3.6,0)),
                    "Upper window clearance and ridge \(s) \(across)")
-            verify(!blocked(32) && !blocked(36) && blocked(41.5),
+            verify(!blocked(29) && !blocked(31) && blocked(31.6) && blocked(41.5),
                    "7F cladding clears gallery and returns outside glazing \(s) \(across)")
         }
     }
@@ -5339,7 +5340,7 @@ for x:Float in [-2.15,3.75] {
     let blocked = world.prisms.filter { item in
         guard item.y0<36.9 && item.y1>36.42 && item.mat != .clearPane && item.mat != .towerBay else { return false }
         let xs = item.pts.map { $0.x }
-        return xs.min()!<x && xs.max()!>x && item.pts.allSatisfy { $0.y < -27.95 && $0.y > -34.02 }
+        return xs.min()!<x && xs.max()!>x && item.pts.allSatisfy { $0.y < -27.95 && $0.y > -28.52 }
     }
     verify(blocked.isEmpty,"6F open station sightline at "+String(x))
 }
@@ -5354,7 +5355,7 @@ verify(bayPanels.count == 4 && bayPanels.allSatisfy { abs($0.y0-35.16)<0.01 && a
 for axis in [0,1] {
     for side:Float in [-1,1] {
         let origin = P2(0.8,0)
-        let target = side*34.08
+        let target = side*28.58
         let aligned = bayPanels.filter { pane in
             let c = pane.pts.reduce(P2.zero,+)/Float(pane.pts.count)-origin
             return abs(c[axis]-target)<0.01 && abs(c[1-axis])<0.01
@@ -5365,36 +5366,36 @@ for axis in [0,1] {
 let lowerBraces = world.beams.filter { ($0.mat == .truss || $0.mat == .towerBrace) && abs($0.p0.y-35.32)<0.01 && abs($0.p1.y-39.54)<0.01 }
 verify(lowerBraces.count == 8 && lowerBraces.allSatisfy { beam in
     let p = abs(P2(beam.p0.x-0.8,beam.p0.z))
-    return abs(max(p.x,p.y)-33.56)<0.01 && max(p.x,p.y)+beam.width/2 < 34.03
+    return abs(max(p.x,p.y)-28.27)<0.01 && max(p.x,p.y)+beam.width/2 < 28.53
 },"Lower V braces fit behind the glass")
 // Measure the final placement relative to the window and recessed shelf.
-let bayLamps = world.prisms.filter { $0.mat == .shellMetal && $0.y0>40 && $0.y1<43 && $0.pts.count==24 && $0.pts.allSatisfy { $0.y < -35 && $0.y > -40 } }
+let bayLamps = world.prisms.filter { $0.mat == .shellMetal && $0.y0>43 && $0.y1<43.5 && $0.pts.count==24 && $0.pts.allSatisfy { $0.y < -29 && $0.y > -30.2 } }
 let lampCentres = bayLamps.map { $0.pts.reduce(P2.zero,+)/24 }.sorted { $0.x < $1.x }
 verify(lampCentres.count==6 && lampCentres.enumerated().allSatisfy { i,c in
-    abs(c.x-(0.8+(Float(i)-2.5)*1.42))<0.005 && abs(c.y+37.68)<0.005
+    abs(c.x-(0.8+(Float(i)-2.5)*1.558))<0.005 && abs(c.y+29.6)<0.005
 },"Six round fittings centred beneath the station bay")
 let reflectors = world.beams.filter { $0.mat == .bayReflector }
 verify(reflectors.count==6 && lampCentres.allSatisfy { c in
     reflectors.filter { reflector in
-        let seat = V3(c.x,41.83,c.y)
+        let seat = V3(c.x,43.31,c.y)
         return simd_distance(reflector.p0,seat)<0.002 &&
             simd_distance(reflector.p1,seat+V3(0,-0.25,-0.16))<0.002 &&
             reflector.width<0.54 && reflector.height<0.25
     }.count==1
 },"All six recessed reflectors seat under the coffer rings and face the station")
-let guardPanels = world.prisms.filter { $0.mat == .bayTrim && abs($0.y0-43.62)<0.001 &&
-    $0.pts.allSatisfy { $0.y < -41.98 && $0.y > -42.05 } }
-verify(guardPanels.count==6 && guardPanels.allSatisfy { $0.y1<44.55 },
-       "Station gallery has six infill panels below the upper rail")
-let coffers = world.prisms.filter { $0.mat == .dark && abs($0.y0-41.91)<0.002 }
+verify(!world.prisms.contains { p in
+    p.mat != .pierFrame && p.mat != .rail && p.y0 > 44.4 && p.y1 < 45.4 && p.pts.count == 4 &&
+    p.pts.allSatisfy { abs($0.x-0.8)<5 && $0.y < -31.5 && $0.y > -33 }
+},"Station gallery keeps an open guard in front of the sill")
+let coffers = world.prisms.filter { $0.mat == .dark && abs($0.y0-43.39)<0.002 }
 verify(coffers.count==6 && lampCentres.allSatisfy { c in coffers.filter { Poly.contains($0.pts,c) }.count==1 },
        "One coffer per downlight")
 do {
     // Face 0 projects towards negative Z. buildTower translates the
     // station bay by +0.8 m in X before the separate divider trims.
     let bay = world.prisms.filter { p in
-        p.y0 >= 41.72 && p.y1 <= 43.54 && p.pts.count == 4 &&
-        p.pts.allSatisfy { abs($0.x-0.8)<5 && $0.y < -35.6 && $0.y > -41.2 }
+        p.y0 >= 42.5 && p.y1 <= 44.22 && p.pts.count == 4 &&
+        p.pts.allSatisfy { abs($0.x-0.8)<6.2 && $0.y < -29 && $0.y > -32.7 }
     }
     func layer(_ mat:Mat, _ low:Float, _ high:Float, _ back:Float, _ front:Float) -> [PrismItem] {
         bay.filter { p in
@@ -5403,59 +5404,63 @@ do {
             return abs(depths.min()!-back)<0.001 && abs(depths.max()!-front)<0.001
         }
     }
-    let skirt = layer(.bayTrim,42.05,43.53,40.93,40.96)
-    let upper = layer(.pierFrame,42.95,43.53,37.9,40.93)
-    let lower = layer(.bayTrim,42.05,42.95,37.9,40.93)
-    let half:Float = (50.61-43.53)*15.8/23.31-0.06
+    let skirt = layer(.bayTrim,42.95,44.21,31.89,31.92)
+    let upper = layer(.pierFrame,43.35,44.21,31.66,31.89)
+    let lower = layer(.bayTrim,42.95,43.35,31.66,31.89)
+    // The inclined returns are 5.99 m from the axis at the skirt lip.
+    let returns:Float = (50.63-42.95)*6.17/7.91
     verify([skirt,upper,lower].allSatisfy { parts in
         guard parts.count == 1 else { return false }
         let xs = parts[0].pts.map { $0.x-0.8 }
-        return abs(xs.min()!+half)<0.001 && abs(xs.max()!-half)<0.001
-    }, "Station skirt meets both sill backs across the full fold width")
-    let joints = layer(.dark,42.05,43.51,40.95,41.01).map { $0.pts.reduce(P2.zero,+).x/4 }.sorted()
-    let ribs = layer(.bayTrim,41.73,41.95,35.63,40.91).map { $0.pts.reduce(P2.zero,+).x/4 }.sorted()
+        return xs.min()! < -returns && xs.max()! > returns
+    }, "Station skirt meets both cladding returns")
+    let joints = layer(.dark,42.95,44.19,31.91,31.97).map { $0.pts.reduce(P2.zero,+).x/4 }.sorted()
+    let ribs = layer(.bayTrim,42.97,43.43,29.08,31.64).map { $0.pts.reduce(P2.zero,+).x/4 }.sorted()
     verify(joints.count==7 && ribs.count==7 && lampCentres.count==6 &&
            zip(joints,ribs).allSatisfy { abs($0-$1)<0.001 } &&
            lampCentres.enumerated().allSatisfy { i,c in
                abs(c.x-(joints[i]+joints[i+1])/2)<0.002
            }, "Station skirt joints align with seven coffer dividers around six lamps")
-    verify(!bay.contains { p in
-        p.y0<43.43 && p.y1>42.05 && p.pts.contains { $0.y < -40.961 } &&
-        p.pts.contains { $0.x < 0.7 } && p.pts.contains { $0.x > 0.9 }
-    }, "Station skirt has no projecting horizontal strip across the centre")
+    // The lamps must clear the lip along both registered sightlines.
+    for (name,eye) in [("08",V3(0.56,8.115,-117.665)),("10",V3(-34.676,7.957,-113.93))] {
+        verify(reflectors.allSatisfy { lamp in
+            let t = (-31.92-eye.z)/(lamp.p1.z-eye.z)
+            return eye.y+(lamp.p1.y+lamp.width/2-eye.y)*t < 42.95
+        },"Station lamps show below the skirt in photo "+name)
+    }
 }
 let drapes = world.prisms.filter { $0.mat == .towerCurtain }
 for side:Float in [-1,1] {
     let folds = drapes.filter { $0.pts.allSatisfy { ($0.x-0.8)*side>5.64 } }
     verify(folds.count==16 && folds.allSatisfy { fold in
         let z = fold.pts.map { $0.y }
-        return z.min()! > -33.33 && z.max()! < -32.7 && z.max()!-z.min()! > 0.17
+        return z.min()! > -28.52 && z.max()! < -28.15 && z.max()!-z.min()! > 0.17
     },"Gathered station curtain behind glazing on side "+String(side))
 }
 verify(drapes.count==32,"Central V clear of curtains")
-let transom = world.beams.filter { $0.mat == .pierFrame && abs($0.p0.y-47.46)<0.01 }
+let transom = world.beams.filter { $0.mat == .pierFrame && abs($0.p0.y-50.44)<0.01 }
 let towerOrigin = P2(0.8,0)
 for axis in 0...1 {
     for side:Float in [-1,1] {
         let name = "Tower face "+String(axis)+" / "+String(side)
         let sill = world.prisms.filter { p in
-            p.mat == .pierFrame && abs(p.y1-43.53)<0.002 &&
-            p.pts.allSatisfy { ($0-towerOrigin)[axis]*side > 37.8 }
+            p.mat == .pierFrame && abs(p.y1-44.21)<0.002 && abs(p.y0-43.35)<0.002 &&
+            p.pts.allSatisfy { ($0-towerOrigin)[axis]*side > 31.6 }
         }
         verify(sill.count==1 && sill[0].pts.allSatisfy {
             let lateral = abs(($0-towerOrigin)[1-axis])
-            return lateral > 4.44 && lateral < (50.61-43.53)*15.8/23.31
+            return lateral > 4.674 && lateral < 6.16
         },name+" upper sill supports deck inside sloping trim")
         let diagonals = world.beams.filter { b in
-            b.mat == .steel && abs(b.p1.y-43.61)<0.005 &&
-            abs((P2(b.p1.x,b.p1.z)-towerOrigin)[axis]-side*41.17)<0.005
+            b.mat == .steel && abs(b.p1.y-45.55)<0.005 &&
+            abs((P2(b.p1.x,b.p1.z)-towerOrigin)[axis]-side*31.67)<0.005
         }
         let tips = diagonals.map { (P2($0.p1.x,$0.p1.z)-towerOrigin)[1-axis] }.sorted()
-        verify(tips.count==2 && zip(tips,[-4.18,4.18]).allSatisfy { abs($0-$1)<0.01 },
+        verify(tips.count==2 && zip(tips,[-3.562,3.562]).allSatisfy { abs($0-$1)<0.01 },
                name+" nested frame below pointed head")
         let bars = world.prisms.filter { p in
-            p.mat == .pierFrame && p.y0>44 && p.y1<47 && p.pts.allSatisfy {
-                abs(($0-towerOrigin)[axis]*side-41.27)<0.06
+            p.mat == .pierFrame && p.y0>45 && p.y1<49 && p.pts.allSatisfy {
+                abs(($0-towerOrigin)[axis]*side-31.77)<0.06
             }
         }.sorted { $0.y0 < $1.y0 }
         let spans = bars.map { p -> Float in
@@ -5466,12 +5471,12 @@ for axis in 0...1 {
                name+" three tapering glazing bars")
         let pair = transom.filter { beam in
             let start = P2(beam.p0.x,beam.p0.z)-towerOrigin
-            return abs(start[axis]-side*41.3)<0.01 && abs(start[1-axis])<0.01
+            return abs(start[axis]-side*31.8)<0.01 && abs(start[1-axis])<0.01
         }
         let ends = pair.map { (P2($0.p1.x,$0.p1.z)-towerOrigin)[1-axis] }.sorted()
-        verify(pair.count==2 && abs(ends[0]+4.66)<0.01 && abs(ends[1]-4.66)<0.01 &&
-               pair.allSatisfy { abs($0.p1.y-43.47)<0.01 },name+" pointed window head")
-        for (h,depth,span):(Float,Float,Float) in [(35.53,35.23,19.88),(43.63,42.12,8.88)] {
+        verify(pair.count==2 && abs(ends[0]+3.816)<0.01 && abs(ends[1]-3.816)<0.01 &&
+               pair.allSatisfy { abs($0.p1.y-45.55)<0.01 },name+" pointed window head")
+        for (h,depth,span):(Float,Float,Float) in [(36,29.73,19.88),(44.35,32.62,9.348)] {
             let decks = world.prisms.filter { p in
                 guard p.mat == .pierFrame && abs(p.y1-h)<0.01 && abs(p.y0-h+0.14)<0.01 else { return false }
                 let pts = p.pts.map { $0-towerOrigin }
@@ -5493,7 +5498,7 @@ verify(soffitRails.count==8 && soffitRails.allSatisfy { b in
     let a = abs(P2(b.p0.x,b.p0.z)-towerOrigin)
     let end = abs(P2(b.p1.x,b.p1.z)-towerOrigin)
     return abs(max(a.x,a.y)-5.96)<0.002 && abs(min(a.x,a.y)-0.079)<0.002 &&
-           abs(max(end.x,end.y)-34.5)<0.002 && abs(simd_distance(b.p0,b.p1)-28.54)<0.002
+           abs(max(end.x,end.y)-29.1)<0.002 && abs(simd_distance(b.p0,b.p1)-23.14)<0.002
 },"Paired soffit lips start beyond the four diamond tips")
 for (height,mat) in [(Float(33.318),Mat.pierFrame),(33.404,.dark)] {
     let bars = world.beams.filter { $0.mat==mat && abs($0.p0.y-height)<0.001 && abs(simd_distance($0.p0,$0.p1)-5.82)<0.001 }
@@ -5510,7 +5515,7 @@ verify(capsEast.count==144 && world.eastBanks.allSatisfy { bank in
 },"East paired jet fascia "+String(capsEast.count))
 let soffitEdges = world.beams.filter { $0.mat == .pierFrame && abs($0.p0.y-33.445)<0.001 }
 verify(soffitEdges.count==8 && soffitEdges.allSatisfy {
-    abs(simd_distance($0.p0,$0.p1)-23.05)<0.002
+    abs(simd_distance($0.p0,$0.p1)-17.65)<0.002
 },"Eight channels between the tower returns and ceiling sheets")
 let ceilingView = world.teleports.first { $0.name=="Tower Ceiling Panels" }!
 walk("Tower panels back along plaza",from:ceilingView.pos,[(0.8,-41)],expectY:d,area:"Entrance Plaza",worldSpace:true)
@@ -6372,8 +6377,9 @@ serviceWalk("pantry",[P2(-28.05,8.81),P2(-29.43,8.81),P2(-29.43,7.28),P2(-30.18,
 serviceWalk("lift screen",[P2(36,20.73),P2(31.87,20.73)],"Lift Hall",blocked:true)
 serviceWalk("cloakroom counter",[P2(32.38,-9),P2(32.38,-18.2)],"Gallery",blocked:true)
 serviceWalk("relief shelf",[P2(31.1,-10),P2(27.1,-10)],"Gallery",blocked:true)
-serviceWalk("gallery seating",[P2(34,3),P2(37.25,3)],"Gallery",blocked:true)
-serviceWalk("cloakroom gallery",[P2(28.63,-22.5),P2(28.63,-15.88),P2(33,-15.88),P2(33,15.8),
+serviceWalk("gallery seating",[P2(29,3),P2(31,3)],"Gallery",blocked:true)
+serviceWalk("gallery window return",[P2(35,-8),P2(35,-5)],"Gallery",blocked:true)
+serviceWalk("cloakroom gallery",[P2(28.63,-22.5),P2(28.63,-15.88),P2(33,-15.88),P2(33,-7),P2(29,-7),P2(29,7),P2(33,7),P2(33,15.8),
     P2(35.76,15.8),P2(35.76,20.73),P2(33.61,20.73)],"Lift Hall")
 serviceWalk("cloakroom to lift bank",[P2(32.38,-16),P2(28.56,-16),P2(28.56,-23.1)],"7F")
 for n in 1...12 {
@@ -7337,7 +7343,7 @@ if let node = scene.rootNode.childNode(withName:"Station fascia lettering",recur
     let (a,b) = node.boundingBox
     let span = node.simdScale*V3(Float(b.x-a.x),Float(b.y-a.y),Float(b.z-a.z))
     verify(simd_distance(span,V3(19.947,1.09,0.14))<0.003 &&
-           simd_distance(node.simdPosition,V3(0.8,34.38,-34.69))<0.002 &&
+           simd_distance(node.simdPosition,V3(0.8,34.61,-29.19))<0.002 &&
            node.simdWorldFront.z>0.99 && (text.string as? NSAttributedString)?.string=="TOKYO BIG SIGHT",
            "Raised lettering fits station fascia facing plaza")
 } else { verify(false,"Station fascia lettering geometry") }
@@ -7524,6 +7530,7 @@ func shot(_ name: String, _ pos: V3, yaw: Float, pitch: Float = 0, worldSpace: B
     let point = cam.simdPosition
     previewCameras[name] = ["x":point.x,"y":point.y,"z":point.z,"yaw":yaw,"pitch":pitch,
                             "fov":cam.camera!.fieldOfView,"closed":world.westShuttersClosed]
+    if cam.camera!.zNear > 1 { previewCameras[name]!["near"] = cam.camera!.zNear }
     let image = renderer.snapshot(atTime: 0, with: CGSize(width: name=="hall-atrium-photo40" ? 1200 : 1280, height: 800), antialiasingMode: .multisampling4X)
     let rep = NSBitmapImageRep(data: image.tiffRepresentation!)!
     if name=="hall-atrium-photo40" {
@@ -8394,7 +8401,7 @@ shot("room804", V3(-22.9, 54.18, -5.22), yaw: 1.36, pitch: -0.14)
 shot("room805", V3(-22.9, 54.18, -1.13), yaw: .pi / 2, pitch: -0.15)
 shot("conference-bolsters",V3(-10.33,45.14,-1.55),yaw:-1.97,pitch:-0.45,worldSpace:true)
 shot("conference-pan",V3(-9.7,44.86,1.47),yaw:-1.07,pitch:-0.61,worldSpace:true)
-shot("conference-cloak-well",V3(35.71,45.13,-5.73),yaw:0.36,pitch:0.24,worldSpace:true)
+shot("conference-cloak-well",V3(35.71,45.13,-6.72),yaw:0.36,pitch:0.24,worldSpace:true)
 shot("conference-cloak-seating",V3(32.15,45.13,-11.4),yaw:-2.72,pitch:0.01,worldSpace:true)
 shot("conference-cloak-counter",V3(33.18,45.13,-12.7),yaw:0,pitch:0.04,worldSpace:true)
 shot("conference-cloak-relief",V3(35.55,45.13,-10.6),yaw:1.56,pitch:0.17,worldSpace:true)
@@ -9421,6 +9428,19 @@ shot("tower-pier",V3(40,d+1.58,-32),yaw:2.41,pitch:0.35,worldSpace:true)
 shot("tower-east-light",V3(13.8,d+Player.eye,-100),yaw:2.94,pitch:0.297,worldSpace:true)
 shot("tower-west-light",V3(-12.2,d+Player.eye,-100),yaw:-2.94,pitch:0.297,worldSpace:true)
 let elevationView = world.teleports.first { $0.name=="Conference Tower Elevation" }!
+// Bundle-adjusted cameras of official photographs 08 and 10. Clip the
+// Yagura fabric in front of both, which was not there when they were taken.
+do {
+    let lens = cam.camera!
+    let fov = lens.fieldOfView, near = lens.zNear
+    lens.zNear = 60
+    lens.fieldOfView = 41.35
+    shot("tower-photo-08",V3(0.56,8.115,-117.665),yaw:.pi+0.001,pitch:0.3696,worldSpace:true)
+    lens.fieldOfView = 40.31
+    shot("tower-photo-10",V3(-34.676,7.957,-113.93),yaw:.pi+0.3675,pitch:0.3263,worldSpace:true)
+    lens.fieldOfView = fov
+    lens.zNear = near
+}
 shot("tower-elevation",elevationView.pos+V3(0,Player.eye,0),yaw:elevationView.yaw,pitch:elevationView.pitch,worldSpace:true)
 shot("tower-point",V3(0.8,40,-61),yaw:.pi,pitch:0.278,worldSpace:true)
 shot("tower-bay",V3(0.8,30,-62),yaw:.pi,pitch:0.33,worldSpace:true)
