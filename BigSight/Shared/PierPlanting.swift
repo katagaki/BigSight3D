@@ -2,73 +2,145 @@ import Foundation
 import simd
 
 extension World {
-    // TPTC Ariake West Pier Park, promenade photograph (img_slider5.JPG).
-    // The dry banks and their tripod supports stop at the diagonal paths.
-    // Coordinates follow the park beds in pierPark(), in world metres.
+    // TPTC Ariake West Pier Park, promenade photographs (img_slider3 and 5)
+    // and the 2019 Commons view from the south end. Dry banks rise from the
+    // promenade under a continuous belt of evergreens. The southern end has
+    // young trees on tripods. Bank heights are estimates from eye level.
     func addPierPlanting() {
         southQuayHedges()
         southQuaySaplings()
+        southQuayVerge()
         let edge: Float = -132.6
         func width(_ z: Float) -> Float {
             if z < 201 { return 9.5 * (201 - z) / 77 }
             return 9 - 5.8 * (z - 255) / 113
         }
+        let profile: [(Float,Float)] = [(0.02,0.02),(0.16,0.34),(0.36,0.82),(0.56,1),(0.76,0.76),(0.96,0.03)]
+        func crest(_ z:Float,_ start:Float,_ end:Float) -> Float {
+            let taper = min(1,min(z-start,end-z)/4)
+            return min(1.45+0.12*sin(z*0.41),width(z)*0.21)*taper*taper*(3-2*taper)
+        }
+        func ground(_ t:Float,_ z:Float,_ start:Float,_ end:Float) -> V3 {
+            let i = min(profile.count-2,profile.lastIndex { $0.0<=t } ?? 0)
+            let (a,b) = (profile[i],profile[i+1])
+            let h = a.1+(b.1-a.1)*max(0,min(1,(t-a.0)/(b.0-a.0)))
+            return V3(edge+width(z)*t,0.236+h*crest(z,start,end)+0.03*sin(z*2.1+t*9)*h,z)
+        }
 
-        for (start,end) in [(124,199),(255,368)] {
-            // Narrow stone lip. Set the back of the bank into the existing turf.
-            box(edge,edge+0.125,0.218,0.264,Float(start),Float(end),.concrete,solid:false)
-            func section(_ z: Float) -> (V3,V3,V3) {
-                let span = min(width(z)-0.18, 2.28+0.26*sin(0.63*z)+0.14*sin(1.31*z))
-                let rise = min(0.27+0.05*cos(0.8*z),span*0.19)
-                return (V3(edge+0.12,0.248,z), V3(edge+0.12+span*0.71,0.239+rise,z),
-                        V3(edge+0.12+span,0.236,z))
-            }
-            for i in start..<end {
-                let z = Float(i)
-                let a = section(z), b = section(z+1)
-                bridgeFaces.append((a.0,b.0,b.1,a.1,.palmBark))
-                bridgeFaces.append((a.1,b.1,b.2,a.2,.gardenLawn))
-                // Irregular clumps of strappy foliage above the earthen slope.
-                if i%5 == 0 || width(z+1)<1.1 { continue }
-                let t: Float = 0.56+0.24*sin(z*2.36)
-                let front = (a.0+b.0)*0.5, ridge = (a.1+b.1)*0.5
-                let root = front+(ridge-front)*t-V3(0,0.026,0)
-                let size: Float = 0.26+0.09*sin(z*1.37)
+        for (start,end) in [(Float(124),Float(199)),(255,368)] {
+            box(edge-0.012,edge+0.125,0.2,0.264,start,end,.concrete,solid:false)
+            let young:Float = 345
+            var shoulder:[P2] = [], back:[P2] = []
+            for z in stride(from:start,to:end,by:1) {
+                for i in 0..<profile.count-1 {
+                    let (t,u) = (profile[i].0,profile[i+1].0)
+                    let grass = i>2
+                    bridgeFaces.append((ground(t,z,start,end),ground(t,z+1,start,end),
+                                        ground(u,z+1,start,end),ground(u,z,start,end),grass ? .gardenLawn : .leafLitter))
+                }
+                // Low strappy clumps break up the litter beside the kerb.
+                if Int(z)%4 != 1 || width(z)<2 { continue }
+                let root = ground(0.12+0.05*sin(z*2.4),z+0.4,start,end), size = 0.24+0.07*sin(z*1.37)
                 for j in 0..<7 {
                     let angle = Float(j)*2.4+z
-                    let blade = V3(cos(angle),0,sin(angle))
-                    let side = V3(-blade.z,0,blade.x)*0.042
+                    let blade = V3(cos(angle),0,sin(angle)), side = V3(-blade.z,0,blade.x)*0.042
                     let mid = root+blade*(size*0.42)+V3(0,size*0.64,0)
                     let tip = root+blade*size+V3(0,size*(0.67+0.32*cos(angle*4)),0)
-                    let leaf: Mat = j%3 == 0 ? .plazaLeaf : .palmShade
-                    bridgeFaces.append((root,mid+side,tip,mid-side,leaf))
+                    bridgeFaces.append((root,mid+side,tip,mid-side,j%3 == 0 ? .plazaLeaf : .palmShade))
+                }
+            }
+            for z in stride(from:start+3,through:end-3,by:2) where width(z)>2.2 {
+                shoulder.append(P2(edge+width(z)*0.3,z))
+                back.append(P2(edge+width(z)*0.8,z))
+            }
+            for i in 1..<shoulder.count {
+                solids.append(Solid(pts:[shoulder[i-1],back[i-1],back[i],shoulder[i]],y0:0,y1:1.6))
+            }
+            var n = 0
+            for z in stride(from:start+3.4,through:end-3,by:2.35) {
+                n += 1
+                let w = width(z), room = w*0.5
+                if w<2.6 { continue }
+                if z>young {
+                    if n%2==0 { stakedTree(ground(0.55,z,start,end)) }
+                    continue
+                }
+                let spread = min(1.9,room*0.72)*(0.92+0.1*sin(z*3.1))
+                evergreens.append((ground(0.58+0.06*sin(z*1.7),z,start,end)-V3(0,0.05,0),spread,3.55+0.55*sin(z*1.13)))
+                if w>5 && n%2==0 {
+                    let low = n%4==0
+                    evergreens.append((ground(0.32+0.04*cos(z),z+0.8,start,end)-V3(0,0.05,0),
+                                       low ? 0.82 : 1.2,low ? 1.25 : 2.75))
                 }
             }
         }
+        // The landward strip screens the pier road below the 2F glazing.
+        for (start,end) in [(Float(135),Float(205)),(266,365)] {
+            for (i,z) in stride(from:start,through:end,by:3.1).enumerated() {
+                evergreens.append((V3(-119.32,0.21,z),i%3==1 ? 0.84 : 1.05,i%3==1 ? 1.5 : 3.1+0.35*sin(z)))
+            }
+        }
+    }
 
-        // Fit three raking poles and a lashing around the actual trunk.
-        // Exclude narrow ends where a stake could project over the path.
-        for (index,p) in trees.enumerated() {
-            let z = p.y
-            guard (126...196).contains(z) || (257...366).contains(z) else { continue }
-            guard p.x>edge+1.15, p.x<edge+width(z)-1.15 else { continue }
-            let radius = 0.18*(0.8+Float((index*37)%10)/20)
-            let height: Float = 1.73+0.08*sin(z)
-            let collar = V3(p.x,height,z)
-            for j in 0..<3 {
-                let a = Float.pi+Float(j)*2*Float.pi/3+0.15*sin(z)
-                let leg = V3(cos(a),0,sin(a))
-                let foot = V3(p.x,0.218,z)+leg*1.03
-                let top = collar+leg*(radius-0.01)+V3(0,0.055,0)
-                beams.append(Beam(p0:foot,p1:top,width:0.073,height:0.073,mat:.pierTimber))
+    // Three raking poles meet at a lashing around a slender trunk.
+    private func stakedTree(_ root:V3) {
+        plazaTrees.append(root)
+        let collar = root+V3(0,1.95+0.09*sin(root.z),0)
+        for j in 0..<3 {
+            let a = Float.pi+Float(j)*2*Float.pi/3+0.15*sin(root.z)
+            let leg = V3(cos(a),0,sin(a))
+            beams.append(Beam(p0:root+leg*0.92-V3(0,0.18,0),p1:collar-leg*0.16+V3(0,0.5,0),width:0.07,height:0.07,mat:.pierTimber))
+        }
+        beams.append(Beam(p0:collar-V3(0.09,0,0),p1:collar+V3(0.09,0,0),width:0.16,height:0.08,mat:.dark))
+    }
+
+    // photo-south-parking.jpg carries the clipped hedge round to the ramp
+    // foot, with loose grass along the top of the masonry wall.
+    private func southQuayVerge() {
+        box(-107.7,-95.4,0,0.19,433.92,435.52,.concrete)
+        quayHedge(434.72,-107.62,-95.5,0.86,1.4,along:false)
+        for i in 0..<116 {
+            let z = 407.4+Float(i)*0.282
+            let root = V3(-120.12+0.1*sin(Float(i)*2.7),0.07,z), size = 0.42+0.2*sin(Float(i)*1.9)
+            for j in 0..<6 {
+                let angle = Float(j)*2.4+z*3
+                let blade = V3(cos(angle),0,sin(angle)), side = V3(-blade.z,0,blade.x)*0.03
+                let tip = root+blade*size*0.45+V3(0,size*(0.95+0.3*cos(angle*4)),0)
+                let mid = root+blade*size*0.16+V3(0,size*0.6,0)
+                bridgeFaces.append((root,mid+side,tip,mid-side,j%3 == 0 ? .plazaLeaf : .palmShade))
             }
-            let ring = radius+0.06
-            for j in 0..<8 {
-                let a = Float(j)*Float.pi/4, b = Float(j+1)*Float.pi/4
-                let u = collar+V3(cos(a),0,sin(a))*ring
-                let v = collar+V3(cos(b),0,sin(b))*ring
-                beams.append(Beam(p0:u,p1:v,width:0.026,height:0.072,mat:.dark))
+        }
+    }
+
+    // A clipped bed with rounded shoulders and an uneven crown.
+    func quayHedge(_ line:Float,_ a:Float,_ b:Float,_ h:Float,_ width:Float,along:Bool = true) {
+        func at(_ s:Float,_ y:Float,_ t:Float) -> V3 { along ? V3(line+s,y,t) : V3(t,y,line+s) }
+        let half = width/2, low:Float = along ? 0.07 : 0.19
+        let corners = [at(-half,0,a),at(half,0,a),at(half,0,b),at(-half,0,b)].map { P2($0.x,$0.z) }
+        solids.append(Solid(pts:Poly.normalized(corners),y0:0,y1:h))
+        let steps = Int(ceil((b-a)/0.24))
+        func section(_ i:Int) -> [V3] {
+            let t = a+(b-a)*Float(i)/Float(steps), taper = min(1,min(t-a,b-t)*2.2)
+            return (-5...5).map { j in
+                let u = Float(j)/5, round = pow(max(0,1-pow(abs(u),3.2)),0.6)
+                let ripple = 0.035*sin(u*7+t*11)+0.05*sin(t*1.9)
+                return at(u*half*(0.9+0.1*taper),low+(h-low+ripple)*round*(0.45+0.55*taper),t)
             }
+        }
+        var last = section(0)
+        for i in 1...steps {
+            let next = section(i)
+            for j in 0..<10 {
+                bridgeFaces.append((last[j],next[j],next[j+1],last[j+1],.clippedHedge))
+                let root = (last[j]+next[j+1])*0.5
+                for k in 0..<2 {
+                    let angle = Float(i*20+j*2+k)*2.4
+                    let blade = V3(cos(angle),0,sin(angle)), side = V3(-blade.z,0,blade.x)*0.045
+                    let mid = root+blade*0.05+V3(0,0.05,0), tip = root+blade*0.12+V3(0,0.07+0.04*cos(angle*4),0)
+                    bridgeFaces.append((root,mid+side,tip,mid-side,(i+j+k)%3 == 0 ? .plazaLeaf : .palmShade))
+                }
+            }
+            last = next
         }
     }
 

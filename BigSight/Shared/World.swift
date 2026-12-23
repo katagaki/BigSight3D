@@ -23,6 +23,7 @@ enum Mat: Int, CaseIterable {
     case southFluting
     case suiteBlue, suiteSoffit, suiteVault, suitePlaster, galleryLobbyGlass
     case bridgeScreen, nationalFlag, whiteFlag, eastLiner, eastClerestory, eastRoofHalo, dividerSteel, dividerHousing, dividerBand
+    case leafLitter
     case yaguraFabric, stationFascia, planterSlat, planterSoil, southPlanting, southRoofSkin, garageRoof
     case southSeat, southWainscot
     case sixthWall, sixthRaft, sixthWeave, sixthBlue, sixthDrape, sixthBrace, sixthDesk, sixthPane
@@ -785,6 +786,7 @@ final class World {
     var reflectedFrontage: [Range<Int>] = []
     var plazaFurniture: [Range<Int>] = []
     var plazaTrees: [V3] = []
+    var evergreens: [(base:V3,spread:Float,height:Float)] = []
     var trees: [P2] = []
     // Reserve removed planting slots so later trees retain their scale and rotation.
     var treeSeedOffset: (from: Int, count: Int)?

@@ -1320,6 +1320,7 @@ enum SceneBuilder {
             else { builder(p.mat).prism(p.pts, y0: p.y0, y1: p.y1, bottom: p.y0 > 0.5) }
         }
         for (i, p) in world.plazaTrees.enumerated() { MeshBuilder.plazaTree(at:p,index:i,builder:builder) }
+        for (i,p) in world.evergreens.enumerated() { MeshBuilder.evergreen(at:p.base,spread:p.spread,height:p.height,index:i,builder:builder) }
         for p in world.receptionChairs { MeshBuilder.receptionChair(p, builder: builder) }
         for (a,b,c,d,mat) in world.towerFaces { builder(mat).quad(a,b,c,d) }
         for sign in world.signs where sign.text == entranceName {
@@ -6773,6 +6774,10 @@ enum SceneBuilder {
             panel(rgb(0.31,0.47,0.17),rgb(0.29,0.45,0.16),size:3.9,noise:0.094)
         case .clippedHedge:
             panel(rgb(0.24,0.39,0.095),rgb(0.21,0.36,0.08),size:1.38,noise:0.17)
+        case .leafLitter:
+            tiled(mineralFinish(base:(139,112,82)),size:1.9)
+            m.roughness.contents = 1
+            m.normal.contents = nil
         case .palmBark:
             tiled(mineralFinish(base:(132,105,85)),size:1.18)
             m.roughness.contents = 0.97

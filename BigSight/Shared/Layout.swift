@@ -708,7 +708,7 @@ extension World {
         stationGarden()
         gardenDirectory()
         pierPark()
-        treeSeedOffset = (trees.count, 5)
+        treeSeedOffset = (trees.count, 53)
         // photo-south-parking.jpg and the GSI aerial show an open paved
         // foreground and a low verge by P3, beyond the pier park tree beds.
         // The gaps keep the gallery return and truck ramp landing clear.
@@ -21041,21 +21041,21 @@ extension World {
             wall(p,q,0.44,h,.clippedHedge,t:1.46)
             hedges.append((p,q,h))
         }
-        planting(-128.2,209,216.75,0.88)
-        planting(-126.65,210,216.1,1.02)
+        quayHedge(-127.42,209,216.75,0.98,1.62)
         planting(-125.2,220,229.8,0.86)
         planting(-123.5,222,233.2,1.14)
         planting(-124.8,243,251,1.31)
         for (a,b) in [(Float(206),Float(236.7)),(241.4,258)] {
             box(-121.52,-118.26,0.07,1.48,a,b,.concrete)
             box(-121.58,-118.21,1.48,1.56,a,b,.path,solid:false)
-            planting(-119.41,a+0.16,b-0.16,2.49)
+            box(-121.08,-118.36,1.56,1.62,a+0.1,b-0.1,.planterSoil,solid:false)
+            solids.append(Solid(pts:rect(-120.9,-118.3,a,b),y0:1.56,y1:3))
+            for (i,z) in stride(from:a+0.9,through:b-0.7,by:1.24).enumerated() {
+                evergreens.append((V3(i%2==0 ? -120.05 : -119.2,1.56,z),0.98+0.12*sin(z*1.9),1.42+0.34*sin(z*2.3)))
+            }
             for i in 0..<Int((b-a)/2) {
                 let z = a+Float(i)*2
                 box(-121.56,-121.52,0.1,1.48,z,z+0.025,.dark,solid:false)
-            }
-            for z in stride(from:a+1,through:b-1,by:4.7) {
-                plazaTrees.append(V3(-119.89,1.56,z))
             }
             for j in 0..<4 {
                 let y = Float(j)*0.18+1.64
@@ -21067,9 +21067,10 @@ extension World {
                 box(-121.2,-121.09,1.56,2.36,z-0.058,z+0.058,.dark,solid:false)
             }
         }
-        for p in [P2(-126.8,213.8),P2(-123.5,224.1),P2(-125.2,230.1),P2(-124.8,245)] {
-            plazaTrees.append(V3(p.x,0.47,p.y))
-        }
+        // One broad evergreen stands ahead of the retaining wall in the
+        // venue photograph. The planting south of the crossing stays low.
+        evergreens.append((V3(-123.5,0.47,224.1),1.72,4.1))
+        evergreens.append((V3(-124.8,0.47,247),1.2,2.3))
     }
 
     // Register the 1F plan's straight quay with the turning circle and
@@ -21131,16 +21132,6 @@ extension World {
         bed(pts(-120.2,132,-118.2,132,-118.2,208,-129.9,208))
         bed(pts(-132.6,255,-132.6,368,-129.4,368,-123.6,255))
         bed(pts(-120.5,263,-126.1,368,-118.1,368,-118.1,263))
-        for i in 0..<10 {
-            let z:Float = 130+Float(i)*7.7
-            trees.append(P2(-131+max(0,3-Float(i)*0.53),z))
-            trees.append(P2(-119.3,z+1.4))
-        }
-        for i in 0..<14 {
-            let z:Float = 259+Float(i)*7.9
-            trees.append(P2(-128.1-Float(i)*0.21,z))
-            trees.append(P2(-119.5,z+2))
-        }
         for z in stride(from:Float(112),through:398,by:22) {
             if z == 222 { continue } // Keep the timber terrace clear.
             columns(xs:[-132.92],zs:[z],0,4.66,size:0.12,round:true,mat:.dark)

@@ -4795,6 +4795,27 @@ verify([-107.8,-106.1,-102.5,-90.7].allSatisfy { x in terraceJambs.contains { ab
        "South lowest window band flanks 3.6 m terrace doorway")
 walk("Park diagonal from facilities",from:V3(-121.45,0,125),[(-131.6,208),(-134.6,218)],expectY:0,area:"Ariake West Pier Park",worldSpace:true,tolerance:0.16)
 walk("Park diagonal to shelter",from:V3(-121.9,0,254),[(-127.8,370),(-127.5,396)],expectY:0,area:"Ariake West Pier Park",worldSpace:true,tolerance:0.16)
+do {
+    let crowns = world.evergreens.filter { $0.base.x < -104 && $0.base.z>104 }
+    let paths = [(P2(-121.45,125),P2(-131.6,208)),(P2(-121.9,254),P2(-127.8,370)),(P2(-133.4,104),P2(-133.4,402)),
+                 (P2(-106.95,234),P2(-106.95,398)),(P2(-136,239),P2(-107,239))]
+    let clear = crowns.allSatisfy { tree in
+        paths.allSatisfy { a,b in
+            let q = P2(tree.base.x,tree.base.z), axis = b-a
+            let t = max(0,min(1,simd_dot(q-a,axis)/simd_length_squared(axis)))
+            return simd_distance(q,a+axis*t)>tree.spread*1.08+0.45
+        }
+    }
+    verify(crowns.count>120 && clear,"Pier evergreens stay clear of the paths "+String(crowns.count))
+    let signs = world.signs.filter { $0.pos.x < -104 && $0.pos.z>104 && $0.pos.z<450 }
+    verify(!signs.isEmpty && signs.allSatisfy { sign in
+        let q = P2(sign.pos.x,sign.pos.z), face = P2(sin(sign.yaw),cos(sign.yaw))
+        return crowns.allSatisfy { tree in
+            let v = P2(tree.base.x,tree.base.z)-q, ahead = simd_dot(v,face)
+            return ahead<0 || ahead>6 || abs(simd_dot(v,P2(-face.y,face.x)))>tree.spread
+        }
+    },"Pier evergreens leave signs in view "+String(signs.count))
+}
 walk("Shelter seating",from:V3(-127.5,0,384),[(-132,384)],barrier:true,expectY:0,area:"Ariake West Pier Park",worldSpace:true)
 walk("Park square to South pier road",from:V3(-137,0,239),[(-106.95,239),(-106.95,389)],expectY:0,area:"South Pier Road",worldSpace:true)
 walk("Pier last enclosure blocks crossing",from:nil,[(-94.5,389)],barrier:true,expectY:0,area:"South Pier Road",worldSpace:true)
@@ -5679,9 +5700,9 @@ verify(enclosedSpan.contains { abs($0.y1-96.58)<0.02 && $0.y0>=75 && $0.y0<=85 }
        "Enclosed high bridge meets underside of the roof cap")
 let pierStakes = world.beams.filter {
     $0.mat == .pierTimber && $0.p0.x > -132.6 && $0.p0.x < -123 &&
-    $0.p0.z>124 && $0.p0.z<368 && $0.p0.y<0.25 && $0.p1.y>1.6
+    $0.p0.z>124 && $0.p0.z<368 && $0.p0.y<1.7 && $0.p1.y>1.6
 }
-verify(pierStakes.count>=24 && pierStakes.count%3==0,
+verify(pierStakes.count>=9 && pierStakes.count%3==0,
        "Tripods on the planted banks "+String(pierStakes.count))
 let quayCaps = world.prisms.filter { $0.mat == .rescueWhite && $0.y0==0.64 && $0.y1==0.77 && $0.pts.allSatisfy { $0.x < -145 } }
 let channelGirders = world.beams.filter { $0.mat == .guideway && $0.p0.y==3.16 && $0.width==0.62 && $0.height==1.64 }
