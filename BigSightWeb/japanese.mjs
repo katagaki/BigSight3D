@@ -447,7 +447,15 @@ export const places={
  'Tsudoi Bridge':'つどい橋',
  'Yume-no-Ohashi':'夢の大橋',
  'Rinkai Ticket Gates':'りんかい線 改札',
- 'Rinkai Platform':'りんかい線 ホーム'
+ 'Rinkai Platform':'りんかい線 ホーム',
+ 'Entrance & Plaza':'エントランス・プラザ',
+ 'East Exhibition Halls':'東展示棟',
+ 'West Exhibition Halls':'西展示棟',
+ 'South Exhibition Halls':'南展示棟',
+ 'Conference Tower':'会議棟',
+ 'Stations & Waterfront':'駅・ウォーターフロント',
+ 'TFT Building & Promenade':'TFTビル・プロムナード',
+ 'Other':'その他'
 }
 const wings={East:'東',West:'西',South:'南'}
 for(const [en,ja] of Object.entries(wings))for(let n=1;n<=8;n++){

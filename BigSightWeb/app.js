@@ -26,17 +26,32 @@ async function read(name){
 }
 function fail(e){console.error(e);error=true;status.textContent=t('{0} · Reload to retry',e.message)}
 let dirty=true
-const textures=new Map(),loader=new T.TextureLoader()
+const textures=new Map(),loader=new T.TextureLoader(),readyTextures=[]
+function loadTexture(path,flipY,errMsg){
+ const tex=new T.Texture()
+ tex.colorSpace=T.SRGBColorSpace
+ tex.flipY=false
+ if(typeof createImageBitmap==='function'){
+  fetch('data/'+path).then(res=>{
+   if(!res.ok)throw Error(errMsg)
+   return res.blob()
+  }).then(blob=>createImageBitmap(blob,{imageOrientation:flipY?'flipY':'from-image',colorSpaceConversion:'none'}))
+   .then(bmp=>{readyTextures.push([tex,bmp])})
+   .catch(()=>fail(Error(errMsg)))
+ }else{
+  tex.flipY=flipY
+  loader.load('data/'+path,loaded=>{readyTextures.push([tex,loaded.image])},undefined,()=>fail(Error(errMsg)))
+ }
+ return tex
+}
 function material(m){
  const opts={side:T.DoubleSide,transparent:m.alpha<1,opacity:m.alpha,depthWrite:m.alpha>=1}
  if(m.rgb)opts.color=new T.Color().setRGB(...m.rgb,T.SRGBColorSpace)
  if(m.image){
   if(!textures.has(m.image)){
-   const tex=loader.load('data/'+m.image,()=>{dirty=true},undefined,()=>fail(Error(t('Missing texture'))))
-   tex.colorSpace=T.SRGBColorSpace
+   const tex=loadTexture(m.image,m.name==='sign',t('Missing texture'))
    if(m.name!=='sign'){
     tex.wrapS=tex.wrapT=T.RepeatWrapping
-    tex.flipY=false
     tex.repeat.set(...m.uv)
     tex.offset.set(m.uv[2],m.uv[3])
    }
@@ -74,9 +89,7 @@ function material(m){
  if(m.multiply){
   const key=m.multiply+':'+m.multiplyClamp
   if(!textures.has(key)){
-   const tex=loader.load('data/'+m.multiply,()=>{dirty=true},undefined,()=>fail(Error('Missing shade map')))
-   tex.colorSpace=T.SRGBColorSpace
-   tex.flipY=false
+   const tex=loadTexture(m.multiply,false,'Missing shade map')
    if(!m.multiplyClamp)tex.wrapS=tex.wrapT=T.RepeatWrapping
    tex.anisotropy=4
    textures.set(key,tex)
@@ -86,14 +99,16 @@ function material(m){
  }
  const town=m.town!=null
  if(finish||shade||town){
-  surface.customProgramCacheKey=()=>(finish?m.name:'')+(shade?':shade':'')+(town?':town'+m.town:'')
+  surface.customProgramCacheKey=()=>(finish?m.name:'')+(shade?':shade':'')+(town?':town':'')
   surface.onBeforeCompile=shader=>{
    let varying='',vertex='',fragment=''
    if(town){
+    shader.uniforms.townPolish={value:m.town}
+    shader.fragmentShader='uniform float townPolish;\n'+shader.fragmentShader
     varying+='varying vec3 townSite;\n'
     vertex+='townSite=(modelMatrix*vec4(position,1.)).xyz;\n'
     shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',
-     '#include <emissivemap_fragment>\n'+townShader(m.town))
+     '#include <emissivemap_fragment>\n'+townShader())
    }
    if(finish){
     varying+='varying vec3 site,axis;\n'
@@ -119,15 +134,16 @@ function material(m){
  return surface
 }
 // The interior light is written once, in the Metal dialect of the native scene.
-function townShader(polish){
- const body=world.town.replaceAll('TOWN_POLISH',polish.toFixed(2)).replace(/\bfloat([234])\b/g,'vec$1')
-  .replaceAll('_surface.emission.rgb','totalEmissiveRadiance').replaceAll('_surface.diffuse.rgb','diffuseColor.rgb')
-  .replaceAll('_surface.roughness','roughnessFactor')
- return `{
+let cachedTownBody
+function townShader(){
+ cachedTownBody??=`{
   vec3 q=townSite,eye=cameraPosition;
   vec3 m=normalize((vec4(normal,0.)*viewMatrix).xyz);
-  ${body}
+  ${world.town.replaceAll('TOWN_POLISH','townPolish').replace(/\bfloat([234])\b/g,'vec$1')
+   .replaceAll('_surface.emission.rgb','totalEmissiveRadiance').replaceAll('_surface.diffuse.rgb','diffuseColor.rgb')
+   .replaceAll('_surface.roughness','roughnessFactor')}
  }`
+ return cachedTownBody
 }
 const platformFloor=`
   vec3 ray=normalize(site-cameraPosition);
@@ -555,50 +571,44 @@ function tileMaterial(key,id){
  }
  return materials[id]??=material(m)
 }
-let busy=0
-async function load(key){
- busy++
- tiles.set(key,null)
+let busy=0,compiling=0,loadSeq=0
+const decodedQueue=[],readyGroups=[],pendingSigns=[]
+const tileMeta=[],tileMap=new Map(),signGrid=new Map(),visibleSigns=new Set()
+const unitPlane=new T.PlaneGeometry(1,1)
+
+const workerSource=`self.onmessage=async({data:{id,url}})=>{
  try{
-  const buf=await read(key),view=new DataView(buf),bytes=new Uint8Array(buf),group=new T.Group()
-  const addMesh=(id,g)=>{
-   const mat=tileMaterial(key,id)
-   if(key==='promenade'){
-    const trees=world.station.trees[world.mats[id].variant]
-    const rows=new Map()
-    for(const t of trees){
-     const row=Math.floor(t[12]/64)+','+Math.floor(t[14]/64)
-     if(!rows.has(row))rows.set(row,[])
-     rows.get(row).push(t)
-    }
-    for(const row of rows.values()){
-     const mesh=new T.InstancedMesh(g,mat,row.length)
-     row.forEach((t,j)=>mesh.setMatrixAt(j,new T.Matrix4().fromArray(t)))
-     group.add(mesh)
-    }
-   }else group.add(new T.Mesh(g,mat))
-  }
+  const res=await fetch(url)
+  if(!res.ok)throw Error(res.status+'')
+  const buf=await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+  const view=new DataView(buf),bytes=new Uint8Array(buf)
   if(view.getUint32(0,true)===0x32545342){
-   const chunks=view.getUint32(4,true)
+   const count=view.getUint32(4,true),chunks=[],transfer=[]
    let off=8
-   const unpackSplit=(n,out,base,scale)=>{
+   const unpack=(n,out,stride,axis,base,scale)=>{
     let p=0
-    for(let k=0;k<n;k++){p=(p+bytes[off+k]+(bytes[off+n+k]<<8))&0xffff;out[k]=base+p*scale}
+    for(let k=0;k<n;k++){p=(p+bytes[off+k]+(bytes[off+n+k]<<8))&0xffff;out[k*stride+axis]=base+p*scale}
     off+=n*2
    }
-   for(let c=0;c<chunks;c++){
-    const id=view.getUint32(off,true),vc=view.getUint32(off+4,true),ic=view.getUint32(off+8,true),flags=view.getUint32(off+12,true)
+   for(let c=0;c<count;c++){
+    const mat=view.getUint32(off,true),vc=view.getUint32(off+4,true),ic=view.getUint32(off+8,true),flags=view.getUint32(off+12,true)
     off+=16
     const pos=new Float32Array(vc*3)
+    let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity
     if(flags&1){
-     const x0=view.getFloat32(off,true),y0=view.getFloat32(off+4,true),z0=view.getFloat32(off+8,true)
-     const sx=view.getFloat32(off+12,true)/65535,sy=view.getFloat32(off+16,true)/65535,sz=view.getFloat32(off+20,true)/65535
+     x0=view.getFloat32(off,true);y0=view.getFloat32(off+4,true);z0=view.getFloat32(off+8,true)
+     const xSpan=view.getFloat32(off+12,true),ySpan=view.getFloat32(off+16,true),zSpan=view.getFloat32(off+20,true)
+     x1=x0+xSpan;y1=y0+ySpan;z1=z0+zSpan
      off+=24
-     const xs=new Float32Array(vc),ys=new Float32Array(vc),zs=new Float32Array(vc)
-     unpackSplit(vc,xs,x0,sx);unpackSplit(vc,ys,y0,sy);unpackSplit(vc,zs,z0,sz)
-     for(let k=0;k<vc;k++){pos[k*3]=xs[k];pos[k*3+1]=ys[k];pos[k*3+2]=zs[k]}
+     unpack(vc,pos,3,0,x0,xSpan/65535);unpack(vc,pos,3,1,y0,ySpan/65535);unpack(vc,pos,3,2,z0,zSpan/65535)
     }else{
      for(let a=0;a<3;a++){for(let k=0;k<vc;k++)pos[k*3+a]=view.getFloat32(off+k*4,true);off+=vc*4}
+     for(let k=0;k<vc*3;k+=3){
+      const px=pos[k],py=pos[k+1],pz=pos[k+2]
+      if(px<x0)x0=px;if(px>x1)x1=px
+      if(py<y0)y0=py;if(py>y1)y1=py
+      if(pz<z0)z0=pz;if(pz>z1)z1=pz
+     }
     }
     const norm=new Int8Array(vc*3)
     for(let a=0;a<3;a++){for(let k=0;k<vc;k++)norm[k*3+a]=view.getInt8(off+k);off+=vc}
@@ -607,9 +617,7 @@ async function load(key){
      const u0=view.getFloat32(off,true),v0=view.getFloat32(off+4,true)
      const su=view.getFloat32(off+8,true)/65535,sv=view.getFloat32(off+12,true)/65535
      off+=16
-     const us=new Float32Array(vc),vs=new Float32Array(vc)
-     unpackSplit(vc,us,u0,su);unpackSplit(vc,vs,v0,sv)
-     for(let k=0;k<vc;k++){uv[k*2]=us[k];uv[k*2+1]=vs[k]}
+     unpack(vc,uv,2,0,u0,su);unpack(vc,uv,2,1,v0,sv)
     }else{
      for(let a=0;a<2;a++){for(let k=0;k<vc;k++)uv[k*2+a]=view.getFloat32(off+k*4,true);off+=vc*4}
     }
@@ -617,59 +625,243 @@ async function load(key){
     let pi=0
     for(let k=0;k<ic;k++){pi=(pi+bytes[off+k]+(bytes[off+ic+k]<<8))&0xffff;idx[k]=pi}
     off+=ic*2
-    const g=new T.BufferGeometry()
-    g.setAttribute('position',new T.BufferAttribute(pos,3))
-    g.setAttribute('normal',new T.BufferAttribute(norm,3,true))
-    g.setAttribute('uv',new T.BufferAttribute(uv,2))
-    g.setIndex(new T.BufferAttribute(idx,1))
-    addMesh(id,g)
+    chunks.push({id:mat,pos,norm,uv,idx,box:[x0,y0,z0,x1,y1,z1]})
+    transfer.push(pos.buffer,norm.buffer,uv.buffer,idx.buffer)
+   }
+   self.postMessage({id,bst2:true,chunks},transfer)
+  }else self.postMessage({id,bst2:false,buf},[buf])
+ }catch(e){self.postMessage({id,error:e.message||String(e)})}
+}`
+const workers=[],workerJobs=new Map()
+let workerCursor=0,workerJobId=0
+function initWorkers(){
+ if(typeof Worker==='undefined')return
+ try{
+  const url=URL.createObjectURL(new Blob([workerSource],{type:'application/javascript'}))
+  const count=Math.min(4,Math.max(2,(navigator.hardwareConcurrency||4)>>1))
+  for(let i=0;i<count;i++){
+   const w=new Worker(url)
+   w.onmessage=({data})=>{
+    const job=workerJobs.get(data.id)
+    if(!job)return
+    workerJobs.delete(data.id)
+    if(data.error)job.reject(Error(data.error))
+    else job.resolve(data)
+   }
+   w.onerror=e=>{for(const [id,job] of workerJobs){workerJobs.delete(id);job.reject(Error(e.message||'Worker error'))}}
+   workers.push(w)
+  }
+  URL.revokeObjectURL(url)
+ }catch{}
+}
+function decodeTile(key){
+ if(workers.length){
+  const id=++workerJobId,w=workers[workerCursor++%workers.length]
+  const url=new URL('data/'+key+'.bin',location.href).href
+  return new Promise((resolve,reject)=>{
+   workerJobs.set(id,{resolve,reject})
+   w.postMessage({id,url})
+  })
+ }
+ return read(key).then(buf=>{
+  const view=new DataView(buf),bytes=new Uint8Array(buf)
+  if(view.getUint32(0,true)!==0x32545342)return {bst2:false,buf}
+  const count=view.getUint32(4,true),chunks=[]
+  let off=8
+  const unpack=(n,out,stride,axis,base,scale)=>{
+   let p=0
+   for(let k=0;k<n;k++){p=(p+bytes[off+k]+(bytes[off+n+k]<<8))&0xffff;out[k*stride+axis]=base+p*scale}
+   off+=n*2
+  }
+  for(let c=0;c<count;c++){
+   const mat=view.getUint32(off,true),vc=view.getUint32(off+4,true),ic=view.getUint32(off+8,true),flags=view.getUint32(off+12,true)
+   off+=16
+   const pos=new Float32Array(vc*3)
+   if(flags&1){
+    const x0=view.getFloat32(off,true),y0=view.getFloat32(off+4,true),z0=view.getFloat32(off+8,true)
+    const sx=view.getFloat32(off+12,true)/65535,sy=view.getFloat32(off+16,true)/65535,sz=view.getFloat32(off+20,true)/65535
+    off+=24
+    unpack(vc,pos,3,0,x0,sx);unpack(vc,pos,3,1,y0,sy);unpack(vc,pos,3,2,z0,sz)
+   }else{
+    for(let a=0;a<3;a++){for(let k=0;k<vc;k++)pos[k*3+a]=view.getFloat32(off+k*4,true);off+=vc*4}
+   }
+   const norm=new Int8Array(vc*3)
+   for(let a=0;a<3;a++){for(let k=0;k<vc;k++)norm[k*3+a]=view.getInt8(off+k);off+=vc}
+   const uv=new Float32Array(vc*2)
+   if(flags&2){
+    const u0=view.getFloat32(off,true),v0=view.getFloat32(off+4,true)
+    const su=view.getFloat32(off+8,true)/65535,sv=view.getFloat32(off+12,true)/65535
+    off+=16
+    unpack(vc,uv,2,0,u0,su);unpack(vc,uv,2,1,v0,sv)
+   }else{
+    for(let a=0;a<2;a++){for(let k=0;k<vc;k++)uv[k*2+a]=view.getFloat32(off+k*4,true);off+=vc*4}
+   }
+   const idx=new Uint16Array(ic)
+   let pi=0
+   for(let k=0;k<ic;k++){pi=(pi+bytes[off+k]+(bytes[off+ic+k]<<8))&0xffff;idx[k]=pi}
+   off+=ic*2
+   chunks.push({id:mat,pos,norm,uv,idx})
+  }
+  return {bst2:true,chunks}
+ })
+}
+function disposeGroup(g){
+ for(const mesh of g.children){mesh.geometry.dispose();if(mesh.isInstancedMesh)mesh.dispose()}
+}
+function buildGroup(key,data){
+ const group=new T.Group()
+ group.matrixAutoUpdate=false
+ const addMesh=(id,g)=>{
+  const mat=tileMaterial(key,id)
+  if(key==='promenade'){
+   const trees=world.station.trees[world.mats[id].variant]
+   const rows=new Map()
+   for(const t of trees){
+    const row=Math.floor(t[12]/64)+','+Math.floor(t[14]/64)
+    if(!rows.has(row))rows.set(row,[])
+    rows.get(row).push(t)
+   }
+   for(const row of rows.values()){
+    const mesh=new T.InstancedMesh(g,mat,row.length)
+    row.forEach((t,j)=>mesh.setMatrixAt(j,new T.Matrix4().fromArray(t)))
+    mesh.matrixAutoUpdate=false
+    group.add(mesh)
    }
   }else{
-   const data=new Uint32Array(buf)
-   for(let i=0;i<data.length;){
-    const id=data[i++],v=data[i++],n=data[i++]
-    const inter=new T.InterleavedBuffer(new Float32Array(buf,i*4,v*8),8)
-    i+=v*8
-    const g=new T.BufferGeometry()
-    for(const [attr,size,offset] of [['position',3,0],['normal',3,3],['uv',2,6]])
-     g.setAttribute(attr,new T.InterleavedBufferAttribute(inter,size,offset))
-    g.setIndex(new T.BufferAttribute(new Uint32Array(buf,i*4,n),1));i+=n
-    addMesh(id,g)
-   }
+   const mesh=new T.Mesh(g,mat)
+   mesh.matrixAutoUpdate=false
+   group.add(mesh)
   }
-  if(vacant)park(group)
-  dirty=true;scene.add(group);tiles.set(key,group)
- }catch(e){fail(e)}finally{busy--;if(world)stream()}
+ }
+ if(data.bst2){
+  for(const c of data.chunks){
+   const g=new T.BufferGeometry()
+   g.setAttribute('position',new T.BufferAttribute(c.pos,3))
+   g.setAttribute('normal',new T.BufferAttribute(c.norm,3,true))
+   g.setAttribute('uv',new T.BufferAttribute(c.uv,2))
+   g.setIndex(new T.BufferAttribute(c.idx,1))
+   if(c.box){
+    const [x0,y0,z0,x1,y1,z1]=c.box
+    g.boundingBox=new T.Box3(new T.Vector3(x0,y0,z0),new T.Vector3(x1,y1,z1))
+    g.boundingSphere=g.boundingBox.getBoundingSphere(new T.Sphere())
+   }
+   addMesh(c.id,g)
+  }
+ }else{
+  const buf=data.buf,raw=new Uint32Array(buf)
+  for(let i=0;i<raw.length;){
+   const id=raw[i++],v=raw[i++],n=raw[i++]
+   const inter=new T.InterleavedBuffer(new Float32Array(buf,i*4,v*8),8)
+   i+=v*8
+   const g=new T.BufferGeometry()
+   for(const [attr,size,offset] of [['position',3,0],['normal',3,3],['uv',2,6]])
+    g.setAttribute(attr,new T.InterleavedBufferAttribute(inter,size,offset))
+   g.setIndex(new T.BufferAttribute(new Uint32Array(buf,i*4,n),1));i+=n
+   addMesh(id,g)
+  }
+ }
+ if(vacant)park(group)
+ return group
 }
-const distance=key=>{
- if(key==='base')return -1
- if(key==='promenade')return Math.min(
+function updateStatus(){
+ if(!error)status.textContent=busy+decodedQueue.length+compiling+readyGroups.length?t('Loading nearby halls…'):''
+}
+async function load(key){
+ busy++
+ const token=++loadSeq
+ tiles.set(key,token)
+ try{
+  const data=await decodeTile(key)
+  if(tiles.get(key)===token)decodedQueue.push({key,token,data})
+ }catch(e){fail(e)}finally{busy--;updateStatus();if(world)stream(true)}
+}
+function tileDist(m){
+ if(m.kind===0)return -1
+ if(m.kind===1)return Math.min(
   Math.hypot(Math.max(0,Math.abs(x)-43),Math.max(0,-520-z,z+275)),
   Math.hypot(Math.max(0,-545-x,x+36),Math.max(0,-430-z,z+339)))
- const [a,b]=key.replace('~','').split('_').map(Number)
- return Math.hypot(x-64*a-32,z-64*b-32)
+ return Math.hypot(x-m.cx,z-m.cz)
 }
-function stream(){
- const radius=k=>k==='promenade'?(mobile?90:160):k.endsWith("~")?(mobile?76:100):(mobile?(fly?245:185):(fly?365:260))
- const nearby=world.tiles.filter(k=>distance(k)<radius(k)).sort((a,b)=>distance(a)-distance(b))
- for(const [key,g] of tiles)if(g&&distance(key)>radius(key)+28){
-  dirty=true;scene.remove(g);for(const mesh of g.children){mesh.geometry.dispose();if(mesh.isInstancedMesh)mesh.dispose()}
-  tiles.delete(key)
+const tileRadius=m=>fly?m.rFly:m.rWalk
+let streamX=Infinity,streamY=Infinity,streamZ=Infinity,streamFly=null
+function stream(force=false){
+ if(!force&&streamFly===fly&&Math.hypot(x-streamX,z-streamZ)<2&&Math.abs(y-streamY)<1)return
+ streamX=x;streamY=y;streamZ=z;streamFly=fly
+ const nearby=[]
+ for(const m of tileMeta){
+  const d=tileDist(m),r=tileRadius(m)
+  if(d<r)nearby.push([m.key,d])
  }
- for(const key of nearby)if(busy<12&&!tiles.has(key))load(key)
- const trees=tiles.get('promenade')
- if(trees)trees.visible=y>=-1
- for(const s of world.signs){
-  const d=Math.hypot(x-s.matrix[12],y-s.matrix[13],z-s.matrix[14])
-  const visible=d<clamp(Math.max(...s.size)*14,26,145)
-  if(!s.obj&&visible){
-   s.obj=new T.Mesh(new T.PlaneGeometry(...s.size),material(s))
-   s.obj.applyMatrix4(new T.Matrix4().fromArray(s.matrix))
-   dirty=true;scene.add(s.obj)
+ nearby.sort((a,b)=>a[1]-b[1])
+ for(const [key,g] of tiles){
+  const m=tileMap.get(key)
+  if(tileDist(m)>tileRadius(m)+28){
+   if(g&&g.isObject3D){dirty=true;scene.remove(g);disposeGroup(g)}
+   tiles.delete(key)
   }
-  if(s.obj)s.obj.visible=visible
  }
- if(!error)status.textContent=busy?t('Loading nearby halls…'):''
+ for(const [key] of nearby)if(busy<12&&!tiles.has(key))load(key)
+ const trees=tiles.get('promenade')
+ if(trees&&trees.isObject3D)trees.visible=y>=-1
+ const nextVisible=new Set()
+ const gx=Math.floor(x/64),gz=Math.floor(z/64)
+ for(let a=gx-3;a<=gx+3;a++)for(let b=gz-3;b<=gz+3;b++){
+  const list=signGrid.get(a+','+b)
+  if(!list)continue
+  for(const s of list){
+   if(Math.hypot(x-s.mx,y-s.my,z-s.mz)<s.range){
+    nextVisible.add(s)
+    if(s.obj)s.obj.visible=true
+    else if(!s.queued){s.queued=true;pendingSigns.push(s)}
+   }
+  }
+ }
+ for(const s of visibleSigns)if(!nextVisible.has(s)&&s.obj)s.obj.visible=false
+ visibleSigns.clear()
+ for(const s of nextVisible)visibleSigns.add(s)
+ updateStatus()
+}
+function pump(){
+ const deadline=performance.now()+4
+ for(let n=0;n<4&&readyTextures.length&&performance.now()<deadline;n++){
+  const [tex,bmp]=readyTextures.shift()
+  tex.image=bmp
+  tex.needsUpdate=true
+  dirty=true
+ }
+ for(let n=0;n<2&&readyGroups.length&&performance.now()<deadline;n++){
+  const {key,token,group}=readyGroups.shift()
+  if(tiles.get(key)===token){
+   if(key==='promenade')group.visible=y>=-1
+   scene.add(group);tiles.set(key,group);dirty=true
+  }else disposeGroup(group)
+ }
+ if(decodedQueue.length&&compiling<2&&performance.now()<deadline){
+  while(decodedQueue.length){
+   const item=decodedQueue.shift()
+   if(tiles.get(item.key)!==item.token)continue
+   const group=buildGroup(item.key,item.data)
+   compiling++
+   renderer.compileAsync(group,camera,scene).then(()=>{
+    compiling--
+    if(tiles.get(item.key)===item.token)readyGroups.push({key:item.key,token:item.token,group})
+    else disposeGroup(group)
+    updateStatus()
+   },e=>{compiling--;fail(e)})
+   break
+  }
+ }
+ for(let n=0;n<6&&pendingSigns.length&&performance.now()<deadline;n++){
+  const s=pendingSigns.shift()
+  s.queued=false
+  if(s.obj||!visibleSigns.has(s))continue
+  s.obj=new T.Mesh(unitPlane,material(s))
+  s.obj.applyMatrix4(new T.Matrix4().fromArray(s.matrix).multiply(new T.Matrix4().makeScale(s.size[0],s.size[1],1)))
+  s.obj.matrixAutoUpdate=false
+  s.obj.updateMatrix()
+  dirty=true;scene.add(s.obj)
+ }
+ updateStatus()
 }
 let drawStation,escalators
 const b1Ramps=[]
@@ -679,16 +871,33 @@ let vacant=false,cars=[],lotShade
 function park(group){
  for(const {geometry:g} of group.children){
   if(!g.userData.full){
-   g.computeBoundingBox()
+   if(!g.boundingBox)g.computeBoundingBox()
    const {min,max}=g.boundingBox
    const near=cars.filter(c=>c.x>min.x-3&&c.x<max.x+3&&c.z>min.z-3&&c.z<max.z+3)
-   const pos=g.attributes.position,full=g.index,kept=[]
-   if(near.length)for(let i=0;i<full.count;i+=3){
-    const ids=[0,1,2].map(k=>full.getX(i+k)),mean=f=>ids.reduce((n,id)=>n+f(id),0)/3
-    const a=mean(id=>pos.getX(id)),b=mean(id=>pos.getZ(id)),h=mean(id=>pos.getY(id)),paint=h<.115&&ids.every(id=>Math.abs(pos.getY(id)-h)<.002)
-    if(paint||h>2.2||!near.some(c=>Math.abs((a-c.x)*c.u+(b-c.z)*c.v)<c.l&&Math.abs((b-c.z)*c.u-(a-c.x)*c.v)<c.w))kept.push(...ids)
-   }
-   g.userData={full,empty:near.length&&kept.length<full.count?new T.BufferAttribute(new Uint32Array(kept),1):full}
+   const full=g.index
+   if(near.length){
+    const pa=g.attributes.position,pArr=pa.isInterleavedBufferAttribute?pa.data.array:pa.array,stride=pa.isInterleavedBufferAttribute?pa.data.stride:3
+    const idx=full.array,n=full.count,nc=near.length,kept=new Uint32Array(n)
+    let k=0
+    for(let i=0;i<n;i+=3){
+     const i0=idx[i],i1=idx[i+1],i2=idx[i+2]
+     const o0=i0*stride,o1=i1*stride,o2=i2*stride
+     const y0=pArr[o0+1],y1=pArr[o1+1],y2=pArr[o2+1]
+     const h=(y0+y1+y2)/3
+     let keep=h>2.2||(h<.115&&Math.abs(y0-h)<.002&&Math.abs(y1-h)<.002&&Math.abs(y2-h)<.002)
+     if(!keep){
+      const a=(pArr[o0]+pArr[o1]+pArr[o2])/3
+      const b=(pArr[o0+2]+pArr[o1+2]+pArr[o2+2])/3
+      keep=true
+      for(let j=0;j<nc;j++){
+       const c=near[j],dx=a-c.x,dz=b-c.z
+       if(Math.abs(dx*c.u+dz*c.v)<c.l&&Math.abs(dz*c.u-dx*c.v)<c.w){keep=false;break}
+      }
+     }
+     if(keep){kept[k++]=i0;kept[k++]=i1;kept[k++]=i2}
+    }
+    g.userData={full,empty:k<n?new T.BufferAttribute(kept.slice(0,k),1):full}
+   }else g.userData={full,empty:full}
   }
   g.setIndex(vacant?g.userData.empty:g.userData.full)
  }
@@ -717,10 +926,28 @@ function clearLots(on){
  if(lotShade?.tex.image&&!!lotShade.vacant!==on)clearShadows(on)
  if(vacant===on)return
  vacant=on;dirty=true
- for(const group of tiles.values())if(group)park(group)
+ for(const group of tiles.values())if(group&&group.isObject3D)park(group)
 }
 const grid=new Map(),cell=v=>Math.floor(v/8)
 function index(){
+ for(const key of world.tiles){
+  let m
+  if(key==='base')m={key,kind:0,cx:0,cz:0,rWalk:Infinity,rFly:Infinity}
+  else if(key==='promenade')m={key,kind:1,cx:0,cz:0,rWalk:mobile?90:160,rFly:mobile?90:160}
+  else{
+   const detail=key.endsWith('~')
+   const [a,b]=(detail?key.slice(0,-1):key).split('_').map(Number)
+   m={key,kind:detail?2:3,cx:64*a+32,cz:64*b+32,rWalk:detail?(mobile?76:100):(mobile?185:260),rFly:detail?(mobile?76:100):(mobile?245:365)}
+  }
+  tileMeta.push(m);tileMap.set(key,m)
+ }
+ for(const s of world.signs){
+  s.mx=s.matrix[12];s.my=s.matrix[13];s.mz=s.matrix[14]
+  s.range=clamp(Math.max(...s.size)*14,26,145)
+  const key=Math.floor(s.mx/64)+','+Math.floor(s.mz/64)
+  if(!signGrid.has(key))signGrid.set(key,[])
+  signGrid.get(key).push(s)
+ }
  const lots=world.areas.filter(([name])=>name.endsWith('Parking'))
  for(const s of world.solids){
   const [lo,hi,,,p]=s
@@ -857,11 +1084,23 @@ function zoom(lens){
  fixed=!!lens;camera.fov=lens||66;camera.updateProjectionMatrix()
  document.body.classList.toggle('cctv',fixed)
 }
+const stopMap=new Map()
+function stopGroup(name){
+ if(/^Rooftop\b|^West\b|South Concourse · West/.test(name))return 'West Exhibition Halls'
+ if(/^TFT\b|Promenade|Tsudoi Bridge|Yume-no-Ohashi|Ariake (Park|Frontier|Skyline)/.test(name))return 'TFT Building & Promenade'
+ if(/^East\b|^Galleria\b|Tokyo Bay Kitchen|Royal Cafeteria|Tsukiji Shokudo|C&C|FamilyMart Galleria|Le Parc/.test(name))return 'East Exhibition Halls'
+ if(/^South\b|^P3\b|FOOD SQUARE|Terrace Lift/.test(name))return 'South Exhibition Halls'
+ if(/Conference|Reception|Speaker Room|Cloakroom|^(6F|7F|8F|60\d|61\d|80\d)\b|Al Porto|^Tower\b/.test(name))return 'Conference Tower'
+ if(name==='Information Terminal')return 'Entrance & Plaza'
+ if(/Station|Rinkai|Yagura|Ariake|Water Bus|Terminal|Pier|Palm Walk|Garden|Covered Drive|Waterfront (Turnaround|Driveway)/.test(name))return 'Stations & Waterfront'
+ if(/Entrance|Plaza|Information|Visitor|Service Corner|LAWSON|PRONTO|Tully|Waterfront Terrace|North Concourse|North Exterior|Restaurant Street|Mermaid|Starbucks|Daikichi|Matsumotoro|Hall End|Hall Glass|Canopy|Connecting Bridge|Aerial View/.test(name))return 'Entrance & Plaza'
+ return 'Other'
+}
 function jump(){
- const stop=place.value==='c109'?eventStop:world.stops[place.selectedIndex]
+ const stop=place.value==='c109'?eventStop:stopMap.get(place.value)
  ;[,x,y,z,yaw,pitch]=stop
  if(place.value==="Entrance Plaza")pitch=.38
- dirty=true;toggle(stop[6]);zoom(stop[7]);keys.clear();place.blur();stream();map()
+ dirty=true;toggle(stop[6]);zoom(stop[7]);keys.clear();place.blur();stream(true);map(true)
 }
 function move(dt){
  const k=name=>+keys.has(name)
@@ -894,7 +1133,11 @@ function move(dt){
  }
  camera.position.set(x,y+1.58,z);camera.rotation.set(pitch,yaw,0,'YXZ')
 }
-function map(){
+const arrowPath=new Path2D('M0 -18 L12 12 L0 7 L-12 12Z')
+let mapX=Infinity,mapY=Infinity,mapZ=Infinity,mapYaw=Infinity,mapFly=null
+function map(force=false){
+ if(!force&&mapFly===fly&&mapX===x&&mapY===y&&mapZ===z&&mapYaw===yaw)return
+ mapX=x;mapY=y;mapZ=z;mapYaw=yaw;mapFly=fly
  ctx.clearRect(0,0,360,360)
  if(!fly&&drawU11(ctx,x,y,z,yaw))return
  // TFT and the underground station use different levels from the exhibition halls.
@@ -912,7 +1155,7 @@ function map(){
  for(const [,floor,p] of world.areas){
   if(fly||floor===level)polygon(p)
  }
- ctx.rotate(-yaw);ctx.fillStyle='#ffffff';ctx.fill(new Path2D('M0 -18 L12 12 L0 7 L-12 12Z'));ctx.restore()
+ ctx.rotate(-yaw);ctx.fillStyle='#ffffff';ctx.fill(arrowPath);ctx.restore()
  ctx.fillStyle='#fff';const size=mobile?Math.round(3600/($('map').clientWidth||112)):22
  ctx.font='600 '+size+'px system-ui, -apple-system, Arial, sans-serif'
  compass(ctx,329,31,size)
@@ -954,6 +1197,7 @@ async function start(){
  scene.environmentIntensity=.85
  pmrem.dispose()
  probe.dispose()
+ initWorkers()
  index()
  const stationRamps=world.solids.filter(([, , ,r])=>r[6]>0&&r[0]>=-164&&r[0]<=-140&&r[1]>-200&&r[1]<-149)
  u11=stationEscalators(scene,stationRamps,true)
@@ -968,7 +1212,23 @@ async function start(){
   lift.dwell=0
   syncLift(lift)
  }
- for(const [label] of world.stops)place.add(new Option(t(label),label))
+ const groups=new Map(['Entrance & Plaza','East Exhibition Halls','West Exhibition Halls','South Exhibition Halls','Conference Tower','Stations & Waterfront','TFT Building & Promenade','Other'].map(k=>[k,[]]))
+ for(const stop of world.stops){
+  const [label]=stop
+  stopMap.set(label,stop)
+  groups.get(stopGroup(label)).push(label)
+ }
+ const stations=groups.get('Stations & Waterfront')
+ const stationFirst=n=>n.includes('Station')||n.startsWith('Rinkai ')?0:1
+ stations.sort((a,b)=>stationFirst(a)-stationFirst(b))
+ for(const [key,labels] of groups){
+  if(!labels.length)continue
+  const group=document.createElement('optgroup')
+  group.dataset.key=key
+  group.label=t(key)
+  for(const label of labels)group.append(new Option(t(label),label))
+  place.append(group)
+ }
  place.value='Entrance Plaza';place.onchange=jump;$('reset').onclick=jump;mode.onclick=()=>{toggle(!fly);zoom()}
  eventMode=festival(scene,world,(a,h,c,angle,tilt,label,view)=>{
   place.querySelector('[value="c109"]')?.remove()
@@ -979,8 +1239,10 @@ async function start(){
  },(a,c,h)=>ground(a,c,true,h,true),(a,c,h=0)=>Math.abs(ground(a,c,false,h,true)-h)<.25)
  jump()
  onLanguage(()=>{
+  for(const group of place.querySelectorAll('optgroup'))group.label=t(group.dataset.key)
   for(const option of place.options)option.text=option.value==='c109'?eventStop[0]():t(option.value)
   mode.querySelector('span').textContent=t(fly?'Fly':'Walk')
+  map(true)
  })
  onkeydown=e=>{
   if($('event').open||e.target===place||e.metaKey||e.ctrlKey)return
@@ -989,7 +1251,7 @@ async function start(){
   keys.add(e.code)
  }
  onkeyup=e=>keys.delete(e.code)
- let last=performance.now(),tick=0,lastRender=0,previous=""
+ let last=performance.now(),tick=0,px=Infinity,py=Infinity,pz=Infinity,pyaw=Infinity,ppitch=Infinity
  function frame(now){
   if($('event').open){last=now;keys.clear();requestAnimationFrame(frame);return}
   const dt=Math.min(.08,(now-last)/1000)
@@ -1000,8 +1262,11 @@ async function start(){
   if(escalators.update(dt,x,y,z,camera))dirty=true
   if(u11.update(dt,x,y,z,camera))dirty=true
   if(now>tick){stream();map();tick=now+140}
-  const state=[x,y,z,yaw,pitch].join()
-  if((dirty||state!==previous)&&(!busy||now-lastRender>400)){renderer.render(scene,camera);previous=state;dirty=false;lastRender=now}
+  pump()
+  if(dirty||x!==px||y!==py||z!==pz||yaw!==pyaw||pitch!==ppitch){
+   renderer.render(scene,camera)
+   px=x;py=y;pz=z;pyaw=yaw;ppitch=pitch;dirty=false
+  }
   requestAnimationFrame(frame)
  }
  requestAnimationFrame(frame)
