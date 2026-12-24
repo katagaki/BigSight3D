@@ -1,4 +1,5 @@
 import {festival} from './festival.js'
+import {t,localize,onLanguage} from './locale.mjs'
 import {drawU11} from './u11-map.js'
 import {stationEscalators} from './station-escalators.js'
 import {stationMap,compass} from './station-map.js'
@@ -12,6 +13,7 @@ const keys=new Set(),clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
 let eventStop,eventMode,x,y,z,yaw,pitch,fly,vy=0,world,renderer,error=false
 const mobile=matchMedia('(pointer: coarse)').matches||navigator.maxTouchPoints>0
 document.body.classList.toggle('touch',mobile)
+localize($('language'))
 const input=controls(view,(dx,dy)=>{
  if(!world)return
  yaw-=dx*.004
@@ -19,10 +21,10 @@ const input=controls(view,(dx,dy)=>{
 },keys)
 async function read(name){
  const res=await fetch('data/'+name+'.bin')
- if(!res.ok)throw Error(name+' failed to load')
+ if(!res.ok)throw Error(t('{0} failed to load',name))
  return new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
 }
-function fail(e){console.error(e);error=true;status.textContent=e.message+' · Reload to retry'}
+function fail(e){console.error(e);error=true;status.textContent=t('{0} · Reload to retry',e.message)}
 let dirty=true
 const textures=new Map(),loader=new T.TextureLoader()
 function material(m){
@@ -30,7 +32,7 @@ function material(m){
  if(m.rgb)opts.color=new T.Color().setRGB(...m.rgb,T.SRGBColorSpace)
  if(m.image){
   if(!textures.has(m.image)){
-   const tex=loader.load('data/'+m.image,()=>{dirty=true},undefined,()=>fail(Error('Missing texture')))
+   const tex=loader.load('data/'+m.image,()=>{dirty=true},undefined,()=>fail(Error(t('Missing texture'))))
    tex.colorSpace=T.SRGBColorSpace
    if(m.name!=='sign'){
     tex.wrapS=tex.wrapT=T.RepeatWrapping
@@ -667,7 +669,7 @@ function stream(){
   }
   if(s.obj)s.obj.visible=visible
  }
- if(!error)status.textContent=busy?'Loading nearby halls…':''
+ if(!error)status.textContent=busy?t('Loading nearby halls…'):''
 }
 let drawStation,escalators
 const b1Ramps=[]
@@ -848,7 +850,7 @@ function updateLifts(dt){
 function toggle(f){
  input.reset()
  $('up').hidden=$('down').hidden=!f
- fly=f;vy=0;mode.classList.toggle('fly',fly);mode.querySelector('span').textContent=fly?'Fly':'Walk' ;mode.title='Switch travel mode (F)'}
+ fly=f;vy=0;mode.classList.toggle('fly',fly);mode.querySelector('span').textContent=t(fly?'Fly':'Walk')}
 // Fixed cameras have their own lens and cannot move, only turn.
 let fixed=false
 function zoom(lens){
@@ -915,7 +917,7 @@ function map(){
  ctx.font='600 '+size+'px system-ui, -apple-system, Arial, sans-serif'
  compass(ctx,329,31,size)
  ctx.fillText(Math.round(y)+' m',16,342)
- $('map').setAttribute('aria-label','Venue floor map')
+ $('map').setAttribute('aria-label',t('Venue floor map'))
 }
 function panel(button,visible){
  const target=$(button.getAttribute('aria-controls'))
@@ -966,16 +968,20 @@ async function start(){
   lift.dwell=0
   syncLift(lift)
  }
- for(const [label] of world.stops)place.add(new Option(label,label))
+ for(const [label] of world.stops)place.add(new Option(t(label),label))
  place.value='Entrance Plaza';place.onchange=jump;$('reset').onclick=jump;mode.onclick=()=>{toggle(!fly);zoom()}
  eventMode=festival(scene,world,(a,h,c,angle,tilt,label,view)=>{
   place.querySelector('[value="c109"]')?.remove()
   if(a===undefined){place.value='Entrance Plaza';jump();return}
-  eventStop=[label,a,h,c,angle,tilt,!!view,view]
-  place.add(new Option(label,'c109'))
+  eventStop=[typeof label==='function'?label:()=>t(label),a,h,c,angle,tilt,!!view,view]
+  place.add(new Option(eventStop[0](),'c109'))
   place.value='c109';jump()
  },(a,c,h)=>ground(a,c,true,h,true),(a,c,h=0)=>Math.abs(ground(a,c,false,h,true)-h)<.25)
  jump()
+ onLanguage(()=>{
+  for(const option of place.options)option.text=option.value==='c109'?eventStop[0]():t(option.value)
+  mode.querySelector('span').textContent=t(fly?'Fly':'Walk')
+ })
  onkeydown=e=>{
   if($('event').open||e.target===place||e.metaKey||e.ctrlKey)return
   if(!e.repeat&&e.code==='KeyF')mode.onclick()

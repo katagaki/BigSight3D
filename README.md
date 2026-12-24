@@ -48,6 +48,8 @@ npm run build     # validate bundle for Cloudflare Workers
 npm run deploy    # deploy to Cloudflare (review wrangler.jsonc first)
 ```
 
+The viewer opens in Japanese or English to match the browser. The button at the top right switches language and remembers the choice. Japanese text lives in `BigSightWeb/japanese.mjs`. Run `node locale-test.mjs` after adding text or a location.
+
 To refresh the exported model (macOS + Xcode), sync `BigSight/Shared` into `BigSightWeb/snapshot/` and run `npm run export && npm run build`.
 
 ## Comiket 109

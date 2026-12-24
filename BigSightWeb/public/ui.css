@@ -123,7 +123,10 @@ body.touch{
 #plan output{color:#a6c8ff;line-height:1.6;white-space:pre-line}
 #plan small{color:#c6c6c6;line-height:1.5}
 #plan button:disabled{background:#393939;color:#ccc;cursor:default}
-@media(max-width:900px){.brand{display:none}}
+@media(max-width:1040px){.brand{display:none}}
+.venue,.venue .destination{min-width:0}
+.venue button,#language{white-space:nowrap;flex:none}
+@media(max-width:370px){nav button{min-width:42px;padding:0 10px}#mode{min-width:84px}}
 @media(max-width:480px){#comiket{padding:0 10px;font-size:13px}}
 #plan #counts{font-size:12px;padding:9px 4px}
 #plan #importStatus{overflow-wrap:anywhere}

@@ -2,6 +2,7 @@ import {pedestrian,advanceTraffic} from './traffic.mjs'
 import {visitors} from './visitors.mjs'
 import {concourse} from './concourse.mjs'
 import {lot} from './lot.mjs'
+import {t,onLanguage} from './locale.mjs'
 import {promenade,afternoon} from './promenade.mjs'
 import {bands,rooftop} from './rooftop.mjs'
 import {lineView} from './line-view.js'
@@ -14,13 +15,13 @@ import * as T from 'three'
 import {baseline,readCounts,admission,demand,closing,floorPlan,halls} from './comiket.mjs'
 
 const $=id=>document.getElementById(id)
-const clock=t=>[Math.floor(t/60),Math.floor(t%60)].map(n=>String(n).padStart(2,'0')).join(':')
+const clock=m=>[Math.floor(m/60),Math.floor(m%60)].map(n=>String(n).padStart(2,'0')).join(':')
 const covers=[0xfeaecc,0x5fcace,0x747ecc,0xf79a62,0xede1c5]
 const key=(x,z)=>Math.floor(x/4)*10000+Math.floor(z/4)
 
 export function festival(scene,world,go,solid,onGround=()=>true){
  const dialog=$('event'),button=$('comiket'),pacer=$('speed'),eyes=$('cameras')
- let watching=0
+ let watching=0,imported=()=>t('Missing counts use a simulated popularity based on placement. Optional CSV columns are wcid,count.')
  const group=new T.Group(),cube=new T.BoxGeometry(),paint=new T.MeshLambertMaterial()
  scene.add(group)
  const transform=new T.Object3D(),tint=new T.Color()
@@ -725,10 +726,12 @@ export function festival(scene,world,go,solid,onGround=()=>true){
   const valid=$('arrival').checkValidity()
   const same=active&&signature()===chosen
   const time=same?Math.max(entry,minute):s.entry
-  const crowd=s.participants.toLocaleString('en-US')+' participants · Gate '+Math.round(s.surge*100)+'%'
-  $('estimate').innerText=valid?crowd+'\n'+(s.east?'East':'West / South')+' · '+s.site+'\nOpens '+clock(s.open)+' · Moving ~'+clock(s.move)+'\nEntry ~'+clock(s.entry)+' · '+s.wait+' min wait\n'+s.samples+' historical '+(s.samples===1?'example':'examples')+(s.extrapolated?' · Extrapolated':''):'Choose an arrival from 06:00 to 15:55.'
+  const crowd=t('{0} participants · Gate {1}%',s.participants.toLocaleString('en-US'),Math.round(s.surge*100))
+  $('estimate').textContent=valid?[crowd,t(s.east?'East':'West / South')+' · '+t(s.site),t('Opens {0} · Moving ~{1}',clock(s.open),clock(s.move)),t('Entry ~{0} · {1} min wait',clock(s.entry),s.wait),
+   t(s.samples===1?'{0} historical example':'{0} historical examples',s.samples)+(s.extrapolated?' · '+t('Extrapolated'):'')].join('\n'):t('Choose an arrival from 06:00 to 15:55.')
+  $('importStatus').textContent=imported()
   $('enter').disabled=!valid
-  $('enter').textContent=same?'Restart at waiting area':'Start at waiting area'
+  $('enter').textContent=t(same?'Restart at waiting area':'Start at waiting area')
   $('leave').hidden=!active
   const live=same&&!waiting&&minute<960&&simulation.people.length>0
   $('travellers').hidden=$('nextVisitor').hidden=$('inspect').hidden=!live
@@ -751,20 +754,20 @@ export function festival(scene,world,go,solid,onGround=()=>true){
     tracking=false;refresh()
    }
    $('inspect').disabled=!tracked
-   $('travellers').innerText=stats.transfers+' hall changes · '+stats.crossings+' bridge trips · '+stats.served+' visits completed'+(stats.missed?' · '+stats.missed+' missed a sell-out':'')
+   $('travellers').textContent=t('{0} hall changes · {1} bridge trips · {2} visits completed',stats.transfers,stats.crossings,stats.served)+(stats.missed?' · '+t('{0} missed a sell-out',stats.missed):'')
    if(tracked){
     const {b,index}=tracked.target
-    const state=tracked.state==='queued'?'In line · '+(tracked.rank??0)+' ahead':tracked.state==='walking'?(tracked.y>0?'Via bridge':'Walking'):tracked.state==='leaving'?'Heading out':'Choosing next circle'
+    const state=tracked.state==='queued'?t('In line · {0} ahead',tracked.rank??0):t(tracked.state==='walking'?(tracked.y>0?'Via bridge':'Walking'):tracked.state==='leaving'?'Heading out':'Choosing next circle')
     const bags=[tracked.gear.left,tracked.gear.right].filter(Boolean)
-    $('travellers').innerText+='\nVisitor '+(tracked.seed-799999)+' · '+(floors[b.zone]?.name||b.hall)+' '+blockLabel(b,index)+' · '+state+'\n'+bags.length+(bags.length===1?' shopping bag':' shopping bags')+(bags.some(b=>b.wide)?' · Wide':'')+(tracked.gear.backpack?' · Backpack':'')
+    $('travellers').textContent+='\n'+t('Visitor {0}',tracked.seed-799999)+' · '+t(floors[b.zone]?.name||b.hall)+' '+blockLabel(b,index)+' · '+state+'\n'+t(bags.length===1?'{0} shopping bag':'{0} shopping bags',bags.length)+(bags.some(b=>b.wide)?' · '+t('Wide'):'')+(tracked.gear.backpack?' · '+t('Backpack'):'')
    }
    $('inspect').onclick=()=>{
     if(!tracked)return
-    const {x,z,angle}=tracked
+    const {x,z,angle}=tracked,number=tracked.seed-799999
     const a=x-2*Math.sin(angle),c=z-2*Math.cos(angle)
     const open=tracked.y===0?!solid(a,c,0)&&!blocked(a,c,0)&&onGround(a,c):tracked.y===5.6&&!solid(a,c,tracked.y)&&onGround(a,c,tracked.y)
     tracking=true;anchor=null
-    dialog.close();go(open?a:x,tracked.y,open?c:z,angle+Math.PI,-.2,'Visitor '+(tracked.seed-799999))
+    dialog.close();go(open?a:x,tracked.y,open?c:z,angle+Math.PI,-.2,()=>t('Visitor {0}',number))
    }
   }
   const hall=$('hall').value
@@ -777,8 +780,8 @@ export function festival(scene,world,go,solid,onGround=()=>true){
   const index=+$('side').value
   const {count,minutes,interest,shut,sold=Infinity}=demand(b,time,replay,index,counts,s.pressure)
   const last=Math.min(960,sold),missed=time+minutes>last
-  const fallback='Simulated popularity · '+(b.wall?'Wall':b.end?'Row end':'Interior')
-  const basis=replay?'Historical example':interest===undefined?fallback:interest+' interest marks'
+  const fallback=t(b.wall?'Simulated popularity · Wall':b.end?'Simulated popularity · Row end':'Simulated popularity · Interior')
+  const basis=replay?t('Historical example'):interest===undefined?fallback:t('{0} interest marks',interest)
   const label=b.block+$('table').value+'ab'[index]+' · #'+b.ids[index]+'\n'+basis
   const outside=time>=960||!same||waiting||side!==index||selected!==b?[]:lines.filter(l=>l.outdoor===b&&l.index===index)
   const tail=outside.find(l=>l.marker)?.slots.at(-1)
@@ -789,27 +792,27 @@ export function festival(scene,world,go,solid,onGround=()=>true){
    for(const offset of [0,2,-2,3,-3]){
     const a=tail.a-3*dx+dz*offset,c=tail.c-3*dz-dx*offset
     if(solid(a,c,0)||blocked(a,c,0)||!onGround(a,c))continue
-    dialog.close();go(a,0,c,Math.atan2(a-tail.a,c-tail.c),-.05,blockLabel(b,index)+' · Outdoor queue')
+    dialog.close();go(a,0,c,Math.atan2(a-tail.a,c-tail.c),-.05,()=>blockLabel(b,index)+' · '+t('Outdoor queue'))
     return
    }
-   $('tail').textContent='No clear viewpoint'
+   $('tail').textContent=t('No clear viewpoint')
   }
-  $('tail').textContent='View outdoor tail · '+outside.reduce((n,l)=>n+l.slots.length,0)+' outside'
+  $('tail').textContent=t('View outdoor tail · {0} outside',outside.reduce((n,l)=>n+l.slots.length,0))
   const here=same&&side===index&&b===selected&&!waiting&&$('place').value==='c109'
-  $('line').innerText=!valid?'':label+'\n'+(time>=960?'Circle sales closed':here&&paid===b?'Served at '+clock(servedAt):shut?clock(time)+' · '+(sold<=time?'Sold out ~'+clock(sold):'Packed up'):clock(time)+' · '+(replay?'Historical example':count+' ahead')+' · ~'+minutes+' min · '+(!missed?'Finish '+clock(time+minutes):last<960?'Sells out ~'+clock(last)+' before your turn':'Past closing'))
+  $('line').textContent=!valid?'':label+'\n'+(time>=960?t('Circle sales closed'):here&&paid===b?t('Served at {0}',clock(servedAt)):shut?clock(time)+' · '+(sold<=time?t('Sold out ~{0}',clock(sold)):t('Packed up')):[clock(time),replay?t('Historical example'):t('{0} ahead',count),t('~{0} min',minutes),!missed?t('Finish {0}',clock(time+minutes)):last<960?t('Sells out ~{0} before your turn',clock(last)):t('Past closing')].join(' · '))
   if(valid&&time<960){
-   if(b.wall&&count>=18&&!tail)$('line').innerText+=here?'\nNo outdoor segment available':'\nVisit to check for an outdoor queue'
+   if(b.wall&&count>=18&&!tail)$('line').textContent+='\n'+t(here?'No outdoor segment available':'Visit to check for an outdoor queue')
    const multiplier=+$('packing').value
    const basis={E123:'East 2',E7:'East 7',S12:'South 2',W12:'pooled fallback'}[hall]
    const target=Math.round(10*density(hall,time,s.participants)*multiplier)
-   $('line').innerText+='\nTable rows · ~'+target+' visitors per 10 tables\nC108 photos · '+basis+(multiplier>1?' · Packed ×'+multiplier:'')+'\nCross-aisle traffic simulated separately'
+   $('line').textContent+='\n'+t('Table rows · ~{0} visitors per 10 tables',target)+'\n'+t('C108 photos · {0}',t(basis))+(multiplier>1?' · '+t('Packed ×{0}',multiplier):'')+'\n'+t('Cross-aisle traffic simulated separately')
   }
   $('visit').disabled=!valid||time>=960||here&&shut
-  $('visit').textContent=here&&shut?'Nothing left to buy':here&&paid!==b?'Queue · +'+minutes+' min':same&&waiting?'Skip to entry & visit':'Visit table'
+  $('visit').textContent=here&&shut?t('Nothing left to buy'):here&&paid!==b?t('Queue · +{0} min',minutes):t(same&&waiting?'Skip to entry & visit':'Visit table')
   $('visit').onclick=()=>{
    if(!same)configure()
    side=index
-   selected=plans[halls.indexOf(hall)].booths.find(t=>t.block===b.block&&t.n===b.n)
+   selected=plans[halls.indexOf(hall)].booths.find(o=>o.block===b.block&&o.n===b.n)
    waiting=false;minute=time;paid=null
    if(here){
     minute=Math.min(last,time+minutes);paid=missed?null:selected;servedAt=minute
@@ -821,7 +824,8 @@ export function festival(scene,world,go,solid,onGround=()=>true){
     const u=x+dx*1.48-dz*offset,v=z+dz*1.48+dx*offset
     if(!blocked(u,v,0)&&!solid(u,v,0)){a=u;c=v;break}
    }
-   anchor=null;dialog.close();go(a,0,c,Math.atan2(a-x,c-z),-.18,$('hall').selectedOptions[0].text+' · '+b.block+' '+$('table').value+'ab'[side])
+   const floor=$('hall').selectedOptions[0],spot=' · '+b.block+' '+$('table').value+'ab'[index]
+   anchor=null;dialog.close();go(a,0,c,Math.atan2(a-x,c-z),-.18,()=>floor.text+spot)
   }
  }
  $('counts').onchange=async()=>{
@@ -829,8 +833,9 @@ export function festival(scene,world,go,solid,onGround=()=>true){
   try{
    counts=file?readCounts(await file.text()):new Map()
    revision++
-   $('importStatus').textContent=counts.size+' local counts loaded · Missing counts use a simulated popularity'
-  }catch(e){$('importStatus').textContent=e.message+' Previous counts retained.'}
+   const loaded=counts.size
+   imported=()=>t('{0} local counts loaded · Missing counts use a simulated popularity',loaded)
+  }catch(e){imported=()=>t('{0} Previous counts retained.',t(e.message))}
   refresh()
  }
  $('plan').oninput=refresh
@@ -849,10 +854,16 @@ export function festival(scene,world,go,solid,onGround=()=>true){
   speed={1:5,5:10,10:1}[speed]
   pacer.textContent=speed+'×';pacer.blur()
  }
+ function caption(){
+  const {spot,name}=cameras[watching]
+  $('channel').textContent='CAM '+(watching+1)+' · '+t(name);$('perch').textContent=t(spot)
+ }
+ onLanguage(caption)
  function watch(step){
   watching=(watching+step+cameras.length)%cameras.length
-  const {spot,name,x,y,z,yaw,pitch,lens}=cameras[watching],label='CAM '+(watching+1)+' · '+name
-  $('channel').textContent=label;$('perch').textContent=spot
+  const {x,y,z,yaw,pitch,lens}=cameras[watching],number=watching
+  const label=()=>'CAM '+(number+1)+' · '+t(cameras[number].name)
+  caption()
   go(x,y,z,yaw,pitch,label,lens)
  }
  eyes.onclick=()=>{watch(0);eyes.blur()}

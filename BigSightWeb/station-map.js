@@ -1,3 +1,4 @@
+import {t} from './locale.mjs'
 const blue='#a6c8ff',mint='#64e0cb',yellow='#ffcc54',ink='#121820'
 const arrow=new Path2D('M0 -18 L12 12 L0 7 L-12 12Z')
 
@@ -58,8 +59,8 @@ export function stationMap(world,ramps){
   text('R03   '+level,16,31)
   compass(ctx,329,31,size)
   if(b1){
-   text('2   Shin-kiba →',16,82,blue)
-   text('1  ← Ōsaki',16,237,mint,'left',Math.min(size,31))
+   text('2   '+t('Shin-kiba')+' →',16,82,blue)
+   text('1  ← '+t('Ōsaki'),16,237,mint,'left',Math.min(size,31))
    path(island,'#78a9ff',2,'#29384e')
    for(const [,,,,p] of ramps)path(p,'#c89939',1,'#805d27')
    for(const {bottom:[a,b]} of landings)pin(X(a),Z(b),7,yellow)
@@ -71,7 +72,7 @@ export function stationMap(world,ramps){
    ctx.fillStyle=mint;ctx.fillRect(overview(liftX)-7,304,14,14)
    pin(overview(x),311,7,'#fff')
    const distance=Math.round(Math.abs(x-liftX))
-   text(distance<2?'Lift':(x>liftX?'← Lift':'Lift →')+'  '+distance+' m',344,237,mint,'right',Math.min(size,27))
+   text(distance<2?t('Lift'):(x>liftX?'← '+t('Lift'):t('Lift')+' →')+'  '+distance+' m',344,237,mint,'right',Math.min(size,27))
   }else{
    for(const p of halls)path(p,'#78a9ff',2,'#29384e')
    path([hall[0],gateZ,posts[0],gateZ],'#99adcb',3)
@@ -92,18 +93,18 @@ export function stationMap(world,ramps){
     ctx.fillRect(u-21,258,42,42)
     text(name,u,280,ink,'center',32)
    }
-   text('← Tokyo Big Sight',180,330,yellow,'center')
+   text('← '+t('Tokyo Big Sight'),180,330,yellow,'center')
    const mid=(posts[0]+posts.at(-1))/2
    path([liftX,liftZ-4,liftX,front-44],mint,2)
    path([mid,gateZ-4,mid,front-44],'#fff',2)
-   text('Lift',X(liftX)-7,76,mint,'right')
-   text('Gates',X(mid)+7,76)
+   text(t('Lift'),X(liftX)-7,76,mint,'right')
+   text(t('Gates'),X(mid)+7,76)
   }
   ctx.translate(X(x),Z(z));ctx.rotate(-yaw)
   ctx.strokeStyle=ink;ctx.lineWidth=5;ctx.lineJoin='round';ctx.stroke(arrow)
   ctx.fillStyle='#fff';ctx.fill(arrow)
   ctx.restore()
-  ctx.canvas.setAttribute('aria-label',b1?'B1 R03 platform map, track 2 to Shin-kiba, track 1 to Ōsaki, lift and platform landings':'1F R03 concourse map, lift, gates, exits C, B for Tokyo Big Sight and A')
+  ctx.canvas.setAttribute('aria-label',t(b1?'B1 R03 platform map, track 2 to Shin-kiba, track 1 to Ōsaki, lift and platform landings':'1F R03 concourse map, lift, gates, exits C, B for Tokyo Big Sight and A'))
   return true
  }
 }
