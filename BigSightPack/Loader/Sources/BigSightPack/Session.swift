@@ -55,6 +55,10 @@ public final class PackSession {
     public var liftDirection = 0
     public var follower: PackRouteFollower?
     public var fieldOfView: Float = 60
+    // Turns the usual walking speed into the one to use, for example in a crowd.
+    public var pace: ((Float) -> Float)?
+    // Takes the start, end and height of a walking step and returns where it may end.
+    public var confine: ((SIMD2<Float>, SIMD2<Float>, Float) -> SIMD2<Float>)?
     public var streamer: PackStreamer { renderer.streamer }
     private var sinceStream: Float = 1
 
@@ -129,7 +133,13 @@ public final class PackSession {
             follower = route.finished ? nil : route
         } else {
             navigation.updateLifts(dt: dt, walker: walker, direction: liftDirection)
-            walker.step(input, dt: dt, navigation: navigation)
+            let start = walker.position
+            walker.step(input, dt: dt, navigation: navigation, pace: pace)
+            if let confine, !walker.flying {
+                let end = confine(SIMD2(start.x, start.z), SIMD2(walker.position.x, walker.position.z), walker.position.y)
+                walker.position.x = end.x
+                walker.position.z = end.y
+            }
         }
         sinceStream += dt
         if sinceStream > 0.12 {

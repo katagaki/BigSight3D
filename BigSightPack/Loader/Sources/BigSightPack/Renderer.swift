@@ -11,6 +11,12 @@ public struct PackCamera: Sendable {
     public init() {}
 }
 
+// What a drawing added to the scene needs to line up with it.
+public struct PackView: Sendable {
+    public var viewProjection = matrix_identity_float4x4
+    public var eye = SIMD3<Float>(0, 0, 0), right = SIMD3<Float>(1, 0, 0), up = SIMD3<Float>(0, 1, 0)
+}
+
 public struct PackFrameStatistics: Sendable {
     public var drawCalls = 0
     public var triangles = 0
@@ -483,7 +489,7 @@ public final class PackRenderer {
     private var pipelines: [PackBlend: MTLRenderPipelineState] = [:]
     private let vertexFunction: MTLFunction
     private let vertexDescriptor: MTLVertexDescriptor
-    private let sampleCount: Int
+    public let sampleCount: Int
     private var shaderStates: [Int: [PackBlend: MTLRenderPipelineState]] = [:]
     private var shaderRequests: Set<Int> = []
     private let shaderLock = NSLock()
@@ -499,7 +505,10 @@ public final class PackRenderer {
     private var shadowMap: MTLTexture?
     // Draws sun shadows around the viewer each frame, so they are crisp and follow moving parts.
     public var liveShadows = true
-    private static let hdrFormat = MTLPixelFormat.rg11b10Float
+    // Draws more into the scene, after the opaque surfaces. Depth is reversed.
+    public var overlay: ((MTLRenderCommandEncoder, PackView) -> Void)?
+    private var view = PackView()
+    public static let hdrFormat = MTLPixelFormat.rg11b10Float
     private static let liveSize = 2048
     private var hdr: MTLTexture?
     private var hdrSamples: MTLTexture?
@@ -877,7 +886,8 @@ public final class PackRenderer {
     private func prepare(aspect: Float) -> MTLBuffer {
         let manifest = pack.manifest
         let environment = manifest.environment
-        let vertical = max(camera.fieldOfView * .pi / 180, 2 * atan(tan(27 * Float.pi / 180) / aspect))
+        let lens = camera.fieldOfView * .pi / 180
+        let vertical = max(lens, 2 * atan(tan(min(lens / 2, 27 * .pi / 180)) / aspect))
         let f = 1 / tan(vertical / 2), near: Float = 0.1
         let projection = simd_float4x4(columns: (SIMD4(f / aspect, 0, 0, 0), SIMD4(0, f, 0, 0), SIMD4(0, 0, 0, -1), SIMD4(0, 0, near, 0)))
         let cy = cos(camera.yaw), sy = sin(camera.yaw), cp = cos(camera.pitch), sp = sin(camera.pitch)
@@ -889,6 +899,7 @@ public final class PackRenderer {
                                            SIMD4(right.z, up.z, -forward.z, 0),
                                            SIMD4(-simd_dot(right, eye), -simd_dot(up, eye), simd_dot(forward, eye), 1)))
         let viewProjection = projection * view
+        self.view = PackView(viewProjection: viewProjection, eye: eye, right: right, up: up)
         let sun = simd_normalize(SIMD3(environment.sunDirection[0], environment.sunDirection[1], environment.sunDirection[2]))
         let fog = linear(environment.fogColor), zenith = linear(environment.skyZenith), horizon = linear(environment.skyHorizon)
         let tangent = tan(vertical / 2)
@@ -1155,42 +1166,54 @@ public final class PackRenderer {
         var current = -1
         var boundBuffer: MTLBuffer?
         var boundInstances: MTLBuffer?
-        for item in opaque + blended {
-            if item.material != current {
-                current = item.material
-                let m = manifest.materials[current]
-                encoder.setRenderPipelineState(state(for: m))
-                encoder.setDepthStencilState(m.depthWrite ? depthWrite : depthRead)
-                encoder.setCullMode(m.doubleSided ? .none : .back)
-                let offset = current * MemoryLayout<MaterialUniforms>.stride
-                encoder.setVertexBufferOffset(offset, index: 3)
-                encoder.setFragmentBufferOffset(offset, index: 3)
-                encoder.setFragmentTexture(clockTextures[current] ?? m.texture.flatMap { streamer.textures.texture($0) } ?? white, index: 0)
-                encoder.setFragmentSamplerState(m.clamp ? clampSampler : repeatSampler, index: 0)
-                let covered = m.multiplyLayer.map { streamer.configuration.enabledLayers.contains($0) } ?? true
-                encoder.setFragmentTexture((covered ? m.multiply : m.multiplyHidden).flatMap { streamer.textures.texture($0) } ?? white, index: 4)
-                encoder.setFragmentSamplerState(m.multiplyClamp == false ? repeatSampler : clampSampler, index: 3)
+        func draw(_ items: [DrawItem]) {
+            for item in items {
+                if item.material != current {
+                    current = item.material
+                    let m = manifest.materials[current]
+                    encoder.setRenderPipelineState(state(for: m))
+                    encoder.setDepthStencilState(m.depthWrite ? depthWrite : depthRead)
+                    encoder.setCullMode(m.doubleSided ? .none : .back)
+                    let offset = current * MemoryLayout<MaterialUniforms>.stride
+                    encoder.setVertexBufferOffset(offset, index: 3)
+                    encoder.setFragmentBufferOffset(offset, index: 3)
+                    encoder.setFragmentTexture(clockTextures[current] ?? m.texture.flatMap { streamer.textures.texture($0) } ?? white, index: 0)
+                    encoder.setFragmentSamplerState(m.clamp ? clampSampler : repeatSampler, index: 0)
+                    let covered = m.multiplyLayer.map { streamer.configuration.enabledLayers.contains($0) } ?? true
+                    encoder.setFragmentTexture((covered ? m.multiply : m.multiplyHidden).flatMap { streamer.textures.texture($0) } ?? white, index: 4)
+                    encoder.setFragmentSamplerState(m.multiplyClamp == false ? repeatSampler : clampSampler, index: 3)
+                }
+                if boundBuffer !== item.buffer {
+                    boundBuffer = item.buffer
+                    encoder.setVertexBuffer(item.buffer, offset: item.vertexOffset, index: 0)
+                } else {
+                    encoder.setVertexBufferOffset(item.vertexOffset, index: 0)
+                }
+                if boundInstances !== item.instances {
+                    boundInstances = item.instances
+                    encoder.setVertexBuffer(item.instances, offset: item.instanceOffset, index: 2)
+                    encoder.setFragmentBuffer(item.instances, offset: item.instanceOffset, index: 2)
+                } else {
+                    encoder.setVertexBufferOffset(item.instanceOffset, index: 2)
+                    encoder.setFragmentBufferOffset(item.instanceOffset, index: 2)
+                }
+                encoder.drawIndexedPrimitives(type: .triangle, indexCount: item.indexCount, indexType: .uint16,
+                                              indexBuffer: item.buffer, indexBufferOffset: item.indexOffset,
+                                              instanceCount: item.instanceCount)
+                stats.drawCalls += 1
+                stats.triangles += item.indexCount / 3 * item.instanceCount
             }
-            if boundBuffer !== item.buffer {
-                boundBuffer = item.buffer
-                encoder.setVertexBuffer(item.buffer, offset: item.vertexOffset, index: 0)
-            } else {
-                encoder.setVertexBufferOffset(item.vertexOffset, index: 0)
-            }
-            if boundInstances !== item.instances {
-                boundInstances = item.instances
-                encoder.setVertexBuffer(item.instances, offset: item.instanceOffset, index: 2)
-                encoder.setFragmentBuffer(item.instances, offset: item.instanceOffset, index: 2)
-            } else {
-                encoder.setVertexBufferOffset(item.instanceOffset, index: 2)
-                encoder.setFragmentBufferOffset(item.instanceOffset, index: 2)
-            }
-            encoder.drawIndexedPrimitives(type: .triangle, indexCount: item.indexCount, indexType: .uint16,
-                                          indexBuffer: item.buffer, indexBufferOffset: item.indexOffset,
-                                          instanceCount: item.instanceCount)
-            stats.drawCalls += 1
-            stats.triangles += item.indexCount / 3 * item.instanceCount
         }
+        draw(opaque)
+        if let overlay {
+            overlay(encoder, self.view)
+            encoder.setFrontFacing(.counterClockwise)
+            encoder.setVertexBuffer(frameBuffer, offset: 0, index: 1)
+            current = -1
+            boundBuffer = nil
+            boundInstances = nil
+        }
+        draw(blended)
         stats.nearShadowDraws = casters[0].count
         stats.farShadowDraws = casters[1].count
         statistics = stats

@@ -119,7 +119,7 @@ public struct PackWalker {
         onGround = !spawn.fly
     }
 
-    public mutating func step(_ input: PackInput, dt: Float, navigation nav: PackNavigation) {
+    public mutating func step(_ input: PackInput, dt: Float, navigation nav: PackNavigation, pace: ((Float) -> Float)? = nil) {
         yaw += input.turn * 1.8 * dt
         pitch = min(max(pitch + input.look * 1.2 * dt, -1.5), 1.5)
         if flying {
@@ -129,7 +129,8 @@ public struct PackWalker {
             position.y = max(position.y, 0.5)
             return
         }
-        let speed: Float = input.run ? 16 : 5.5
+        let usual: Float = input.run ? 16 : 5.5
+        let speed = pace?(usual) ?? usual
         var move = forward * input.forward + right * input.strafe
         let length = simd_length(move)
         if length > 1 { move /= length }
