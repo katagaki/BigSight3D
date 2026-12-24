@@ -1,13 +1,15 @@
+import {festival} from './festival.js'
 import {drawU11} from './u11-map.js'
 import {stationEscalators} from './station-escalators.js'
 import {stationMap,compass} from './station-map.js'
 import {controls} from './input.js'
+import {contains} from './hall-density.mjs'
 import * as T from 'three'
 const $=id=>document.getElementById(id)
 const view=$('view'),place=$('place'),mode=$('mode'),status=$('status'),ctx=$('map').getContext('2d')
 const camera=new T.PerspectiveCamera(66,1,.09,1800),scene=new T.Scene()
 const keys=new Set(),clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
-let x,y,z,yaw,pitch,fly,vy=0,world,renderer,error=false
+let eventStop,eventMode,x,y,z,yaw,pitch,fly,vy=0,world,renderer,error=false
 const mobile=matchMedia('(pointer: coarse)').matches||navigator.maxTouchPoints>0
 document.body.classList.toggle('touch',mobile)
 const input=controls(view,(dx,dy)=>{
@@ -78,6 +80,7 @@ function material(m){
    textures.set(key,tex)
   }
   shade=textures.get(key)
+  if(m.name==='lotAsphalt')lotShade={tex:shade,uv:m.multiplyUV}
  }
  const town=m.town!=null
  if(finish||shade||town){
@@ -632,6 +635,7 @@ async function load(key){
     addMesh(id,g)
    }
   }
+  if(vacant)park(group)
   dirty=true;scene.add(group);tiles.set(key,group)
  }catch(e){fail(e)}finally{busy--;if(world)stream()}
 }
@@ -668,8 +672,62 @@ function stream(){
 let drawStation,escalators
 const b1Ramps=[]
 let u11
+// The lots are emptied for the event. Cars are merged into the tiles, so hide triangles by footprint.
+let vacant=false,cars=[],lotShade
+function park(group){
+ for(const {geometry:g} of group.children){
+  if(!g.userData.full){
+   g.computeBoundingBox()
+   const {min,max}=g.boundingBox
+   const near=cars.filter(c=>c.x>min.x-3&&c.x<max.x+3&&c.z>min.z-3&&c.z<max.z+3)
+   const pos=g.attributes.position,full=g.index,kept=[]
+   if(near.length)for(let i=0;i<full.count;i+=3){
+    const ids=[0,1,2].map(k=>full.getX(i+k)),mean=f=>ids.reduce((n,id)=>n+f(id),0)/3
+    const a=mean(id=>pos.getX(id)),b=mean(id=>pos.getZ(id)),h=mean(id=>pos.getY(id)),paint=h<.115&&ids.every(id=>Math.abs(pos.getY(id)-h)<.002)
+    if(paint||h>2.2||!near.some(c=>Math.abs((a-c.x)*c.u+(b-c.z)*c.v)<c.l&&Math.abs((b-c.z)*c.u-(a-c.x)*c.v)<c.w))kept.push(...ids)
+   }
+   g.userData={full,empty:near.length&&kept.length<full.count?new T.BufferAttribute(new Uint32Array(kept),1):full}
+  }
+  g.setIndex(vacant?g.userData.empty:g.userData.full)
+ }
+}
+// Their shadows are baked into the ground's shade map.
+function clearShadows(on){
+ const {tex,uv:[a,,,d,x,y]}=lotShade,image=tex.userData.full??=tex.image
+ if(!tex.userData.empty){
+  const canvas=document.createElement('canvas'),w=canvas.width=image.width,h=canvas.height=image.height,c=canvas.getContext('2d')
+  c.drawImage(image,0,0)
+  c.fillStyle='#fff'
+  for(const car of cars)for(let k=-.2;k<=1.2;k+=.2){
+   c.beginPath()
+   for(const [i,j] of [[1,1],[1,-1],[-1,-1],[-1,1]]){
+    const f=i*(car.l+.3),s=j*(car.w+.3)
+    c.lineTo((a*(car.x+car.u*f-car.v*s-1.45*k)+x)*w,(d*(car.z+car.v*f+car.u*s-1.9*k)+y)*h)
+   }
+   c.fill()
+  }
+  tex.userData.empty=canvas
+ }
+ tex.image=on?tex.userData.empty:image
+ tex.needsUpdate=dirty=true;lotShade.vacant=on
+}
+function clearLots(on){
+ if(lotShade?.tex.image&&!!lotShade.vacant!==on)clearShadows(on)
+ if(vacant===on)return
+ vacant=on;dirty=true
+ for(const group of tiles.values())if(group)park(group)
+}
 const grid=new Map(),cell=v=>Math.floor(v/8)
 function index(){
+ const lots=world.areas.filter(([name])=>name.endsWith('Parking'))
+ for(const s of world.solids){
+  const [lo,hi,,,p]=s
+  if(p.length!==8||Math.abs(hi-lo-1.37)>.03)continue
+  const x=(p[0]+p[4])/2,z=(p[1]+p[5])/2
+  if(!lots.some(([,,q])=>contains(q,x,z)))continue
+  const a=Math.hypot(p[2]-p[0],p[3]-p[1])/2,b=Math.hypot(p[4]-p[2],p[5]-p[3])/2
+  cars.push({x,z,u:(p[2]-p[0])/a/2,v:(p[3]-p[1])/a/2,l:a+.2,w:b+.2});s[5]=true
+ }
  for(const s of world.solids){
   if(s[3].length && s[3][1]< -530 && s[0]< -7 && s[1]===0)b1Ramps.push(s)
   const xs=s[4].filter((_,i)=>!(i%2)),zs=s[4].filter((_,i)=>i%2)
@@ -691,17 +749,19 @@ function touches(p,a,b,r){
  }
  return inside
 }
-function ground(a,b,blocking,radius=.12){
+function ground(a,b,blocking,yLevel=y,venueOnly=false,radius=.12){
+ if(blocking&&!venueOnly&&eventMode?.blocked(a,b,yLevel))return true
  let best=-1000
- for(const [lo,hi,depth,r,p] of grid.get(cell(a)+','+cell(b))||[]){
+ for(const [lo,hi,depth,r,p,car] of grid.get(cell(a)+','+cell(b))||[]){
+  if(car&&vacant)continue
   let top=hi
   if(r.length){
    const dx=r[2]-r[0],dz=r[3]-r[1]
    top=r[4]+(r[5]-r[4])*clamp(((a-r[0])*dx+(b-r[1])*dz)/(dx*dx+dz*dz),0,1)
   }
   if(blocking){
-   if(top>y+.5&&(depth?top-depth:lo)<y+1.7&&touches(p,a,b,.34))return true
-  }else if(top>best&&top<=y+.51&&touches(p,a,b,radius))best=top
+   if(top>yLevel+.5&&(depth?top-depth:lo)<yLevel+1.7&&touches(p,a,b,.34))return true
+  }else if(top>best&&top<=yLevel+.51&&touches(p,a,b,radius))best=top
  }
  return blocking?false:best
 }
@@ -789,18 +849,24 @@ function toggle(f){
  input.reset()
  $('up').hidden=$('down').hidden=!f
  fly=f;vy=0;mode.classList.toggle('fly',fly);mode.querySelector('span').textContent=fly?'Fly':'Walk' ;mode.title='Switch travel mode (F)'}
+// Fixed cameras have their own lens and cannot move, only turn.
+let fixed=false
+function zoom(lens){
+ fixed=!!lens;camera.fov=lens||66;camera.updateProjectionMatrix()
+ document.body.classList.toggle('cctv',fixed)
+}
 function jump(){
- const stop=world.stops[place.selectedIndex]
+ const stop=place.value==='c109'?eventStop:world.stops[place.selectedIndex]
  ;[,x,y,z,yaw,pitch]=stop
  if(place.value==="Entrance Plaza")pitch=.38
- dirty=true;toggle(stop[6]);keys.clear();place.blur();stream();map()
+ dirty=true;toggle(stop[6]);zoom(stop[7]);keys.clear();place.blur();stream();map()
 }
 function move(dt){
  const k=name=>+keys.has(name)
  yaw+=(k('ArrowLeft')-k('ArrowRight'))*dt*1.8
  pitch=clamp(pitch+(k('ArrowUp')-k('ArrowDown'))*dt*1.2,-1.5,1.5)
  const f=input.forward+k('KeyW')-k('KeyS'),s=input.strafe+k('KeyD')-k('KeyA'),run=input.fast||k('ShiftLeft')||k('ShiftRight')
- const d=dt*(fly?(run?85:23):(run?16:5.5))/Math.max(1,Math.hypot(f,s)),h=fly?Math.cos(pitch):1
+ const d=fixed?0:dt*(fly?(run?85:23):eventMode.walkSpeed(x,y,z,run?16:5.5))/Math.max(1,Math.hypot(f,s)),h=fly?Math.cos(pitch):1
  const dx=(s*Math.cos(yaw)-h*f*Math.sin(yaw))*d,dz=(-s*Math.sin(yaw)-h*f*Math.cos(yaw))*d
  const riding=updateLifts(dt)
  if(fly){x+=dx;z+=dz;y+=(input.lift+k('KeyE')-k('KeyQ')+f*Math.sin(pitch))*d}
@@ -809,17 +875,17 @@ function move(dt){
   const radius=belt ? .001 : .12
   if(belt){
    const a=x+belt[0]*dt,b=z+belt[1]*dt
-   const floor=ground(a,b,false,radius)
+   const floor=ground(a,b,false,y,false,radius)
    if(Math.abs(floor-y)<.2&&!ground(a,b,true)){x=a;z=b;y=floor}
   }
   const n=Math.max(1,Math.ceil(d/.14))
   if(f||s)for(let i=0;i<n;i++){
    if(!ground(x+dx/n,z,true))x+=dx/n
    if(!ground(x,z+dz/n,true))z+=dz/n
-   y=Math.max(y,ground(x,z,false,radius))
+   y=Math.max(y,ground(x,z,false,y,false,radius))
   }
   vy-=19*dt
-  const floor=ground(x,z,false,radius)
+  const floor=ground(x,z,false,y,false,radius)
   y=Math.max(floor,y+vy*dt)
   if(y===floor)vy=0
   if(y< -18)jump()
@@ -901,20 +967,30 @@ async function start(){
   syncLift(lift)
  }
  for(const [label] of world.stops)place.add(new Option(label,label))
- place.value='Entrance Plaza';place.onchange=jump;$('reset').onclick=jump;mode.onclick=()=>toggle(!fly)
+ place.value='Entrance Plaza';place.onchange=jump;$('reset').onclick=jump;mode.onclick=()=>{toggle(!fly);zoom()}
+ eventMode=festival(scene,world,(a,h,c,angle,tilt,label,view)=>{
+  place.querySelector('[value="c109"]')?.remove()
+  if(a===undefined){place.value='Entrance Plaza';jump();return}
+  eventStop=[label,a,h,c,angle,tilt,!!view,view]
+  place.add(new Option(label,'c109'))
+  place.value='c109';jump()
+ },(a,c,h)=>ground(a,c,true,h,true),(a,c,h=0)=>Math.abs(ground(a,c,false,h,true)-h)<.25)
  jump()
  onkeydown=e=>{
-  if(e.target===place||e.metaKey||e.ctrlKey)return
-  if(!e.repeat&&e.code==='KeyF')toggle(!fly)
+  if($('event').open||e.target===place||e.metaKey||e.ctrlKey)return
+  if(!e.repeat&&e.code==='KeyF')mode.onclick()
   if(!e.repeat&&e.code==='KeyR')jump()
   keys.add(e.code)
  }
  onkeyup=e=>keys.delete(e.code)
  let last=performance.now(),tick=0,lastRender=0,previous=""
  function frame(now){
+  if($('event').open){last=now;keys.clear();requestAnimationFrame(frame);return}
   const dt=Math.min(.08,(now-last)/1000)
   move(dt);last=now
   syncFlaps()
+  clearLots(eventMode.running())
+  if(eventMode.frame(now,x,y,z))dirty=true
   if(escalators.update(dt,x,y,z,camera))dirty=true
   if(u11.update(dt,x,y,z,camera))dirty=true
   if(now>tick){stream();map();tick=now+140}

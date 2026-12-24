@@ -111,3 +111,35 @@ body.touch{
  .touch .actions button{min-width:46px;padding:0 10px}
  .touch #stick{width:104px;height:104px}
 }
+#comiket{background:#003a6d;color:#fff;font-weight:600;white-space:nowrap}
+#comiket.active,#enter,#visit{background:#0f62fe}
+#event{border:0;background:#161616;color:white;width:min(420px,96vw);padding:20px;max-height:94dvh}
+#event::backdrop{background:#0008}
+#plan{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#plan label:has(#packing),#plan .title,#plan small,#plan output,#enter{grid-column:1/-1}
+#plan .title{display:flex;align-items:center;justify-content:space-between;font-size:22px}
+#plan label{font-size:13px;min-width:0}
+#plan select,#plan input{display:block;margin-top:5px;width:100%;height:40px;border:0;background:#393939;color:white;padding:0 9px;font:16px system-ui;color-scheme:dark}
+#plan output{color:#a6c8ff;line-height:1.6;white-space:pre-line}
+#plan small{color:#c6c6c6;line-height:1.5}
+#plan button:disabled{background:#393939;color:#ccc;cursor:default}
+@media(max-width:900px){.brand{display:none}}
+@media(max-width:480px){#comiket{padding:0 10px;font-size:13px}}
+#plan #counts{font-size:12px;padding:9px 4px}
+#plan #importStatus{overflow-wrap:anywhere}
+#bridgeVisitor,#tail{grid-column:1/-1}
+#cctv{display:none}
+.cctv #cctv{display:block}
+.cctv #view{filter:saturate(.62) contrast(1.06)}
+.cctv #map,.cctv #guide,.cctv #touch{display:none}
+#cctv:before{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(#0000 0 2px,#0000000d 2px 3px),radial-gradient(#0000 62%,#0006)}
+#cctv .bar{position:fixed;left:var(--left,var(--gap));bottom:var(--base,var(--gap))}
+#cctv p{margin:0;padding:0 8px;min-width:210px}
+#cctv strong,#cctv p span{display:block}
+#cctv p span{font-size:12px;color:#c6c6c6}
+#cctv button{border:0}
+#lastCamera i{transform:rotate(90deg)}
+#nextCamera i{transform:rotate(-90deg)}
+#stamp{position:fixed;right:var(--right,var(--gap));bottom:var(--base,var(--gap));font:600 20px/48px ui-monospace,Menlo,monospace;color:#fff;text-shadow:0 0 3px #000,0 1px 2px #000}
+#stamp:before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:#fa4d56;margin-right:10px}
+@media(max-width:690px){#stamp{right:auto;left:var(--left,var(--gap));bottom:calc(var(--base,var(--gap)) + 52px)}}
