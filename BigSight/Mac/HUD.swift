@@ -1,3 +1,4 @@
+import BigSightEvent
 import SpriteKit
 
 final class HUDScene: SKScene {
@@ -7,6 +8,11 @@ final class HUDScene: SKScene {
     private let hint = SKLabelNode()
     private let flashLabel = SKLabelNode()
     private let prompt = SKLabelNode()
+    private let eventLabel = SKLabelNode()
+    private let stampLabel = SKLabelNode()
+    private let viewLabel = SKLabelNode()
+    private var viewPlate: SKShapeNode?
+    private var lastEvent = ""
     private let mapRoot = SKNode()
     private let mapBackground = SKShapeNode()
     private var layers: [SKNode] = (0..<Area.floorNames.count).map { _ in SKNode() }
@@ -28,7 +34,8 @@ final class HUDScene: SKScene {
 
         for (label, size, font) in [(areaLabel, 26.0, "HelveticaNeue-Bold"), (subLabel, 15.0, "HelveticaNeue"),
                                     (hint, 13.0, "HelveticaNeue"), (flashLabel, 22.0, "HelveticaNeue-Medium"),
-                                    (prompt, 18.0, "HelveticaNeue-Medium"), (levelLabel, 12.0, "HelveticaNeue-Bold")] {
+                                    (prompt, 18.0, "HelveticaNeue-Medium"), (eventLabel, 17.0, "HelveticaNeue-Medium"),
+                                    (stampLabel, 20.0, "Menlo-Bold"), (viewLabel, 18.0, "HelveticaNeue-Bold"), (levelLabel, 12.0, "HelveticaNeue-Bold")] {
             label.fontName = font
             label.fontSize = size
             label.fontColor = .white
@@ -39,6 +46,8 @@ final class HUDScene: SKScene {
         hint.text = "WASD move · Mouse / arrows look · Shift run · Space jump · F fly (E/Q up/down) · M map · 1–9, 0 jump to area · Esc release mouse"
         flashLabel.horizontalAlignmentMode = .center
         flashLabel.alpha = 0
+        stampLabel.horizontalAlignmentMode = .right
+        viewLabel.horizontalAlignmentMode = .center
         prompt.horizontalAlignmentMode = .center
         prompt.text = "Click to look around with the mouse"
 
@@ -110,6 +119,28 @@ final class HUDScene: SKScene {
         flashLabel.removeAllActions()
         flashLabel.alpha = 1
         flashLabel.run(.sequence([.wait(forDuration: 1.2), .fadeOut(withDuration: 0.5)]))
+    }
+
+    func update(event: EventSession.Status, camera: Int?) {
+        let view = camera.map { EventCamera.all[$0] }
+        let text = event.running ? "C109 · \(event.clock) · \(Int(event.speed))×" : event.preparing ? "C109 · Preparing…" : ""
+        let stamp = view == nil ? "" : event.stamp
+        guard text + stamp + (view?.name ?? "") != lastEvent else { return }
+        lastEvent = text + stamp + (view?.name ?? "")
+        eventLabel.text = text
+        stampLabel.text = stamp
+        viewLabel.text = view.map { "CAM \(camera! + 1) · \($0.name) · \($0.spot)" }
+        for label in [prompt, hint] { label.alpha = view == nil ? 1 : 0 }
+        viewPlate?.removeFromParent()
+        viewPlate = nil
+        guard view != nil else { return }
+        let plate = SKShapeNode(rectOf: CGSize(width: viewLabel.frame.width + 32, height: 38), cornerRadius: 19)
+        plate.fillColor = SKColor(white: 0.05, alpha: 0.6)
+        plate.strokeColor = .clear
+        plate.position = CGPoint(x: 0, y: 6.5)
+        plate.zPosition = -1
+        viewLabel.addChild(plate)
+        viewPlate = plate
     }
 
     func update(player: Player) {
@@ -281,6 +312,9 @@ final class HUDScene: SKScene {
             : CGPoint(x: size.width - width - 24, y: size.height - height - 24)
         areaLabel.position = CGPoint(x: 24, y: size.height - 48)
         subLabel.position = CGPoint(x: 24, y: size.height - 72)
+        eventLabel.position = CGPoint(x: 24, y: size.height - 98)
+        stampLabel.position = CGPoint(x: size.width - 24, y: 48)
+        viewLabel.position = CGPoint(x: size.width / 2, y: 60)
         hint.position = CGPoint(x: 24, y: 20)
         flashLabel.position = CGPoint(x: size.width / 2, y: size.height * 0.7)
         prompt.position = CGPoint(x: size.width / 2, y: 60)

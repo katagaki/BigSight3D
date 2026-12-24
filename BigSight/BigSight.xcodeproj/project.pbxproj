@@ -29,6 +29,9 @@
 		9DE1611371AEEB06CF66B87B /* PlanWalls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90480135DEF496C246B1A8EB /* PlanWalls.swift */; };
 		A17F70D3C5E84B2690D1E201 /* FashionTown.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17F70D3C5E84B2690D1E202 /* FashionTown.swift */; };
 		D3291DB7B40867FB798EA769 /* Layout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4040DC885FA04596F8BCA834 /* Layout.swift */; };
+		E1090001A4C24F0C9B7D1001 /* EventDay.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1090001A4C24F0C9B7D1002 /* EventDay.swift */; };
+		E1090001A4C24F0C9B7D1003 /* EventPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1090001A4C24F0C9B7D1004 /* EventPanel.swift */; };
+		E1090001A4C24F0C9B7D1007 /* BigSightEvent in Frameworks */ = {isa = PBXBuildFile; productRef = E1090001A4C24F0C9B7D1006 /* BigSightEvent */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -55,13 +58,28 @@
 		C28FF017AE6663F51567A04E /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 		C9391BF0618AFBF3DA3B10FA /* Mesh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Mesh.swift; sourceTree = "<group>"; };
 		EEE29F32E1954A8907C3AD7F /* Geometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Geometry.swift; sourceTree = "<group>"; };
+		E1090001A4C24F0C9B7D1002 /* EventDay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventDay.swift; sourceTree = "<group>"; };
+		E1090001A4C24F0C9B7D1004 /* EventPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventPanel.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		E1090001A4C24F0C9B7D1008 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E1090001A4C24F0C9B7D1007 /* BigSightEvent in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
 		2F1D20A2883CC460D9BBD60B /* Mac */ = {
 			isa = PBXGroup;
 			children = (
 				6FDFAF95FCEECE74085B7C91 /* AppDelegate.swift */,
+				E1090001A4C24F0C9B7D1002 /* EventDay.swift */,
+				E1090001A4C24F0C9B7D1004 /* EventPanel.swift */,
 				883CD54ABDCEC88CC82908AD /* GameView.swift */,
 				8E722DE92476F0215A0C88D8 /* HUD.swift */,
 				C28FF017AE6663F51567A04E /* main.swift */,
@@ -128,6 +146,7 @@
 			buildConfigurationList = E9D83752C5D7A97946395241 /* Build configuration list for PBXNativeTarget "BigSight" */;
 			buildPhases = (
 				06FC7B00BEBD7EBEC86AA6DA /* Sources */,
+				E1090001A4C24F0C9B7D1008 /* Frameworks */,
 				CB66E66D1D02F9B5D95C158A /* Resources */,
 			);
 			buildRules = (
@@ -136,6 +155,7 @@
 			);
 			name = BigSight;
 			packageProductDependencies = (
+				E1090001A4C24F0C9B7D1006 /* BigSightEvent */,
 			);
 			productName = BigSight;
 			productReference = 2D026ABB29C86EF8044AD9E0 /* BigSight.app */;
@@ -164,6 +184,9 @@
 			);
 			mainGroup = DD848EB0493844B4C0C0AF33;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				E1090001A4C24F0C9B7D1005 /* XCLocalSwiftPackageReference "../BigSightEvent" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = EE18A1D56AB7F7124816ED9F /* Products */;
 			projectDirPath = "";
@@ -200,6 +223,8 @@
 				213AE317542A92C5746F2A01 /* SouthDetails.swift in Sources */,
 				04EAFBA7C8F0069E8E594073 /* ArcadeGlass.swift in Sources */,
 				1A0D2DCE168CC4CB1433C433 /* Context.swift in Sources */,
+				E1090001A4C24F0C9B7D1001 /* EventDay.swift in Sources */,
+				E1090001A4C24F0C9B7D1003 /* EventPanel.swift in Sources */,
 				57089E3D8F70ADF7E65ED3BD /* GameView.swift in Sources */,
 				3E8C768B13AC6F54E4EBA55B /* Geometry.swift in Sources */,
 				8C7748C310900E99D9B564E1 /* HUD.swift in Sources */,
@@ -406,6 +431,20 @@
 			defaultConfigurationName = Debug;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		E1090001A4C24F0C9B7D1005 /* XCLocalSwiftPackageReference "../BigSightEvent" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../BigSightEvent;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		E1090001A4C24F0C9B7D1006 /* BigSightEvent */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = BigSightEvent;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 4C212CF44BE5581BC6FA4F14 /* Project object */;
 }

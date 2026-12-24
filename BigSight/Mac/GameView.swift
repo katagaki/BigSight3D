@@ -1,8 +1,9 @@
 import AppKit
+import BigSightEvent
 import Metal
 import SceneKit
 
-final class GameView: SCNView, SCNSceneRendererDelegate {
+final class GameView: SCNView, SCNSceneRendererDelegate, NSMenuItemValidation {
     private let world = World.shared
     private let cameraNode = SceneBuilder.makeCamera()
     private let hud = HUDScene(world: World.shared)
@@ -31,6 +32,15 @@ final class GameView: SCNView, SCNSceneRendererDelegate {
     private var handrailTravel:Float = 0
     private var handrailMaterial:SCNMaterial?
     private var plazaDisplay: SCNNode?
+    private var cars: ParkedCars?
+    private lazy var event = EventDay(world: world, device: device)
+    private lazy var eventPanel = EventPanel(event: event) { [weak self] place in self?.travel(to: place) }
+    private var pendingPlace: EventPlace?
+    private var pendingCamera: Int?
+    private var pendingExit = false
+    // The fixed camera in use and where the player was before.
+    private var camera: Int?
+    private var before: Teleport?
 
     private static let numberKeys: [UInt16: Int] = [18: 0, 19: 1, 20: 2, 21: 3, 23: 4, 22: 5, 26: 6, 28: 7, 25: 8,
                                                     29: 9]
@@ -42,6 +52,8 @@ final class GameView: SCNView, SCNSceneRendererDelegate {
         SceneBuilder.textureDevice = nil
         handrailMaterial = scene?.rootNode.childNode(withName:"Moving handrails",recursively:false)?.geometry?.firstMaterial
         beltMaterial = scene?.rootNode.childNode(withName:"Moving treads",recursively:false)?.geometry?.firstMaterial
+        cars = scene?.rootNode.childNode(withName:ParkedCars.nodeName,recursively:false) as? ParkedCars
+        scene?.rootNode.addChildNode(event.node)
         plazaDisplay = scene?.rootNode.childNode(withName:"Plaza LED",recursively:false)
         scene?.rootNode.addChildNode(cameraNode)
         pointOfView = cameraNode
@@ -137,6 +149,7 @@ final class GameView: SCNView, SCNSceneRendererDelegate {
     }
 
     private func moveTo(_ destination: Teleport) {
+        camera = nil
         player.apply(destination)
         cameraNode.camera?.fieldOfView = destination.fieldOfView
     }
@@ -145,6 +158,64 @@ final class GameView: SCNView, SCNSceneRendererDelegate {
         lock.lock()
         pendingTeleport = sender.tag
         lock.unlock()
+    }
+
+    @objc func openEventPanel(_ sender: Any?) {
+        releaseMouse()
+        eventPanel.open(over: window)
+    }
+
+    @objc func exitEvent(_ sender: Any?) {
+        eventPanel.close()
+        event.stop()
+        lock.lock()
+        pendingExit = true
+        lock.unlock()
+    }
+
+    @objc func setEventSpeed(_ sender: NSMenuItem) {
+        event.setSpeed(EventChoices.speeds[sender.tag])
+    }
+
+    // Tags are camera numbers. -1 returns to the player.
+    @objc func watchFromMenu(_ sender: NSMenuItem) { watch(sender.tag) }
+    @objc func nextCamera(_ sender: Any?) { watch(((shownCamera ?? -1) + 1) % EventCamera.all.count) }
+    @objc func previousCamera(_ sender: Any?) { watch(((shownCamera ?? 0) + EventCamera.all.count - 1) % EventCamera.all.count) }
+
+    private var shownCamera: Int? {
+        lock.lock()
+        defer { lock.unlock() }
+        return camera
+    }
+
+    private func watch(_ index: Int) {
+        lock.lock()
+        pendingCamera = index
+        lock.unlock()
+    }
+
+    private func travel(to place: EventPlace) {
+        lock.lock()
+        pendingPlace = place
+        lock.unlock()
+        window?.makeKeyAndOrderFront(nil)
+        window?.makeFirstResponder(self)
+    }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        switch item.action {
+        case #selector(setEventSpeed(_:)):
+            item.state = event.status.speed == EventChoices.speeds[item.tag] ? .on : .off
+            return true
+        case #selector(watchFromMenu(_:)):
+            let shown = shownCamera
+            item.state = shown == item.tag ? .on : .off
+            return event.status.running && (item.tag >= 0 || shown != nil)
+        case #selector(nextCamera(_:)), #selector(previousCamera(_:)), #selector(exitEvent(_:)):
+            return event.status.running
+        default:
+            return true
+        }
     }
 
     @objc func toggleMapFromMenu(_ sender: Any?) {
@@ -227,6 +298,10 @@ final class GameView: SCNView, SCNSceneRendererDelegate {
         pendingTeleport = nil
         pendingFlyToggle = false
         pendingMapToggle = false
+        let place = pendingPlace, view = pendingCamera, exit = pendingExit
+        pendingPlace = nil
+        pendingCamera = nil
+        pendingExit = false
         lock.unlock()
 
         func axis(_ positive: UInt16, _ negative: UInt16) -> Float {
@@ -237,12 +312,23 @@ final class GameView: SCNView, SCNSceneRendererDelegate {
         input.vertical = held.contains(49) ? 1 : axis(14, 12)
         input.turn = axis(123, 124)
         input.look = axis(126, 125)
+        if camera != nil {
+            input.forward = 0
+            input.strafe = 0
+            input.vertical = 0
+        }
 
         if let teleport, world.teleports.indices.contains(teleport) {
             moveTo(world.teleports[teleport])
             hud.flash(world.teleports[teleport].name)
         }
-        if flyToggle {
+        if exit { moveTo(world.teleports[0]) }
+        if let place {
+            moveTo(Teleport(name: place.name, pos: V3(Float(place.x), Float(place.y), Float(place.z)), yaw: Float(place.yaw), pitch: Float(place.pitch)))
+            hud.flash(place.name)
+        }
+        if let view { show(camera: view) }
+        if flyToggle && camera == nil {
             player.flying.toggle()
             player.vy = 0
             player.onGround = false
@@ -288,7 +374,16 @@ final class GameView: SCNView, SCNSceneRendererDelegate {
         player.yaw -= Float(dx) * 0.0025
         player.pitch = min(max(player.pitch - Float(dy) * 0.0025, -1.5), 1.5)
         world.updateElevators(dt: dt, player: player, direction: Int(axis(14,12)))
-        player.step(input, dt: dt, world: world)
+        let status = event.status
+        if status.running != world.lotsEmptied, world.emptyLots(status.running, player: player.pos) { cars?.show(!status.running) }
+        let start = player.pos
+        player.step(input, dt: dt, world: world, pace: event.pace)
+        if !player.flying {
+            let end = event.slide(from: P2(start.x, start.z), to: P2(player.pos.x, player.pos.z), y: player.pos.y)
+            player.pos.x = end.x
+            player.pos.z = end.y
+        }
+        event.update(player.pos, fieldOfView: Double(cameraNode.camera?.fieldOfView ?? 60), time: time)
         handrailTravel = SceneBuilder.advanceHandrails(handrailTravel,dt:dt)
         handrailMaterial?.setValue(NSNumber(value:handrailTravel),forKey:"handrailTravel")
         beltTravel = SceneBuilder.advanceTreads(beltTravel,dt:dt)
@@ -302,5 +397,21 @@ final class GameView: SCNView, SCNSceneRendererDelegate {
         }
         cameraNode.simdEulerAngles = V3(player.pitch, player.yaw, 0)
         hud.update(player: player)
+        hud.update(event: status, camera: camera)
+    }
+
+    // Fixed cameras have their own lens and can turn but not move.
+    private func show(camera index: Int) {
+        guard EventCamera.all.indices.contains(index) else {
+            if let before { moveTo(before) }
+            before = nil
+            return
+        }
+        if camera == nil {
+            before = Teleport(name: "", pos: player.pos, yaw: player.yaw, pitch: player.pitch, fly: player.flying, fieldOfView: cameraNode.camera?.fieldOfView ?? 60)
+        }
+        let c = EventCamera.all[index]
+        moveTo(Teleport(name: c.name, pos: V3(Float(c.x), Float(c.y), Float(c.z)), yaw: Float(c.yaw), pitch: Float(c.pitch), fly: true, fieldOfView: c.lens))
+        camera = index
     }
 }

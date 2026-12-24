@@ -36,7 +36,7 @@ struct Player {
         onGround = !t.fly
     }
 
-    mutating func step(_ input: MoveInput, dt: Float, world: World) {
+    mutating func step(_ input: MoveInput, dt: Float, world: World, pace: ((Float) -> Float)? = nil) {
         yaw += input.turn * 1.8 * dt
         pitch = min(max(pitch + input.look * 1.2 * dt, -1.5), 1.5)
 
@@ -48,7 +48,8 @@ struct Player {
             return
         }
 
-        let speed: Float = input.run ? 16 : 5.5
+        let usual: Float = input.run ? 16 : 5.5
+        let speed = pace?(usual) ?? usual
         var move = forward * input.forward + right * input.strafe
         let length = simd_length(move)
         if length > 1 { move /= length }

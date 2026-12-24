@@ -1,4 +1,5 @@
 import AppKit
+import BigSightEvent
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var window: NSWindow!
@@ -84,6 +85,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         viewMenu.addItem(fullScreen)
         viewItem.submenu = viewMenu
         main.addItem(viewItem)
+
+        let eventItem = NSMenuItem()
+        let eventMenu = NSMenu(title: "Comiket")
+        eventMenu.addItem(withTitle: "Comiket 109…", action: #selector(GameView.openEventPanel(_:)), keyEquivalent: "e")
+        let speedItem = NSMenuItem()
+        let speeds = NSMenu(title: "Clock Speed")
+        for (index, speed) in EventChoices.speeds.enumerated() {
+            speeds.addItem(withTitle: "\(Int(speed))×", action: #selector(GameView.setEventSpeed(_:)), keyEquivalent: "").tag = index
+        }
+        speedItem.submenu = speeds
+        eventMenu.addItem(speedItem)
+        let cameraItem = NSMenuItem()
+        let cameras = NSMenu(title: "Fixed Cameras")
+        for (index, camera) in EventCamera.all.enumerated() {
+            cameras.addItem(withTitle: "\(index + 1) · \(camera.name) (\(camera.spot))", action: #selector(GameView.watchFromMenu(_:)), keyEquivalent: "").tag = index
+        }
+        cameras.addItem(.separator())
+        cameras.addItem(withTitle: "Next Camera", action: #selector(GameView.nextCamera(_:)), keyEquivalent: "]")
+        cameras.addItem(withTitle: "Previous Camera", action: #selector(GameView.previousCamera(_:)), keyEquivalent: "[")
+        cameras.addItem(withTitle: "Leave the Cameras", action: #selector(GameView.watchFromMenu(_:)), keyEquivalent: "").tag = -1
+        cameraItem.submenu = cameras
+        eventMenu.addItem(cameraItem)
+        eventMenu.addItem(.separator())
+        eventMenu.addItem(withTitle: "Exit Event", action: #selector(GameView.exitEvent(_:)), keyEquivalent: "")
+        eventItem.submenu = eventMenu
+        main.addItem(eventItem)
 
         NSApp.mainMenu = main
     }
