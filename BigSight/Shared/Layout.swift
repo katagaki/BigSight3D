@@ -20685,6 +20685,7 @@ extension World {
                     }
                     let car = ParkedVehicle(center:P2(x,z),forward:P2(0,facing),floor:y,seed:seed)
                     garageCars.append(car)
+                    parkedCars.append(solids.count)
                     solids.append(Solid(pts:car.footprint(-2.23,-0.89,4.46,1.78),y0:y,y1:y+(seed%4==0 ? 1.78 : 1.45)))
                 }
                 let hallCars = [5:5,11:2,15:16,18:27,19:49,20:4,22:7,23:10,24:9,25:12]
@@ -23875,6 +23876,7 @@ extension World {
                         let bay = ParkingBay(u:x,v:v+1.25,facing:side,car:occupied ? hash : nil)
                         parkingBays.append(bay)
                         if occupied {
+                            parkedCars.append(solids.count)
                             solids.append(Solid(pts:EastLot.strip(x-2.22,v+0.37,4.44,1.76),y0:0.1,y1:1.47))
                         }
                         let length:Float = row<=2 ? 5 : 0.64

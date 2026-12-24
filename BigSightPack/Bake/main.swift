@@ -295,6 +295,9 @@ for x in WestPassage.walls {
 }
 barrier(SouthSuite.nodeName, x: SouthSuite.split, halfX: SouthSuite.halfThickness, z: (SouthSuite.rear + SouthSuite.front) / 2,
         halfZ: (SouthSuite.front - SouthSuite.rear) / 2, minY: World.deck, maxY: SouthSuite.ceiling)
+if extractor.layerOrder.contains(ParkedCars.nodeName) {
+    layerBarriers[ParkedCars.nodeName] = world.parkedCars.map { PackBarrier(solid: $0, minY: world.solids[$0].y0, maxY: world.solids[$0].y1) }
+}
 let navigationData = PackNavigation.encode(solids: solids, points: points)
 try navigationData.write(to: output.appendingPathComponent("navigation.bin"))
 let lifts = world.elevators.map { e in

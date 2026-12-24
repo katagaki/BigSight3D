@@ -678,6 +678,26 @@ final class World {
         return true
     }
 
+    private var carHeights:[(Float,Float)] = []
+    var lotsEmptied:Bool { !carHeights.isEmpty }
+
+    @discardableResult
+    func emptyLots(_ empty:Bool,player:V3) -> Bool {
+        guard empty != lotsEmptied else { return true }
+        if empty {
+            carHeights = parkedCars.map { (solids[$0].y0,solids[$0].y1) }
+            for i in parkedCars { solids[i].y0 = -60; solids[i].y1 = -59 }
+        } else {
+            let q = P2(player.x,player.z)
+            for (i,h) in zip(parkedCars,carHeights) where player.y < h.1 && player.y+Player.height > h.0 {
+                guard !solids[i].inBounds(q,margin:Player.radius) else { return false }
+            }
+            for (i,h) in zip(parkedCars,carHeights) { (solids[i].y0,solids[i].y1) = h }
+            carHeights = []
+        }
+        return true
+    }
+
     private(set) var westShuttersClosed = false
 
     @discardableResult
@@ -716,6 +736,7 @@ final class World {
     var westBays: [WestBay] = []
     var garageCars: [ParkedVehicle] = []
     var parkingBays: [ParkingBay] = []
+    var parkedCars: [Int] = []
     var eastDoorPairs:[EastDoorPair] = []
     var freightGates: [FreightGate] = []
     var annexRoofs: [AnnexRoof] = []

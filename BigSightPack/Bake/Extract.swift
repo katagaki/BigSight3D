@@ -97,6 +97,7 @@ final class Extractor {
     var skipped: [String: Int] = [:]
     var shownLayers = Set<String>()
     private var shades: GalleriaShades?
+    private var cars: ParkedCars?
     var lettering: Set<Int> = []
     // Plain green materials. Leaf clusters are many small pieces that should stay visible at mid range.
     var foliage: Set<Int> = []
@@ -402,6 +403,10 @@ final class Extractor {
             packed.multiplyHidden = textures.add(exposed, repeats: true).0
             packed.multiplyLayer = shades.name
         }
+        if let ground = cars?.grounds.first(where: { $0.surface === m }) {
+            packed.multiplyHidden = textures.add(ground.empty, repeats: true).0
+            packed.multiplyLayer = ParkedCars.nodeName
+        }
         if let multiply {
             let u = m.multiply.contentsTransform
             packed.multiply = multiply
@@ -530,6 +535,7 @@ final class Extractor {
 
     func run() {
         shades = root.childNodes.first { $0 is GalleriaShades } as? GalleriaShades
+        cars = root.childNodes.first { $0 is ParkedCars } as? ParkedCars
         count(root)
         // SceneKit tessellates built-in shapes differently once a renderer exists, and text
         // needs one. Decode every other geometry first so the result does not depend on order.
@@ -593,7 +599,7 @@ final class Extractor {
                 proximity(node, name: name, trigger: V3(gate.center.x, 1.5, gate.center.y), openWithin: 4, closedBeyond: 16) { eye in
                     SceneBuilder.syncEastGates(self.world, root: self.root, eye: eye)
                 }
-            } else if node === shades {
+            } else if node === shades || node === cars {
                 shownLayers.insert(name)
                 layerOrder.append(name)
                 var target: [Int: RawMesh] = [:]

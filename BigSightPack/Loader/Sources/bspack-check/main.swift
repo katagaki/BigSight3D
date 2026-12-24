@@ -158,13 +158,15 @@ check(session.streamer.statistics.tileBytes == 0 && session.streamer.statistics.
 // Operable walls block only while shown, and never close on the walker.
 var passable = 0, blocked = 0, refused = 0, barriers = 0
 for layer in manifest.layers {
+    session.setLayer(layer.name, shown: false)
     for barrier in layer.barriers ?? [] {
         barriers += 1
         let solid = session.navigation.solids[barrier.solid]
         let centre = (solid.lo + solid.hi) / 2
         session.walker.flying = false
         session.walker.position = SIMD3(centre.x, barrier.minY, centre.y)
-        let probes = (1..<8).map { solid.lo + (solid.hi - solid.lo) * (Float($0) / 8) }
+        // Cars stand at an angle to the grid, so only their middle is certain to be filled.
+        let probes = (layer.visible ? 3..<6 : 1..<8).map { solid.lo + (solid.hi - solid.lo) * (Float($0) / 8) }
         let open = probes.filter { session.navigation.resolve($0, y: barrier.minY) != nil }
         if !open.isEmpty { passable += 1 } else { print("  no opening behind \(layer.name) at \(centre)") }
         if !session.setLayer(layer.name, shown: true) { refused += 1 }
@@ -172,9 +174,11 @@ for layer in manifest.layers {
         if session.setLayer(layer.name, shown: true), open.allSatisfy({ session.navigation.resolve($0, y: barrier.minY) == nil }) { blocked += 1 }
         session.setLayer(layer.name, shown: false)
     }
+    session.walker.position.y += 500
+    session.setLayer(layer.name, shown: layer.visible)
 }
 check(barriers > 0 && passable == barriers && blocked == barriers && refused == barriers,
-      "Partitions and shutters block only while shown (\(barriers) barriers, \(passable) open, \(blocked) closed, \(refused) refusals)")
+      "Partitions, shutters and parked cars block only while shown (\(barriers) barriers, \(passable) open, \(blocked) closed, \(refused) refusals)")
 check(manifest.movables.contains { $0.kind == .belt }, "Escalator and moving walk treads are present")
 
 func usedBase() -> Int {

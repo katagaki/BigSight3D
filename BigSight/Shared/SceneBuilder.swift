@@ -52,6 +52,17 @@ final class GalleriaShades: SCNNode {
     }
 }
 
+// Parked cars, with a light map of each ground surface for when they are gone.
+final class ParkedCars: SCNNode {
+    static let nodeName = "Parked Cars"
+    var grounds: [(surface: SCNMaterial, parked: NSImage, empty: NSImage)] = []
+
+    func show(_ on: Bool) {
+        isHidden = !on
+        for ground in grounds { ground.surface.multiply.contents = on ? ground.parked : ground.empty }
+    }
+}
+
 enum SceneBuilder {
     static var textureDevice: MTLDevice?
     static func expectedContents(for image: NSImage?) -> AnyObject? {
@@ -1165,6 +1176,13 @@ enum SceneBuilder {
             builders[m] = b
             return b
         }
+        var carBuilders: [Mat: MeshBuilder] = [:]
+        func carBuilder(_ m: Mat) -> MeshBuilder {
+            if let b = carBuilders[m] { return b }
+            let b = MeshBuilder()
+            carBuilders[m] = b
+            return b
+        }
         for exterior in world.cityExteriors {
             let town = exterior.kind == "tft"
             // Public TFT floors replace the closed podium. Preserve the
@@ -1481,10 +1499,10 @@ enum SceneBuilder {
         for bay in world.parkingBays {
             if let seed = bay.car {
                 let car = ParkedVehicle(center:bay.center,forward:EastLot.out*bay.facing,floor:0.1,seed:seed)
-                MeshBuilder.parkedCar(car,builder:builder)
+                MeshBuilder.parkedCar(car,builder:carBuilder)
             }
         }
-        for car in world.garageCars { MeshBuilder.parkedCar(car,builder:builder) }
+        for car in world.garageCars { MeshBuilder.parkedCar(car,builder:carBuilder) }
         for roof in world.annexRoofs { MeshBuilder.annexRoof(roof,builder:builder) }
         for bank in world.eastBanks { MeshBuilder.eastBank(bank,builder:builder) }
         for (center,axis,out) in world.galleryScreens {
@@ -1571,7 +1589,10 @@ enum SceneBuilder {
 
         let flat: Set<Mat> = [.yumePaver,.u11Pavers,.rinkaiShopGlass,.arcadeGlass,.eventStone,.receptionGlass,.eastOuterGlass,.eastClerestory,.eastRoofHalo,.atriumHalo,.westClerestory,.galleryWindow,.southConcrete,.southPit,.southLamp,.southHalo,.westSkylight,.westTerraceSlope,.westTerracePane,.westEave,.westSash,.crossingBrick,.forecourtStone,.walkBrick,.warningStuds,.gardenLawn,.stationPavers,.stationApron,.parkPavers,.parkSand,.linkFloor, .linkBand, .terminalRoad, .lotAsphalt, .lotStripe, .annexFloor, .annexChannel, .annexOutlet, .eastLampHalo, .eastDaylight, .eastLamp, .westLamp, .eastGlow, .eastConcrete, .eastPit, .bridgeTile, .towerIncline, .escalatorPane, .towerBay, .pierPane, .plazaTile, .plazaInlay, .columnShade, .water, .ground, .asphalt, .paving, .portalTile, .portalThreshold, .portalStripe, .portalInlay, .grass, .path, .hallFloor, .lobbyFloor, .atriumFloor, .atriumGlass, .triPaving, .chevron, .hallStone, .northStone, .northGlass, .concourseStone, .terrazzo, .pastelCarpet, .roomCarpet, .meetingCarpet, .glass, .entryGlass, .clearPane,
                               .light]
-        let casters = Mat.allCases.compactMap { flat.contains($0) ? nil : builders[$0] }
+        let fixtures = Mat.allCases.compactMap { flat.contains($0) ? nil : builders[$0] }
+        let casters = fixtures + Mat.allCases.compactMap { carBuilders[$0] }
+        let cars = ParkedCars()
+        cars.name = ParkedCars.nodeName
         let feet = world.beams.compactMap { b -> P2? in
             guard b.mat == .plazaChrome && abs(b.p0.y-World.deck-0.047)<0.001 else { return nil }
             return P2(b.p0.x,b.p0.z)
@@ -1600,6 +1621,7 @@ enum SceneBuilder {
         let rooftopShade = deckShade(casters,bounds:rooftopBounds,height:CGFloat(World.upper),scale:13)
         let lotBounds = CGRect(x:520,y:-325,width:455,height:535)
         let lotShade = deckShade(casters,bounds:lotBounds,height:0,scale:4)
+        let emptyLotShade = deckShade(fixtures,bounds:lotBounds,height:0,scale:3)
         let street = deckShade(casters + [builder(.plazaField)],bounds:streetBounds,height:0,scale:12)
         let promenadeBounds = CGRect(x: 29, y: -536, width: 102, height: 108)
         let promenadeShadow = deckShade(casters,bounds:promenadeBounds,height:0.095,scale:9)
@@ -1611,8 +1633,8 @@ enum SceneBuilder {
             ("halls",[.tftHallCarpet,.tftFoyerCarpet,.tftMapleFloor],CGRect(x:-331,y:-334.4,width:47,height:112.8),World.deck+0.03)
         ]
         var townShades:[String:NSImage] = [:]
-        for mat in Mat.allCases {
-            guard let b = builders.removeValue(forKey: mat), !b.isEmpty else { continue }
+        for (mat, isCar) in Mat.allCases.map({ ($0,false) }) + Mat.allCases.map({ ($0,true) }) {
+            guard let b = isCar ? carBuilders.removeValue(forKey: mat) : builders.removeValue(forKey: mat), !b.isEmpty else { continue }
             autoreleasepool {
             let geometry = b.geometry()
             let surface = mat == .pierPane ? pierGlazing(skyline,frontage:frontageBounds(world)) : material(for: mat, skyline:skyline, banks:world.eastBanks, roofs:world.eastRoofs)
@@ -1654,8 +1676,10 @@ enum SceneBuilder {
                 let garage = CGRect(x:-93,y:396,width:89,height:34)
                 let shade = deckShade(casters,bounds:garage,height:CGFloat(SouthGarage.heights[7]),scale:18)
                 applyDeckShade(shade,bounds:garage,to:surface)
+                cars.grounds.append((surface,shade,deckShade(fixtures,bounds:garage,height:CGFloat(SouthGarage.heights[7]),scale:12)))
             } else if mat == .lotAsphalt || mat == .lotStripe {
                 applyDeckShade(lotShade,bounds:lotBounds,to:surface)
+                cars.grounds.append((surface,lotShade,emptyLotShade))
             } else if mat == .u11Pavers {
                 let bounds = CGRect(x:-230,y:-202,width:100,height:54)
                 applyDeckShade(deckShade(casters,bounds:bounds,height:0.08,scale:19,projection:P2(0.19,-0.36)),bounds:bounds,to:surface)
@@ -1729,9 +1753,10 @@ enum SceneBuilder {
             if mat == .eastRoofHalo || mat == .southHalo || mat == .atriumHalo { node.renderingOrder = 5 }
             if mat == .rinkaiWindow || mat == .rinkaiDoorWindow || mat == .rinkaiEndWindow || mat == .rinkaiCabWindow { node.renderingOrder = 9 }
             if mat == .rinkaiFanlight || mat == .rinkaiGlazing || mat == .rinkaiShopGlass || mat == .arcadeGlass || mat == .sampleGlass || mat == .receptionGlass || mat == .galleryLobbyGlass || mat == .approachGlass || mat == .westSkylight || mat == .westTerracePane || mat == .westTerraceSlope || mat == .westEave || mat == .westSash || mat == .northGlass || mat == .towerIncline || mat == .escalatorPane || mat == .towerBay || mat == .glass || mat == .entryGlass || mat == .clearPane || mat == .pierPane { node.renderingOrder = 10 }
-            root.addChildNode(node)
+            (isCar ? cars : root).addChildNode(node)
             }
         }
+        root.addChildNode(cars)
 
         let shelfMaterials = (0..<4).map(drinkShelf)
         for shelf in world.shelfInserts {
