@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		B50000000000000000000011 /* BigSight.bspack in Resources */ = {isa = PBXBuildFile; fileRef = B50000000000000000000003 /* BigSight.bspack */; };
 		B50000000000000000000012 /* BigSightPack in Frameworks */ = {isa = PBXBuildFile; productRef = B50000000000000000000022 /* BigSightPack */; };
+		B50000000000000000000013 /* BigSightEvent in Frameworks */ = {isa = PBXBuildFile; productRef = B50000000000000000000024 /* BigSightEvent */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -30,6 +31,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B50000000000000000000012 /* BigSightPack in Frameworks */,
+				B50000000000000000000013 /* BigSightEvent in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -74,6 +76,7 @@
 			name = BigSightExplorer;
 			packageProductDependencies = (
 				B50000000000000000000022 /* BigSightPack */,
+				B50000000000000000000024 /* BigSightEvent */,
 			);
 			productName = BigSightExplorer;
 			productReference = B50000000000000000000002 /* BigSightExplorer.app */;
@@ -100,6 +103,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				B50000000000000000000021 /* XCLocalSwiftPackageReference "../Loader" */,
+				B50000000000000000000023 /* XCLocalSwiftPackageReference "../../BigSightEvent" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = B50000000000000000000005 /* Products */;
@@ -234,12 +238,20 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../Loader;
 		};
+		B50000000000000000000023 /* XCLocalSwiftPackageReference "../../BigSightEvent" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../BigSightEvent;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
 		B50000000000000000000022 /* BigSightPack */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = BigSightPack;
+		};
+		B50000000000000000000024 /* BigSightEvent */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = BigSightEvent;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

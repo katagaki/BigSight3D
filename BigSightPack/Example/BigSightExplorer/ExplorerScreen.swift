@@ -9,6 +9,7 @@ struct PackViewHost: UIViewRepresentable {
 
 struct ExplorerScreen: View {
     @ObservedObject var model: ExplorerModel
+    @ObservedObject var event: EventModel
     @State private var stick = CGSize.zero
     @State private var lastLook = CGSize.zero
     @State private var shown: Set<String> = []
@@ -35,7 +36,7 @@ struct ExplorerScreen: View {
                     .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
                     Spacer()
                     Menu {
-                        ForEach(session.pack.manifest.layers, id: \.name) { layer in
+                        ForEach(session.pack.manifest.layers.filter { $0.name != EventModel.cars }, id: \.name) { layer in
                                 Button {
                                     refused = !session.setLayer(layer.name, shown: !shown.contains(layer.name))
                                     shown = session.shownLayers
@@ -59,7 +60,10 @@ struct ExplorerScreen: View {
                         }
                         Section("Guided walks") {
                             ForEach(Array(session.pack.manifest.navigation.routes.enumerated()), id: \.offset) { _, route in
-                                Button(route.name) { session.follow(route) }
+                                Button(route.name) {
+                                    event.leaveCamera(returning: false)
+                                    session.follow(route)
+                                }
                             }
                         }
                         Section("All places") {
@@ -72,20 +76,24 @@ struct ExplorerScreen: View {
                             .background(.ultraThinMaterial, in: Capsule())
                     }
                 }
+                EventBar(event: event)
                 Spacer()
-                HStack(alignment: .bottom) {
-                    Circle().fill(.ultraThinMaterial).frame(width: 96, height: 96)
-                        .overlay(Circle().fill(.white.opacity(0.7)).frame(width: 40, height: 40).offset(stick))
-                        .allowsHitTesting(false)
-                    Spacer()
-                    VStack(spacing: 8) {
-                        if model.inLift || model.flying {
-                            hold("arrow.up", 1)
-                            hold("arrow.down", -1)
-                        }
-                        Button { model.toggleFlying() } label: {
-                            Image(systemName: model.flying ? "airplane" : "figure.walk").frame(width: 44, height: 44)
-                                .background(.ultraThinMaterial, in: Circle())
+                if event.camera != nil { EventCameraBar(event: event) }
+                if event.camera == nil {
+                    HStack(alignment: .bottom) {
+                        Circle().fill(.ultraThinMaterial).frame(width: 96, height: 96)
+                            .overlay(Circle().fill(.white.opacity(0.7)).frame(width: 40, height: 40).offset(stick))
+                            .allowsHitTesting(false)
+                        Spacer()
+                        VStack(spacing: 8) {
+                            if model.inLift || model.flying {
+                                hold("arrow.up", 1)
+                                hold("arrow.down", -1)
+                            }
+                            Button { model.toggleFlying() } label: {
+                                Image(systemName: model.flying ? "airplane" : "figure.walk").frame(width: 44, height: 44)
+                                    .background(.ultraThinMaterial, in: Circle())
+                            }
                         }
                     }
                 }
@@ -93,6 +101,7 @@ struct ExplorerScreen: View {
             .padding()
         }
         .statusBarHidden()
+        .sheet(isPresented: $event.showing) { EventPanel(event: event) }
         .alert("Step clear of the partition first", isPresented: $refused) {}
     }
 
@@ -110,6 +119,7 @@ struct ExplorerScreen: View {
     private var move: some Gesture {
         DragGesture(minimumDistance: 0).onChanged { value in
             let x = max(-48, min(48, value.translation.width)), y = max(-48, min(48, value.translation.height))
+            guard event.camera == nil else { return }
             stick = CGSize(width: x, height: y)
             session.follower = nil
             session.input.strafe = Float(x / 48)

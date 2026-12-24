@@ -8,7 +8,7 @@ struct ExplorerApp: App {
     var body: some Scene {
         WindowGroup {
             if model.view != nil {
-                ExplorerScreen(model: model)
+                ExplorerScreen(model: model, event: model.event!)
             } else {
                 Text(model.failure).padding()
             }
@@ -30,6 +30,7 @@ final class ExplorerModel: ObservableObject {
     private var sinceReport: Double = 0
     private var last = CACurrentMediaTime()
 
+    let event: EventModel?
     var session: PackSession? { view?.session }
 
     init() {
@@ -48,6 +49,7 @@ final class ExplorerModel: ObservableObject {
             }
             let made = try PackExplorerView(pack: try Pack(url: url), configuration: configuration)
             view = made
+            event = EventModel(session: made.session)
             failure = ""
             if arguments.bool(forKey: "soak") { soak = Soak(view: made) }
             if let place = arguments.string(forKey: "place"), let spawn = made.session.pack.spawn(named: place) {
@@ -56,12 +58,14 @@ final class ExplorerModel: ObservableObject {
             made.onFrame = { [weak self] view in self?.frame(view) }
         } catch {
             view = nil
+            event = nil
             failure = String(describing: error)
         }
     }
 
     private func frame(_ view: PackExplorerView) {
         soak?.tick()
+        event?.frame()
         let now = CACurrentMediaTime()
         sinceReport += now - last
         last = now
@@ -81,6 +85,7 @@ final class ExplorerModel: ObservableObject {
     }
 
     func go(_ spawn: PackSpawn) {
+        event?.leaveCamera(returning: false)
         session?.teleport(to: spawn)
     }
 
