@@ -61,6 +61,7 @@ node rinkai-test.mjs
   - [Rinkai lifts, departure boards, station nameplates and wall art](#rinkai-lifts-departure-boards-station-nameplates-and-wall-art)
   - [Symbol Promenade Park](#symbol-promenade-park)
   - [Center Promenade](#center-promenade)
+  - [Yume-no-Ohashi](#yume-no-ohashi)
   - [Yagura Bridge, stair shaft and lift approach](#yagura-bridge-stair-shaft-and-lift-approach)
 - [Tokyo Big Sight Station (Yurikamome)](#tokyo-big-sight-station-yurikamome)
 - [TFT Building](#tft-building)
@@ -582,6 +583,14 @@ Beds, lawns, hedges and tree positions follow the basemap and the [GSI aerial](h
 Paving, planting and street furniture follow geotagged Wikimedia Commons photographs. Compare `park-photo-bridge` with the [bridge deck](https://commons.wikimedia.org/wiki/File:Comic_Market_102_Day_2_%2853329371033%29.jpg) and its [expansion joint and tactile strip](https://commons.wikimedia.org/wiki/File:Comic_Market_101_Day_2_%2852993604505%29.jpg), `park-photo-ramp` with the [west walk](https://commons.wikimedia.org/wiki/File:Day_2_-_outside_%2846722489971%29.jpg), and `park-photo-walk` with the [queue beside TFT East](https://commons.wikimedia.org/wiki/File:Queueing_for_day_2_of_Comiket_107_%28part_2%29.jpg). The [summer view](https://commons.wikimedia.org/wiki/File:Comic_Market_102_Day_2_%2853329488014%29.jpg) shows the ground cover, the [winter view](https://commons.wikimedia.org/wiki/File:Comic_Market_101_Day_1_%2852993121974%29.jpg) the banded block, pillar lights and benches, the [dusk view](https://commons.wikimedia.org/wiki/File:Photo-with-Xiaomi17Ultra_0914.jpg) the bridge side and railing, and the [street corner](https://commons.wikimedia.org/wiki/File:Tokyo_Fashion_Town_Building,_at_Ariake,_Koto,_Tokyo_%282019-08-13%29_02.jpg) the bollards. Spacing of lights, benches and bollards, and the size and position of the banded block, are estimates. The area map signs follow the queue photograph, which shows the lower board edge-on, so its map is illustrative. Trees are in summer leaf. Round evergreens and lighter trees with several stems follow the photographs, but which kind stands at each position is an estimate.
 
 The cauldron follows the [operator's photograph](https://www.tptc.co.jp/cms/tptc/park/pages/images/01_03/img_seikadai1.jpg). Its exact position, the tree heights, bridge thickness and toilet block elevations are estimates. Queue barriers, temporary toilets and event structures are left out.
+
+### Yume-no-Ohashi
+
+`YumeBridge.swift` carries the promenade west from Tsudoi Bridge over the Ariake West Canal. The [park operator](https://www.tptc.co.jp/park/01_04/point) gives a length of 360 m and a width of up to about 60 m. The plan follows the GSI aerial and [OpenStreetMap](https://www.openstreetmap.org/way/171300279): a 40 m deck with two 60 m circles. Paving, lamps, planters and railings follow an [aerial photograph](https://tabi-mag.jp/tk0241/) and Wikimedia Commons views from [the side](https://commons.wikimedia.org/wiki/File:Dream_Bridge_(2019-01-01)_02.jpg) and [the deck](https://commons.wikimedia.org/wiki/File:Dream_Bridge.jpg).
+
+The GSI 5 m grid gives the two landings. The crown, 10.9 m above the model's street, is solved from the side photograph, so it is an estimate. The climb from Ariake is about 6.5%, steeper than the real one, because the model keeps the street there at 0. The canal is also about 5 m too high, as elsewhere in the model, so the clearance looks low. The steps from the entrance to the riverside, the pictures set in the paving and the buildings in Aomi are left out.
+
+The closed road bridge and the red pipe truss to the north are included. Compare with `python3 Checks/preview.py yume-photo-aerial yume-photo-side yume-photo-queue yume-deck yume-riverside`.
 
 ### Yagura Bridge, stair shaft and lift approach
 

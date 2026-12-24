@@ -1569,7 +1569,7 @@ enum SceneBuilder {
         }
         for r in world.ribbons { builder(r.mat).ribbon(r.line, width: r.width, y: r.y, thickness: r.thickness) }
 
-        let flat: Set<Mat> = [.u11Pavers,.rinkaiShopGlass,.arcadeGlass,.eventStone,.receptionGlass,.eastOuterGlass,.eastClerestory,.eastRoofHalo,.atriumHalo,.westClerestory,.galleryWindow,.southConcrete,.southPit,.southLamp,.southHalo,.westSkylight,.westTerraceSlope,.westTerracePane,.westEave,.westSash,.crossingBrick,.forecourtStone,.walkBrick,.warningStuds,.gardenLawn,.stationPavers,.stationApron,.parkPavers,.parkSand,.linkFloor, .linkBand, .terminalRoad, .lotAsphalt, .lotStripe, .annexFloor, .annexChannel, .annexOutlet, .eastLampHalo, .eastDaylight, .eastLamp, .westLamp, .eastGlow, .eastConcrete, .eastPit, .bridgeTile, .towerIncline, .escalatorPane, .towerBay, .pierPane, .plazaTile, .plazaInlay, .columnShade, .water, .ground, .asphalt, .paving, .portalTile, .portalThreshold, .portalStripe, .portalInlay, .grass, .path, .hallFloor, .lobbyFloor, .atriumFloor, .atriumGlass, .triPaving, .chevron, .hallStone, .northStone, .northGlass, .concourseStone, .terrazzo, .pastelCarpet, .roomCarpet, .meetingCarpet, .glass, .entryGlass, .clearPane,
+        let flat: Set<Mat> = [.yumePaver,.u11Pavers,.rinkaiShopGlass,.arcadeGlass,.eventStone,.receptionGlass,.eastOuterGlass,.eastClerestory,.eastRoofHalo,.atriumHalo,.westClerestory,.galleryWindow,.southConcrete,.southPit,.southLamp,.southHalo,.westSkylight,.westTerraceSlope,.westTerracePane,.westEave,.westSash,.crossingBrick,.forecourtStone,.walkBrick,.warningStuds,.gardenLawn,.stationPavers,.stationApron,.parkPavers,.parkSand,.linkFloor, .linkBand, .terminalRoad, .lotAsphalt, .lotStripe, .annexFloor, .annexChannel, .annexOutlet, .eastLampHalo, .eastDaylight, .eastLamp, .westLamp, .eastGlow, .eastConcrete, .eastPit, .bridgeTile, .towerIncline, .escalatorPane, .towerBay, .pierPane, .plazaTile, .plazaInlay, .columnShade, .water, .ground, .asphalt, .paving, .portalTile, .portalThreshold, .portalStripe, .portalInlay, .grass, .path, .hallFloor, .lobbyFloor, .atriumFloor, .atriumGlass, .triPaving, .chevron, .hallStone, .northStone, .northGlass, .concourseStone, .terrazzo, .pastelCarpet, .roomCarpet, .meetingCarpet, .glass, .entryGlass, .clearPane,
                               .light]
         let casters = Mat.allCases.compactMap { flat.contains($0) ? nil : builders[$0] }
         let feet = world.beams.compactMap { b -> P2? in
@@ -6480,6 +6480,26 @@ enum SceneBuilder {
                 }
             }
             m.roughness.contents = 0.88
+        case .yumePaver:
+            townTile(3.6,2.4,768,512) { r in
+                rgb(0.40,0.395,0.385).setFill(); r.fill()
+                for row in 0..<8 {
+                    for col in -1..<6 {
+                        let cell = (col+6)%6, seed = (row*37+cell*23+row*cell*11)%17
+                        let dark = (row+cell*3)%4 == 1, v = (dark ? 0.47 : 0.655)+CGFloat(seed%6)*0.011
+                        rgb(v,v*0.985,v*0.955).setFill()
+                        CGRect(x:(CGFloat(col)+(row.isMultiple(of:2) ? 0 : 0.5))*128,y:CGFloat(row)*64,width:125.5,height:61.5).fill()
+                    }
+                }
+            }
+            m.roughness.contents = 0.86
+        case .yumePost:
+            m.diffuse.contents = rgb(0.60,0.50,0.38)
+            m.roughness.contents = 0.62
+        case .yumeRail:
+            m.diffuse.contents = rgb(0.29,0.245,0.20)
+            m.roughness.contents = 0.5
+            m.metalness.contents = 0.3
         case .tftChecker:
             townTile(1.8,1.8,512,512) { r in
                 for i in 0..<4 {

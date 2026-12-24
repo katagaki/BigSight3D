@@ -11,6 +11,7 @@
 		16355B999A1CBB55885B67B5 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = C28FF017AE6663F51567A04E /* main.swift */; };
 		4C62E71EFFC3F1B13DB08EDD /* ChannelFacade.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C8CEAE353A0BE1C69FD4107 /* ChannelFacade.swift */; };
 		BBF2740B8458A2F1C0AB48C0 /* ChannelShore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93F5B8042CEB898ED0B9C7D9 /* ChannelShore.swift */; };
+		7E0A5C1D93B24F68A1C3D5E1 /* YumeBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E0A5C1D93B24F68A1C3D5E2 /* YumeBridge.swift */; };
 		44EE0063F6FFE2764EC76EB9 /* PierPlanting.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF6C183C9E15C7C7A86BB709 /* PierPlanting.swift */; };
 		7636651B9D34A276341A2BBE /* EntranceDetails.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90F01832A6A1D0671A2F4393 /* EntranceDetails.swift */; };
 		A8D3BC6EBE359C3A83D69BC8 /* AtriumDetails.swift in Sources */ = {isa = PBXBuildFile; fileRef = 062643BBEE7F549F09C7DCB3 /* AtriumDetails.swift */; };
@@ -38,6 +39,7 @@
 		4040DC885FA04596F8BCA834 /* Layout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Layout.swift; sourceTree = "<group>"; };
 		0C8CEAE353A0BE1C69FD4107 /* ChannelFacade.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelFacade.swift; sourceTree = "<group>"; };
 		93F5B8042CEB898ED0B9C7D9 /* ChannelShore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelShore.swift; sourceTree = "<group>"; };
+		7E0A5C1D93B24F68A1C3D5E2 /* YumeBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YumeBridge.swift; sourceTree = "<group>"; };
 		BF6C183C9E15C7C7A86BB709 /* PierPlanting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PierPlanting.swift; sourceTree = "<group>"; };
 		90F01832A6A1D0671A2F4393 /* EntranceDetails.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EntranceDetails.swift; sourceTree = "<group>"; };
 		062643BBEE7F549F09C7DCB3 /* AtriumDetails.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AtriumDetails.swift; sourceTree = "<group>"; };
@@ -72,6 +74,7 @@
 			children = (
 				0C8CEAE353A0BE1C69FD4107 /* ChannelFacade.swift */,
 				93F5B8042CEB898ED0B9C7D9 /* ChannelShore.swift */,
+				7E0A5C1D93B24F68A1C3D5E2 /* YumeBridge.swift */,
 				BF6C183C9E15C7C7A86BB709 /* PierPlanting.swift */,
 				90F01832A6A1D0671A2F4393 /* EntranceDetails.swift */,
 				062643BBEE7F549F09C7DCB3 /* AtriumDetails.swift */,
@@ -190,6 +193,7 @@
 				320B21DF2CD778F1075B0924 /* AppDelegate.swift in Sources */,
 				4C62E71EFFC3F1B13DB08EDD /* ChannelFacade.swift in Sources */,
 				BBF2740B8458A2F1C0AB48C0 /* ChannelShore.swift in Sources */,
+				7E0A5C1D93B24F68A1C3D5E1 /* YumeBridge.swift in Sources */,
 				44EE0063F6FFE2764EC76EB9 /* PierPlanting.swift in Sources */,
 				7636651B9D34A276341A2BBE /* EntranceDetails.swift in Sources */,
 				A8D3BC6EBE359C3A83D69BC8 /* AtriumDetails.swift in Sources */,

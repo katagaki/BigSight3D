@@ -1701,5 +1701,50 @@
     "fov": 40.31,
     "closed": false,
     "near": 60
+  },
+  "yume-photo-aerial": {
+    "x": -1085,
+    "y": 100,
+    "z": -262,
+    "yaw": -1.13,
+    "pitch": -0.36,
+    "fov": 52,
+    "closed": false
+  },
+  "yume-photo-side": {
+    "x": -860,
+    "y": 8.4,
+    "z": -191,
+    "yaw": -0.36,
+    "pitch": 0.09,
+    "fov": 57,
+    "closed": false
+  },
+  "yume-photo-queue": {
+    "x": -753,
+    "y": 12,
+    "z": -392,
+    "yaw": -1.6,
+    "pitch": 0.06,
+    "fov": 38,
+    "closed": false
+  },
+  "yume-deck": {
+    "x": -672,
+    "y": 7.9,
+    "z": -385,
+    "yaw": 1.57,
+    "pitch": 0.03,
+    "fov": 60,
+    "closed": false
+  },
+  "yume-riverside": {
+    "x": -657,
+    "y": 1.7,
+    "z": -340,
+    "yaw": 0.75,
+    "pitch": 0.12,
+    "fov": 60,
+    "closed": false
   }
 }

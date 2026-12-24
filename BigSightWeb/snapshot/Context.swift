@@ -284,6 +284,7 @@ extension World {
         if hasDepot { depotBuildings() }
         addChannelSkybridge()
         addChannelShore()
+        addYumeBridge()
     }
 
     // The two map outlines overlap. The larger describes a shared podium,

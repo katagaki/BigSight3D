@@ -655,11 +655,15 @@ extension World {
         box(-4000, 4000, -3, -0.4, -536.2765, 4000, .water)
         box(-4000, rinkaiPlatform.lowerBound-0.5, -3, -0.4, -554.2235, -536.2765, .water)
         box(rinkaiPlatform.upperBound+0.5, 4000, -3, -0.4, -554.2235, -536.2765, .water)
-        prism(rect(-1500, 1500, -1500, -554.2235), -4, 0, .ground)
-        prism(rect(-1500, rinkaiPlatform.lowerBound-0.5, -554.2235, -536.2765), -4, 0, .ground)
+        // Ariake West Canal separates Aomi from Ariake.
+        let bank = YumePlan.bank, west = YumePlan.west
+        prism(rect(-1500, west, -1500, -110), -4, 0, .ground)
+        prism(pts(bank(-1500), -1500, 1500, -1500, 1500, -554.2235, bank(-554.2235), -554.2235), -4, 0, .ground)
+        prism(pts(bank(-554.2235), -554.2235, rinkaiPlatform.lowerBound-0.5, -554.2235,
+                  rinkaiPlatform.lowerBound-0.5, -536.2765, bank(-536.2765), -536.2765), -4, 0, .ground)
         prism(rect(rinkaiPlatform.upperBound+0.5, 1500, -554.2235, -536.2765), -4, 0, .ground)
-        prism(pts(-1500, -536.2765, 1500, -536.2765, 1500, -300, 951, -241, 744, 92, 552, 194, 521, 302, 394, 737,
-                  -130, 977, -147, 961, -148, 586, -140, 450, -140, -12, -151, -110, -1500, -110), -4, 0, .ground)
+        prism(pts(bank(-536.2765), -536.2765, 1500, -536.2765, 1500, -300, 951, -241, 744, 92, 552, 194, 521, 302, 394, 737,
+                  -130, 977, -147, 961, -148, 586, -140, 450, -140, -12, -151, -110) + YumePlan.ariake, -4, 0, .ground)
         prism(pts(-947, -9, -946, 1002, -945, 1482, -932, 1499, -911, 1485, -886, 1440, -859, 1456, -850, 1471,
                   -756, 1410, -738, 1436, -717, 1423, -601, 1346, -549, 1310, -525, 1342, -446, 1307, -474, 1120,
                   -445, 1114, -472, 952, -446, 947, -452, 559, -448, -12), -4, 0, .ground)
@@ -25674,6 +25678,7 @@ extension World {
         teleports.append(Teleport(name:"TFT 9F Meetings",pos:V3(-190,TFTPlan.ninth,-312.6),yaw:east,pitch:0))
         teleports.append(Teleport(name:"Center Promenade",pos:V3(-128,0,-353.5),yaw:.pi/2,pitch:0.05))
         teleports.append(Teleport(name:"Tsudoi Bridge",pos:V3(-388,ParkPlan.level,-386),yaw:-.pi/2,pitch:-0.03))
+        teleports.append(Teleport(name:"Yume-no-Ohashi",pos:V3(-672,YumePlan.height(-672),-385),yaw:.pi/2,pitch:0.02))
         teleports.append(Teleport(name:"Rinkai Ticket Gates",pos:V3(99.3,0,-535),yaw:0,pitch:0.15))
         teleports.append(Teleport(name:"Rinkai Platform",pos:V3(109,-8+World.rinkaiRise(109),-544.55),yaw:east,pitch:0))
     }
