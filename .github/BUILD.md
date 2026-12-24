@@ -1,18 +1,9 @@
 # Big Sight builds
 
-Pull requests, pushes to main, v-prefixed tags and manual runs build both ZIPs. Download the mac and web artifacts in Actions. Extract BigSight.app.zip on macOS. Serve the contents of BigSightWeb.zip at the root of a static HTTP site, preserving the binary files unchanged. The workflow publishes both ZIPs to a GitHub release on a version tag push. Manual runs build only.
+Pull requests, pushes to main, v-prefixed tags and manual runs build the web viewer on Linux. Download the web artifact in Actions. Serve the contents of BigSightWeb.zip at the root of a static HTTP site, preserving the binary files unchanged. The workflow publishes the ZIP to a GitHub release on a version tag push. Manual runs build only.
 
-Both macOS jobs select Xcode 27.3 on the xcode-27 runner. Every run exports the current BigSight/Shared sources and context on macOS in an empty directory. Linux replaces the checked-in model with this export before building the SPA. The export is an intermediate artifact and never writes back to Git. For a local snapshot refresh follow BigSightWeb/README.md.
+The build uses the model checked in under BigSightWeb/public. After changing BigSight/Shared, refresh and commit that export as described in the root README.
 
-## Optional repository secrets
-
-Without Apple credentials the Mac build uses ad-hoc signing. Gatekeeper may block downloaded apps. To sign and notarize version tags, configure all five secrets together.
-
-- APPLE_P12_BASE64 contains a base64-encoded Developer ID Application certificate with its private key.
-- APPLE_P12_PASSWORD unlocks the PKCS#12 file.
-- APPLE_KEY_BASE64 contains a base64-encoded App Store Connect team API private key (.p8) with notarization access.
-- APPLE_KEY_ID and APPLE_ISSUER_ID identify that key and issuer.
-
-A partial Apple credential set fails the Mac job.
+The macOS and iOS apps are not built here. Build them locally with Xcode.
 
 Cloudflare deploys the web app through its own Git integration, not this workflow.
