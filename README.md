@@ -4,6 +4,7 @@ Procedural 3D walkthrough of Tokyo Big Sight and its surrounding approaches.
 
 - `BigSight/` — Native macOS SceneKit app (`BigSight.xcodeproj`), shared geometry (`Shared/`), and [verification suite](BigSight/Checks/README.md).
 - `BigSightPack/` — Asset baker (`bake.sh`), Swift/Metal streaming loader (`Loader/`), validator (`bspack-check`), iOS app (`Example/`), and WebGPU viewer (`Web/`).
+- `BigSightEvent/` — Swift package with the Comiket 109 simulation and its Metal renderer, used by the macOS and iOS apps.
 - `BigSightWeb/` — Standalone Three.js / WebGL 2 viewer (`public/`).
 
 ## macOS App
@@ -49,9 +50,15 @@ npm run deploy    # deploy to Cloudflare (review wrangler.jsonc first)
 
 To refresh the exported model (macOS + Xcode), sync `BigSight/Shared` into `BigSightWeb/snapshot/` and run `npm run export && npm run build`.
 
-### Comiket 109
+## Comiket 109
 
-Select **C109** in the Three.js viewer. Choose December 29, 30 or 31, a ticket, arrival time and entrance. Start at the waiting area or skip directly to a table. The East parking lot has no cars while the event is on. Reopen **C109** to advance through that circle’s queue, change tables or exit. The clock runs in real time, so walking and waiting take as long as they should. The speed button beside **C109** switches to 5× or 10×, where the clock and queues speed up but people keep walking at normal pace. The dialog pauses the clock. Walking and flying remain available, and jumps between locations take no simulated time.
+The simulation runs in the web viewer and in both apps:
+
+- **Web viewer** — Select **C109**. The speed and **Cameras** buttons appear beside it.
+- **iOS app** — Tap **C109** in Big Sight on iPhone or iPad. The speed and camera buttons appear beside it.
+- **macOS app** — Choose **Comiket > Comiket 109…** (⌘E). The same menu holds **Clock Speed**, **Fixed Cameras** (⌘] and ⌘[) and **Exit Event**.
+
+Choose December 29, 30 or 31, a ticket, arrival time and entrance. Start at the waiting area or skip directly to a table. The East parking lot has no cars while the event is on. Reopen **C109** to advance through that circle’s queue, change tables or exit. The clock runs in real time, so walking and waiting take as long as they should. At 5× or 10× the clock and queues speed up but people keep walking at normal pace. The dialog pauses the clock. Walking and flying remain available, and jumps between locations take no simulated time.
 
 The CiRCLES C109 catalogue maps provide the numbered table positions for East 1–3, East 7, West 1–2 and South 1–2. The three dates have 5,601, 5,549 and 5,513 tables respectively. The CiRCLES text catalogue matches 33,014 Web Catalog IDs to a/b spaces across the three days. Each day has 52 additional numbered map positions without matching catalogue entries. These are excluded from circle selection. Tables are 1.80 × 0.45 × 0.70 m and sit flush within each row. Rows shift or split where a wall or pillar in the venue model would cross them.
 
@@ -66,7 +73,9 @@ Reopen **C109** after visiting a table to inspect an independent visitor. **Next
 
 Visitors enter and leave through the doorways listed in `BigSightWeb/doors.mjs`. Jumping to another hall or time fills it immediately. From then on, new arrivals walk in, served customers rejoin the crowd, and everyone walks out after 16:00. `BigSightWeb/concourse.mjs` moves people between the station side, the halls and the Connecting Bridge along the venue's escalators. Lines for popular wall circles continue outside through the hall shutters. `BigSightWeb/lot.mjs`, `BigSightWeb/promenade.mjs` and `BigSightWeb/rooftop.mjs` lay out the East, morning West, afternoon and early West waiting lines. You start at the tail of the line for your ticket and arrival time. **Cameras** switches to eight [fixed views](BigSightWeb/queue-history.md#fixed-cameras) over the lines, including the hotel rooms attendees film them from.
 
-Run `node visitor-test.mjs` for trips, queues and seasonal clearance. Run `node event-test.mjs` in `BigSightWeb` with the dev server running. To regenerate the derived layout using NumPy and OpenCV, run `python3 extract-c109.py /path/to/copy-of-webcatalog109Image1.db`. The extractor reads only LWMP maps from the copied database. It matches printed numbers against East 1–3 and uses manually transcribed block labels. Run `python3 extract-spaces.py /path/to/copy-of-webcatalog109.db` after changing the layout to regenerate the aligned catalogue IDs. No names, contact details, account favorites or aggregate counts are bundled.
+`BigSightEvent/Sources/BigSightEvent/` ports these modules to Swift with the same numbers, so change both together. Each app passes its own model to `EventVenue`, calls `EventSession` every frame and draws the snapshot with `EventRenderer`. Run `swift test --package-path BigSightEvent` after a change.
+
+Run `node visitor-test.mjs` for trips, queues and seasonal clearance. Run `node event-test.mjs` in `BigSightWeb` with the dev server running. To regenerate the derived layout using NumPy and OpenCV, run `python3 extract-c109.py /path/to/copy-of-webcatalog109Image1.db`. The extractor reads only LWMP maps from the copied database. It matches printed numbers against East 1–3 and uses manually transcribed block labels. Run `python3 extract-spaces.py /path/to/copy-of-webcatalog109.db` after changing the layout to regenerate the aligned catalogue IDs. Copy `c109.json` and `spaces.json` into `BigSightEvent/Sources/BigSightEvent/Resources/` afterwards. No names, contact details, account favorites or aggregate counts are bundled.
 
 ## Data & Licenses
 
