@@ -764,7 +764,7 @@ export function festival(scene,world,go,solid,onGround=()=>true){
     const a=x-2*Math.sin(angle),c=z-2*Math.cos(angle)
     const open=tracked.y===0?!solid(a,c,0)&&!blocked(a,c,0)&&onGround(a,c):tracked.y===5.6&&!solid(a,c,tracked.y)&&onGround(a,c,tracked.y)
     tracking=true;anchor=null
-    dialog.close();go(open?a:x,tracked.y,open?c:z,angle,-.2,'Visitor '+(tracked.seed-799999))
+    dialog.close();go(open?a:x,tracked.y,open?c:z,angle+Math.PI,-.2,'Visitor '+(tracked.seed-799999))
    }
   }
   const hall=$('hall').value
