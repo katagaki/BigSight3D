@@ -64,6 +64,9 @@ final class Festival {
     private(set) var waiting = true
     var speed = 1.0
     let tables: TableGrid
+    let grounds: Grounds
+    private let roads = RoadTraffic()
+    private var attendants: [Attendant] = []
     let plans: [FloorPlan]
     private let floors: [HallFloor]
     private let simulation: Visitors, flow: Concourse
@@ -105,12 +108,15 @@ final class Festival {
         winter = settings.season == .winter
         fixed.winter = winter
         live.winter = winter
+        live.band = settings.day == 3 ? 0xf0b541 : settings.day == 2 ? 0x35c7b2 : 0xe85881
         plans = Hall.allCases.map { FloorPlan(day: settings.day, hall: $0) }
         for p in plans { p.lanes = crossings(p.booths, settings.packing > 1 ? 0.57 : 0.68) }
-        let tables = TableGrid(plans.flatMap(\.booths))
+        let grounds = Grounds(day: settings.day)
+        self.grounds = grounds
+        let tables = TableGrid(plans.flatMap(\.booths), grounds: grounds)
         self.tables = tables
         floors = HallFloor.all(venue.areas)
-        let flow = Concourse(venue.open, participants: participants, winter: winter, paths: venue.paths)
+        let flow = Concourse(venue.open, participants: participants, winter: winter, paths: venue.paths, grounds: grounds)
         self.flow = flow
         simulation = Visitors(plans: plans, areas: venue.areas, clear: { !tables.blocked($0, $1, 0) && venue.open($0, $1, 0) }, counts: counts, pressure: s.pressure,
                               winter: winter, limit: rounded(480 * participants / 130000), left: { flow.join($0.x, $0.z, $0.seed, $0.gear) })
@@ -163,14 +169,14 @@ final class Festival {
 
     // MARK: Signs
 
-    private func plate(_ p: Painter, _ text: String, _ x: Double, _ y: Double, _ z: Double, _ width: Double, _ color: UInt32 = 0x135a4b) {
+    private func plate(_ p: Painter, _ text: String, _ x: Double, _ y: Double, _ z: Double, _ width: Double, _ color: UInt32 = 0x135a4b, _ yaw: Double = 10) {
         guard let slice = signs?.slice(text) else { return }
-        p.signs.append(Sign(x: Float(x), y: Float(y), z: Float(z), width: Float(width), color: color, slice: UInt32(slice)))
+        p.signs.append(Sign(x: Float(x), y: Float(y), z: Float(z), width: Float(width), color: color, slice: UInt32(slice), yaw: Float(yaw)))
     }
 
     // MARK: Space
 
-    private func blocked(_ x: Double, _ z: Double) -> Bool { tables.blocked(x, z, 0) }
+    private func blocked(_ x: Double, _ z: Double) -> Bool { tables.blocked(x, z, 0, minute) }
     private func open(_ x: Double, _ z: Double) -> Bool { !blocked(x, z) && !venue.solid(x, z, 0) }
     private func indoors(_ x: Double, _ z: Double) -> Bool { floors.contains { $0.inside(x, z) } }
     private func file(_ b: Body) { positions.insert(CellGrid<Body>.key(b.x, b.z), b) }
@@ -191,9 +197,12 @@ final class Festival {
 
     // How tightly people stand around the player.
     func crowding(_ x: Double, _ y: Double, _ z: Double) -> Double {
-        if y > 1 { return flow.crowding(x, z, y) }
         if y < -1 { return 0 }
         var sum = 0.0
+        for p in attendants where p.visible && abs(p.y - y) < 1 && abs(p.x - x) < 1.7 {
+            sum += max(0, 1 - hypot2(p.x - x, p.z - z) / 1.6)
+        }
+        if y > 1 { return sum + flow.crowding(x, z, y) }
         _ = positions.around(x, z, 1.6) { o in
             let h = hypot2(o.x - x, o.z - z), d = h == 0 ? 0.001 : h
             sum += max(0, 1 - d / (1.35 + o.gear.reach(o.angle, (x - o.x) / d, (z - o.z) / d)))
@@ -271,10 +280,18 @@ final class Festival {
             let c = closing(b, i, counts)
             return (minute >= c.sold, minute >= c.pack)
         }
-        let near = distance(b.x, b.z)
+        let near = distance(b.x, b.z), yaw = atan2(dx, dz)
         b.packed = shops.allSatisfy(\.packed)
         part(0, 0, 0.675, 1.8, 0.05, 0.45, 0xe0c9a6)
-        if !b.packed { part(0.215, 0, 0.47, 1.78, 0.42, 0.04, Palette.covers[seed % 5]) }
+        if !b.packed {
+            part(0.215, 0, 0.416, 1.78, 0.57, 0.04, Palette.covers[seed % 5])
+            if near < 19 {
+                part(0, 0, 0.707, 1.78, 0.016, 0.45, Palette.covers[seed % 5])
+                part(0.239, 0, 0.205, 1.78, 0.031, 0.012, 0xf2ede9)
+                part(-0.24, 0, 0.158, 0.49, 0.31, 0.37, 0xb68a61)
+                part(-0.24, 0, 0.315, 0.082, 0.009, 0.37, 0xe3c59a)
+            }
+        }
         for side in [-1.0, 1] {
             let (sold, packed) = shops[side > 0 ? 1 : 0]
             part(0, 0.73 * side, 0.325, 0.055, 0.65, 0.39, 0x66666a)
@@ -284,14 +301,34 @@ final class Festival {
                 part(-0.93, 0.44 * side, 0.68, 0.43, 0.39, 0.055, 0x466487)
                 for leg in [-1.0, 1] { part(-0.72, 0.44 * side + 0.18 * leg, 0.22, 0.03, 0.44, 0.36, 0x636769) }
             }
-            if sold && !packed && near < 16 { plate(p, "完売", b.x - dz * 0.44 * side, 1.02, b.z + dx * 0.44 * side, 0.4, Self.red) }
-            if !packed {
-                for i in 0..<(sold ? 1 : 2) {
-                    part(0, side * (0.28 + Double(i) * 0.32), sold ? 0.71 : 0.75, 0.22, sold ? 0.02 : 0.1, 0.3, Palette.covers[(seed + i + 2) % 5])
-                }
+            if packed { continue }
+            let u = side * 0.44
+            if near < 14 || focus {
+                part(0.217, u, 0.794, 0.31, 0.145, 0.026, 0xfffbef)
+                let price = ["¥500", "¥700", "¥800", "¥1000"][(seed + (side > 0 ? 1 : 0)) % 4]
+                plate(p, sold ? "完売" : price, b.x + dx * 0.234 - dz * u, 0.797, b.z + dz * 0.234 + dx * u, 0.3, sold ? Self.red : 0x28384d, yaw)
+            }
+            for i in 0..<(sold ? 1 : 2) {
+                let a = side * (0.26 + Double(i) * 0.34), h = sold ? 0.016 : 0.043 + 0.134 * noise(seed + Int(side) + i * 7)
+                let color = Palette.covers[(seed + i + (side > 0 ? 2 : 4)) % 5]
+                part(-0.015, a, 0.72 + h / 2, 0.23, h, 0.31, near < 20 ? 0xf5eddb : color)
+                if near >= 20 { continue }
+                part(-0.015, a, 0.725 + h, 0.236, 0.009, 0.315, color)
+                part(-0.015, a + 0.109, 0.72 + h / 2, 0.019, h, 0.314, color)
+                let art = whole(noise(seed * 41 + Int(side) * 17 + i) * 24)
+                p.printArt(art, b.x - dx * 0.015 - dz * a, 0.732 + h, b.z - dz * 0.015 + dx * a, 0.227, yaw, flat: true)
             }
         }
-        if seed % 3 == 0 && !b.packed { part(-0.16, 0, 1.035, 0.46, 0.67, 0.045, Palette.covers[(seed + 1) % 5]) }
+        if (seed % 3 == 0 || focus) && !b.packed {
+            let u = focus ? (side == 0 ? 0.62 : -0.62) : 0
+            part(-0.157, u, 1.05, 0.43, 0.68, 0.041, Palette.covers[(seed + 1) % 5])
+            if near < 21 {
+                part(-0.132, u, 1.083, 0.38, 0.55, 0.012, 0xfff4e8)
+                let art = whole(noise(seed * 41 + (focus && side == 1 ? 17 : -17)) * 24)
+                p.printArt(art, b.x - dx * 0.118 - dz * u, 1.084, b.z - dz * 0.118 + dx * u, 0.365, yaw)
+                plate(p, "新刊", b.x - dx * 0.116 - dz * u, 1.344, b.z - dz * 0.116 + dx * u, 0.225, 0x98373d, yaw)
+            }
+        }
         if minute >= 450 && b.occupied {
             for sign in [-1, 1] {
                 let s = Double(sign), a = b.x - dx * 0.7 - dz * 0.44 * s, c = b.z - dz * 0.7 + dx * 0.44 * s, id = seed * 3 + sign
@@ -300,8 +337,11 @@ final class Festival {
                 }
             }
         }
-        if focus || seed % 11 == 0 {
-            plate(p, b.block + " " + String(format: "%02d", b.number) + (focus ? (side == 0 ? "a" : "b") : ""), b.x, 1.75, b.z, focus ? 0.58 : 0.66, focus ? 0x0f62fe : 0x272b39)
+        if (focus || seed % 11 == 0) && !b.packed {
+            let u = focus ? (side == 0 ? 0.63 : -0.63) : 0.59
+            part(-0.142, u, 1.174, 0.021, 0.94, 0.021, 0x535869)
+            let label = b.block + " " + String(format: "%02d", b.number) + (focus ? (side == 0 ? "a" : "b") : "")
+            plate(p, label, b.x - dx * 0.12 - dz * u, 1.65, b.z - dz * 0.12 + dx * u, 0.52, focus ? 0x0f62fe : 0x272b39, yaw)
         }
         if minute < 630 || minute >= 960 || !b.occupied { return 0 }
         var queued = 0
@@ -645,6 +685,11 @@ final class Festival {
         var queued = 0
         if let selected, near.contains(where: { $0 === selected }) { queued += furnish(selected) }
         for b in near where b !== selected { queued += furnish(b) }
+        attendants = grounds.prepare(fixed, x: x, z: z, minute: minute, participants: participants, open: { a, c, y in
+            self.venue.open(a, c, y) && !self.tables.blocked(a, c, y, self.minute) && !self.flow.reserved(a, c, y)
+        }, roofed: venue.roofed) { text, a, h, c, width, color, yaw in
+            self.plate(self.fixed, text, a, h, c, width, color, yaw)
+        }
         populate(near, queued)
         past = Earlier()
         for p in plans {
@@ -658,7 +703,12 @@ final class Festival {
             guard let s = venue.stops.first(where: { $0.name == name }), hypot2(s.x - x, s.z - z) <= 55 else { continue }
             let u = s.x - 7 * sin(s.yaw) + 3.6, v = s.z - 7 * cos(s.yaw)
             fixed.box(u, s.y + 1.25, v, 0.06, 2.5, 0.06, 0x444444)
-            plate(fixed, label, u, s.y + 2.65, v, 2.25, Self.blue)
+            var text = label
+            if minute >= 720 {
+                if name == "East Outdoor Parking" { text = "東７・８ ←" }
+                if name == "Rooftop Exhibition Area" { text = minute < grounds.photoClose ? "コスプレエリア" : "西４ 南３・４" }
+            }
+            plate(fixed, text, u, s.y + 2.65, v, 2.25, Self.blue)
         }
         for i in parks.indices {
             let p = parks[i]
@@ -686,11 +736,12 @@ final class Festival {
         guests = []
         func traffic(_ a: Double, _ c: Double, _ gear: Gear, _ angle: Double) -> Bool { hypot2(a - x, c - z) < 20 && overlaps(a, c, gear, angle) }
         if !waiting { simulation.tick(minute, min(0.35, elapsed), traffic: traffic) }
-        flow.tick(minute, dt, view: Waypoint(x: x, z: z), traffic: traffic, others: simulation.people.filter { $0.y > 0.01 }, arrive: arrive)
+        roads.tick(dt, x: x, y: y, z: z, walkers: flow.people)
+        flow.tick(minute, dt, view: Waypoint(x: x, z: z), traffic: traffic, others: simulation.people.filter { $0.y > 0.01 }, arrive: arrive, roads: roads)
         for p in parks { Self.advance(p, minute, dt) }
-        minute = min(waiting ? entry : 960, minute + elapsed * speed / 60)
+        minute = min(waiting ? entry : grounds.close, minute + elapsed * speed / 60)
         if waiting && minute >= entry { waiting = false; anchor = nil }
-        if anchor.map({ hypot2($0.x - x, $0.z - z) > 7 || $0.slot != whole(minute / 5) }) ?? true { rebuild(x, y, z) }
+        if anchor.map({ hypot2($0.x - x, $0.z - z) > 7 || abs($0.y - y) > 2 || $0.slot != whole(minute / 5) }) ?? true { rebuild(x, y, z) }
         if let last {
             let travel = hypot2(x - last.x, z - last.z)
             if travel > 0.001 && travel < 1 { forward = ((x - last.x) / travel, (z - last.z) / travel) }
@@ -702,8 +753,14 @@ final class Festival {
     private func draw(_ dt: Double, _ x: Double, _ y: Double, _ z: Double, _ zoom: Double, _ time: Double) {
         let p = live
         p.reset()
+        roads.draw(p, x: x, y: y, z: z)
         func shade(_ a: Double, _ h: Double, _ c: Double) { p.shade = venue.roofed(a, h, c) ? 0 : 255 }
         func visitor(_ a0: Double, _ c0: Double, _ angle: Double, _ id: Int, _ phase: Double, _ pose: Painter.Pose, _ h: Double, _ gear: Gear) {
+            if let b = selected, abs(y) < 1, abs(h) < 1, hypot2(x - b.x, z - b.z) < 1.85 {
+                let f = (a0 - b.x) * b.dx + (c0 - b.z) * b.dz
+                let u = (c0 - b.z) * b.dx - (a0 - b.x) * b.dz - (side == 0 ? -0.44 : 0.44)
+                if f > 0.18 && f < 1.79 && abs(u) < 0.51 { return }
+            }
             var a = a0, c = c0
             let dist = hypot2(a - x, c - z), room = dist < 1 ? 0.22 + gear.reach(angle, (x - a) / (dist == 0 ? 1 : dist), (z - c) / (dist == 0 ? 1 : dist)) : 0.46
             if abs(y - h) < 1 && dist < room {
@@ -711,7 +768,7 @@ final class Festival {
                 let offset = max(0, room * room - along * along).squareRoot() * side
                 for shift in [offset, -offset] {
                     let px = x + forward.x * along + forward.z * shift, pz = z + forward.z * along - forward.x * shift
-                    if !tables.blocked(px, pz, h) && !venue.solid(px, pz, h) { a = px; c = pz; break }
+                    if !tables.blocked(px, pz, h, minute) && !venue.solid(px, pz, h) { a = px; c = pz; break }
                 }
             }
             shade(a, h, c)
@@ -719,6 +776,13 @@ final class Festival {
         }
         // Further than this, people are drawn with fewer faces.
         let furthest = 70 * zoom
+        for i in attendants.indices {
+            attendants[i].advance(minute, speed, p.winter)
+            let a = attendants[i]
+            guard a.visible else { continue }
+            let angle = a.angle + 0.08 * sin(time * 0.76 + Double(a.seed))
+            visitor(a.x, a.z, angle, a.seed, a.phase, a.walking ? .walk : .stand, a.y, a.gear)
+        }
         for park in parks where park.line.rules.near(x, z) {
             let line = park.line, name = park.flow
             line.each { m in
@@ -770,7 +834,17 @@ final class Festival {
             guests.append(b)
             visitor(v.x, v.z, v.angle, v.seed, v.phase, v.moving ? .walk : .stand, 0, v.gear)
         }
-        for w in flow.people where !w.gone && hypot2(w.x - x, w.z - z) <= 68 {
+        for w in flow.people where !w.gone {
+            let range = hypot2(w.x - x, w.z - z)
+            if range > 68 {
+                if range < 315 && w.lane.trail != nil {
+                    let look = w.look ?? Look(w.seed, winter: winter)
+                    w.look = look
+                    shade(w.x, w.y, w.z)
+                    p.figure(w.x, w.y, w.z, w.angle, look, ground: false, furthest: range > furthest)
+                }
+                continue
+            }
             if w.y < 0.1 {
                 let b = Body(w.x, w.z, w.gear, w.angle)
                 file(b)
@@ -925,12 +999,13 @@ final class Festival {
             servedAt = minute
             return nil
         }
-        var a = b.x + b.dx * 1.48, c = b.z + b.dz * 1.48
-        for offset in [1.35, -1.35, 0, 2, -2, 3, -3] {
-            let u = b.x + b.dx * 1.48 - b.dz * offset, v = b.z + b.dz * 1.48 + b.dx * offset
+        let target = side == 0 ? -0.44 : 0.44
+        var a = b.x + b.dx * 1.33, c = b.z + b.dz * 1.33
+        for offset in [target, 0, -target, 1.35, -1.35, 2, -2] {
+            let u = b.x + b.dx * 1.33 - b.dz * offset, v = b.z + b.dz * 1.33 + b.dx * offset
             if open(u, v) { a = u; c = v; break }
         }
-        return EventPlace(name: t.floor.name + " · " + b.block + " " + String(format: "%02d", b.number) + (side == 0 ? "a" : "b"), x: a, y: 0, z: c, yaw: atan2(a - b.x, c - b.z), pitch: -0.18)
+        return EventPlace(name: t.floor.name + " · " + b.block + " " + String(format: "%02d", b.number) + (side == 0 ? "a" : "b"), x: a, y: 0, z: c, yaw: atan2(a - b.x + b.dz * target, c - b.z - b.dx * target), pitch: -0.38)
     }
 }
 
@@ -939,7 +1014,10 @@ public final class TableGrid: @unchecked Sendable {
     private struct Key: Hashable { var x, z: Int }
     private var cells: [Key: [Booth]] = [:]
 
-    init(_ booths: [Booth]) {
+    private let grounds: Grounds?
+
+    init(_ booths: [Booth], grounds: Grounds? = nil) {
+        self.grounds = grounds
         for b in booths {
             for a in [-2.0, 2] { for c in [-2.0, 2] { cells[Key(x: whole((b.x + a) / 4), z: whole((b.z + c) / 4)), default: []].append(b) } }
         }
@@ -947,7 +1025,8 @@ public final class TableGrid: @unchecked Sendable {
 
     func at(_ x: Double, _ z: Double) -> [Booth] { cells[Key(x: whole(x / 4), z: whole(z / 4))] ?? [] }
 
-    public func blocked(_ x: Double, _ z: Double, _ y: Double) -> Bool {
+    public func blocked(_ x: Double, _ z: Double, _ y: Double, _ minute: Double = 810) -> Bool {
+        if grounds?.blocked(x, z, y, minute) == true { return true }
         if y > 1 || y < -1 { return false }
         return cells[Key(x: whole(x / 4), z: whole(z / 4))]?.contains { b in
             let a = x - b.x, c = z - b.z, f = a * b.dx + c * b.dz

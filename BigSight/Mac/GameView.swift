@@ -1,5 +1,6 @@
 import AppKit
 import BigSightEvent
+import CoreImage
 import Metal
 import SceneKit
 
@@ -7,6 +8,7 @@ final class GameView: SCNView, SCNSceneRendererDelegate, NSMenuItemValidation {
     private let world = World.shared
     private let cameraNode = SceneBuilder.makeCamera()
     private let hud = HUDScene(world: World.shared)
+    private var lighting: EventLighting?
     private let lock = NSLock()
 
     private var player = Player()
@@ -50,6 +52,7 @@ final class GameView: SCNView, SCNSceneRendererDelegate, NSMenuItemValidation {
         SceneBuilder.textureDevice = device ?? MTLCreateSystemDefaultDevice()
         scene = autoreleasepool { SceneBuilder.makeScene(world: world) }
         SceneBuilder.textureDevice = nil
+        if let scene { lighting = EventLighting(scene) }
         handrailMaterial = scene?.rootNode.childNode(withName:"Moving handrails",recursively:false)?.geometry?.firstMaterial
         beltMaterial = scene?.rootNode.childNode(withName:"Moving treads",recursively:false)?.geometry?.firstMaterial
         cars = scene?.rootNode.childNode(withName:ParkedCars.nodeName,recursively:false) as? ParkedCars
@@ -375,6 +378,7 @@ final class GameView: SCNView, SCNSceneRendererDelegate, NSMenuItemValidation {
         player.pitch = min(max(player.pitch - Float(dy) * 0.0025, -1.5), 1.5)
         world.updateElevators(dt: dt, player: player, direction: Int(axis(14,12)))
         let status = event.status
+        if let scene { lighting?.update(status.daylight, scene) }
         if status.running != world.lotsEmptied, world.emptyLots(status.running, player: player.pos) { cars?.show(!status.running) }
         let start = player.pos
         player.step(input, dt: dt, world: world, pace: event.pace)
@@ -413,5 +417,66 @@ final class GameView: SCNView, SCNSceneRendererDelegate, NSMenuItemValidation {
         let c = EventCamera.all[index]
         moveTo(Teleport(name: c.name, pos: V3(Float(c.x), Float(c.y), Float(c.z)), yaw: Float(c.yaw), pitch: Float(c.pitch), fly: true, fieldOfView: c.lens))
         camera = index
+    }
+}
+
+private final class EventLighting {
+    private let sky: NSImage?
+    private let panorama: CIImage?
+    private lazy var context = CIContext()
+    private let sun: SCNLight?
+    private let water: SCNMaterial?
+    private var previous = EventSession.Status().daylight
+
+    init(_ scene: SCNScene) {
+        let image = scene.background.contents as? NSImage
+        sky = image
+        panorama = image?.cgImage(forProposedRect: nil, context: nil, hints: nil).map { CIImage(cgImage: $0) }
+        sun = scene.rootNode.childNodes.first { $0.light?.type == .directional }?.light
+        water = scene.rootNode.childNodes.first { $0.geometry?.firstMaterial?.name == "Ariake channel" }?.geometry?.firstMaterial
+        if let shader = water?.shaderModifiers?[.fragment] {
+            water?.shaderModifiers?[.fragment] = """
+            #pragma arguments
+            float tideLight;
+            float tideGlow;
+            \(shader)
+            _output.color.rgb *= mix(float3(0.04,0.07,0.15),float3(1.0),tideLight);
+            _output.color.rgb += float3(0.13,0.06,0.025)*tideGlow*grazing;
+            """
+            water?.setValue(1.0, forKey: "tideLight")
+            water?.setValue(0.0, forKey: "tideGlow")
+        }
+    }
+
+    func update(_ phase: EventDaylight, _ scene: SCNScene) {
+        if previous == phase { return }
+        if phase.light < 1 && abs(phase.light - previous.light) < 0.012 && abs(phase.warmth - previous.warmth) < 0.018 { return }
+        previous = phase
+        let light = CGFloat(phase.light), warm = CGFloat(phase.warmth)
+        sun?.intensity = 1050 * (0.045 + 0.955 * light)
+        sun?.color = NSColor(calibratedRed: 1, green: 0.95 - 0.18 * warm, blue: 0.88 - 0.32 * warm, alpha: 1)
+        scene.lightingEnvironment.intensity = 1.15 * (0.29 + 0.71 * light)
+        let fog = NSColor(calibratedRed: 0.72, green: 0.8, blue: 0.9, alpha: 1)
+        let night = NSColor(calibratedRed: 0.18, green: 0.27, blue: 0.44, alpha: 1)
+        let gold = NSColor(calibratedRed: 1, green: 0.74, blue: 0.51, alpha: 1)
+        scene.fogColor = night.blended(withFraction: light, of: fog)?.blended(withFraction: warm * 0.27, of: gold) ?? fog
+        water?.setValue(phase.light, forKey: "tideLight")
+        water?.setValue(phase.warmth, forKey: "tideGlow")
+        guard light < 1, let panorama else { scene.background.contents = sky; return }
+        let tinted = panorama.applyingFilter("CIColorMatrix", parameters: [
+            "inputRVector": CIVector(x: 0.018 + 0.982 * light, y: 0, z: 0, w: 0),
+            "inputGVector": CIVector(x: 0, y: 0.034 + 0.966 * light, z: 0, w: 0),
+            "inputBVector": CIVector(x: 0, y: 0, z: 0.085 + 0.915 * light, w: 0)
+        ])
+        let rect = panorama.extent
+        let band = CIFilter(name: "CILinearGradient", parameters: [
+            "inputPoint0": CIVector(x: 0, y: rect.midY), "inputPoint1": CIVector(x: 0, y: rect.midY + rect.height * 0.135),
+            "inputColor0": CIColor(red: 0.45 * warm, green: 0.145 * warm, blue: 0.052 * warm),
+            "inputColor1": CIColor(red: 0, green: 0, blue: 0)
+        ])?.outputImage
+        let result = band?.applyingFilter("CIAdditionCompositing", parameters: [kCIInputBackgroundImageKey: tinted]) ?? tinted
+        if let rendered = context.createCGImage(result, from: rect) {
+            scene.background.contents = NSImage(cgImage: rendered, size: rect.size)
+        }
     }
 }

@@ -222,7 +222,16 @@ export function waitingLine({place,heading,seed,columns,rates,push,opens,serving
  function spot(){
   if(!own)return
   const row=own.rows.find(r=>r.r===place0)
-  return mark(own,row?.s===undefined&&row?row.d:own.follows&&last?last.d+1.5:own.seats[place0],0)
+  if(row&&row.s===undefined)return mark(own,row.d,0)
+  if(own.follows&&last)return mark(own,last.d+1.5,0)
+  for(const c of cohorts.toReversed()){
+   if(c.ticket!==own.ticket||c.from>own.from)continue
+   const back=c.rows.findLast(r=>r.s===undefined&&r.people.length)
+   if(!back)continue
+   const p=mark(c,back.d+1.05,0)
+   if(open(p[0],p[1],p[3]))return p
+  }
+  return mark(own,own.seats[place0],0)
  }
  // Where the person holding the tail sign stands.
  function rear(){

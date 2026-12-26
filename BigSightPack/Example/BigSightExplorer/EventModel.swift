@@ -188,6 +188,8 @@ final class EventModel: ObservableObject {
 
     private func sync() {
         guard let status = event?.status else { return }
+        let light = status.daylight
+        session.renderer.daylight = SIMD4(light.light, light.warmth, light.bearing.x, light.bearing.y)
         if running != status.running { running = status.running }
         if clock != status.clock { clock = status.clock }
         if stamp != status.stamp { stamp = status.stamp }

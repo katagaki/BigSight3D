@@ -460,6 +460,11 @@ final class WaitingLine {
         guard let own else { return nil }
         if let row = own.rows.first(where: { $0.r == seat }), row.s == nil { return mark(own, row.d, 0) }
         if own.follows, let last { return mark(own, last.d + 1.5, 0) }
+        for c in cohorts.reversed() where c.ticket == own.ticket && c.from <= own.from {
+            guard let back = c.rows.last(where: { $0.s == nil && !$0.people.isEmpty }) else { continue }
+            let p = mark(c, back.d + 1.05, 0)
+            if open(p.x, p.z, p.y) { return p }
+        }
         return mark(own, own.seats[seat], 0)
     }
 

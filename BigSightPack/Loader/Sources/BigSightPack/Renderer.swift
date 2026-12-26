@@ -53,6 +53,7 @@ struct Frame {
     float4x4 live1;
     float4 liveInfo;
     float4 liveBias;
+    float4 daylight;
 };
 
 struct Material {
@@ -121,7 +122,12 @@ struct VertexOut {
 static float3 sky_color(float3 d, constant Frame &frame, texture2d<float> sky, sampler smp, float lod) {
     if (frame.params.y > 0) {
         float2 uv = float2(atan2(d.x, -d.z) * 0.15915494 + 0.75, acos(clamp(d.y, -1.0, 1.0)) * 0.31830989);
-        return sky.sample(smp, uv, level(lod)).rgb;
+        float3 base = sky.sample(smp, uv, level(lod)).rgb;
+        if (frame.daylight.x >= 1) return base;
+        float toward = max(0.0, dot(d.xz, frame.daylight.zw));
+        float dusk = frame.daylight.y * exp(-4.6 * abs(d.y)) * (0.21 + 0.79 * pow(toward, 4.0));
+        float3 tint = mix(float3(0.018, 0.034, 0.085), float3(1.0), frame.daylight.x);
+        return base * tint + float3(0.8, 0.28, 0.082) * dusk * (0.46 + 0.54 * base.r);
     }
     float3 color = mix(frame.horizon.rgb, frame.zenith.rgb, pow(saturate(d.y * 1.15), 0.55));
     return mix(color, frame.fog.rgb * 0.82, saturate(-d.y * 6));
@@ -395,6 +401,12 @@ fragment float4 pack_fragment(VertexOut in [[stage_in]], bool front [[front_faci
     pack_output(_output, _surface, scn_frame, scn_node);
     color = _output.color.rgb;
     alpha = _output.color.a;
+    if (material.belt.w > 0 && frame.daylight.x < 1) {
+        float3 ray = normalize(in.world - frame.eye.xyz);
+        float toward = max(0.0, dot(ray.xz, frame.daylight.zw));
+        color *= mix(float3(0.04, 0.07, 0.15), float3(1.0), frame.daylight.x);
+        color += float3(0.36, 0.145, 0.044) * frame.daylight.y * pow(toward, 8.0) * exp(-4.6 * abs(ray.y));
+    }
     float d = distance(in.world, frame.eye.xyz);
     float haze = saturate((d - frame.fog.w) / frame.eye.w);
     haze = haze * haze * frame.sun.w;
@@ -428,6 +440,7 @@ private struct FrameUniforms {
     var live1 = matrix_identity_float4x4
     var liveInfo = SIMD4<Float>(repeating: 0)
     var liveBias = SIMD4<Float>(repeating: 0)
+    var daylight = SIMD4<Float>(1, 0, 0, 0)
 }
 
 private struct MaterialUniforms {
@@ -473,6 +486,7 @@ public final class PackRenderer {
     public var clockDate: Date?
     // Replaces the package's sun strength, ambient strength and shadow floor when set.
     public var lightOverride: SIMD3<Float>?
+    public var daylight = SIMD4<Float>(1, 0, 0, 0)
     private var clockTextures: [Int: MTLTexture] = [:]
     private var clockMinute = Int.min
     public private(set) var statistics = PackFrameStatistics()
@@ -558,7 +572,7 @@ public final class PackRenderer {
                                     uvLinear: SIMD4(m.uv[0], m.uv[1], m.uv[2], m.uv[3]),
                                     uvOffset: SIMD4(m.uv[4], m.uv[5], m.lit ? 1 : 0, m.blend == .cutout ? 0.3 : 0),
                                     surface: SIMD4(m.metalness, m.roughness, m.scroll ?? 0, m.blend == .alpha ? 1 : (m.blend == .add ? 2 : 0)),
-                                    belt: SIMD4(m.belt?[0] ?? 0, m.belt?[1] ?? 0, m.physical == true ? 1 : 0, 0),
+                                    belt: SIMD4(m.belt?[0] ?? 0, m.belt?[1] ?? 0, m.physical == true ? 1 : 0, m.name == "Ariake channel" ? 1 : 0),
                                     model: m.model.map(PackRenderer.matrix) ?? matrix_identity_float4x4,
                                     uv2Linear: SIMD4(u[0], u[1], u[2], u[3]),
                                     uv2Offset: SIMD4(u[4], u[5], m.multiply == nil ? 0 : 1, m.fade ?? 1))
@@ -933,6 +947,16 @@ public final class PackRenderer {
                                                environment.shadowFloor ?? 0.25)
         frame.light = SIMD4(strengths.x, strengths.y, strengths.z,
                             Float(max(0, (probe?.mipmapLevelCount ?? 1) - 3)))
+        if daylight.x < 1 {
+            frame.daylight = daylight
+            frame.light.x *= 0.045 + 0.955 * daylight.x
+            frame.light.y *= 0.29 + 0.71 * daylight.x
+            frame.sunColor.y *= 1 - 0.37 * daylight.y
+            frame.sunColor.z *= 1 - 0.58 * daylight.y
+            let twilight = simd_mix(SIMD3<Float>(0.027, 0.06, 0.159), fog, SIMD3(repeating: daylight.x))
+            let haze = simd_mix(twilight, SIMD3(1, 0.503, 0.223), SIMD3(repeating: daylight.y * 0.27))
+            frame.fog = SIMD4(haze, environment.fogStart)
+        }
         if liveShadows, environment.shadow != nil {
             let lightRight = simd_normalize(simd_cross(SIMD3<Float>(0, 1, 0), sun)), lightUp = simd_cross(sun, lightRight)
             let close: Float = 40, reach = environment.shadowDistance ?? 420

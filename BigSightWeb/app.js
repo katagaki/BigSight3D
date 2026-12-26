@@ -1,4 +1,4 @@
-import {daylightUniform} from './event-lighting.js'
+import {eventLighting,daylightUniform} from './event-lighting.js'
 import {festival} from './festival.js'
 import {t,localize,onLanguage} from './locale.mjs'
 import {drawU11} from './u11-map.js'
@@ -1231,6 +1231,7 @@ async function start(){
  const pmrem=new T.PMREMGenerator(renderer)
  scene.environment=pmrem.fromEquirectangular(probe).texture
  scene.environmentIntensity=.85
+ const light=eventLighting(scene,sun,sky)
  pmrem.dispose()
  probe.dispose()
  initWorkers()
@@ -1303,6 +1304,7 @@ async function start(){
   if(now>tick){stream();map();tick=now+140}
   pump()
   if(dirty||x!==px||y!==py||z!==pz||yaw!==pyaw||pitch!==ppitch){
+   light(eventMode.light())
    renderer.render(scene,camera)
    px=x;py=y;pz=z;pyaw=yaw;ppitch=pitch;dirty=false
   }

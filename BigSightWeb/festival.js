@@ -1,7 +1,11 @@
+import {daylight} from './daylight.mjs'
 import {pedestrian,advanceTraffic} from './traffic.mjs'
 import {visitors} from './visitors.mjs'
 import {concourse} from './concourse.mjs'
+import {printShop} from './prints.js'
+import {roadTraffic} from './road-traffic.mjs'
 import {lot} from './lot.mjs'
+import {grounds,advanceCounter} from './grounds.mjs'
 import {t,onLanguage} from './locale.mjs'
 import {promenade,afternoon} from './promenade.mjs'
 import {bands,rooftop} from './rooftop.mjs'
@@ -10,7 +14,7 @@ import {outfit,reach,haul} from './outfits.mjs'
 import {cameras} from './cameras.mjs'
 import {overflow} from './wall-queue.mjs'
 import {visitorTarget,density,crossings,activityScale,pace,hallFloors,openAisles} from './hall-density.mjs'
-import {crowd,noise} from './crowd.js'
+import {crowd,noise,look,mass} from './crowd.js'
 import * as T from 'three'
 import {baseline,readCounts,admission,demand,closing,floorPlan,halls} from './comiket.mjs'
 
@@ -24,45 +28,56 @@ export function festival(scene,world,go,solid,onGround=()=>true){
  let watching=0,imported=()=>t('Missing counts use a simulated popularity based on placement. Optional CSV columns are wcid,count.')
  const group=new T.Group(),cube=new T.BoxGeometry(),paint=new T.MeshLambertMaterial()
  scene.add(group)
+ const rim=new T.CylinderGeometry(.5,.5,1,14).rotateX(Math.PI/2)
+ const contact=new T.CircleGeometry(.45,24).rotateX(-Math.PI/2)
+ const colors=new T.BufferAttribute(new Float32Array(contact.attributes.position.count*4),4)
+ for(let i=0;i<colors.count;i++)colors.setXYZW(i,1,1,1,i===0?1:0)
+ contact.setAttribute('color',colors)
+ const shade=new T.MeshBasicMaterial({color:0x17151a,vertexColors:true,transparent:true,opacity:.52,depthWrite:false})
  const transform=new T.Object3D(),tint=new T.Color()
  let active=false,waiting=false,day,minute,entry,example,selected,paid,anchor,previous=0
  const roll=()=>1+.15*(Math.random()-Math.random())
  let packing=1.55,participants=150000,variation=roll(),pressure=1,side=0,counts=new Map(),runCounts,revision=0
- let speed=1,flow,parks=[],site,past={}
+ let speed=1,flow,roads,vehicles,wheels,prints,parks=[],site,past={},eventGrounds,exhibitors=[]
  // A refresh covers five event minutes, so its changes are spread over that long.
  const spread=()=>300/speed-2
  let servedAt,plans=[],grid=new Map(),moving=[],batch,actors,origin,chosen
- const labels=new Map(),visibleLabels=new Set()
- function plate(label,x,y,z,width,color='#135a4b'){
-  const id=color+label
+ const labels=new Map(),visibleLabels=new Set(),panel=new T.PlaneGeometry()
+ function plate(label,x,y,z,width,color='#135a4b',yaw){
+  const fixed=yaw!==undefined,id=String(fixed)+color+label
   visibleLabels.add(id)
   if(!labels.has(id)){
    const canvas=document.createElement('canvas')
    canvas.width=384;canvas.height=128
    const c=canvas.getContext('2d')
-   c.fillStyle=color;c.fillRect(0,0,384,128)
+   c.fillStyle=typeof color==='number'?'#'+color.toString(16).padStart(6,'0'):color;c.fillRect(0,0,384,128)
    c.fillStyle='white';c.textAlign='center';c.font='bold 86px sans-serif'
    c.fillText(label,192,96,366)
    const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace
-   labels.set(id,new T.SpriteMaterial({map}))
+   labels.set(id,fixed?new T.MeshBasicMaterial({map}):new T.SpriteMaterial({map}))
   }
-  const sign=new T.Sprite(labels.get(id))
+  const sign=fixed?new T.Mesh(panel,labels.get(id)):new T.Sprite(labels.get(id))
+  if(fixed)sign.rotation.y=yaw
   sign.scale.set(width,width/3,1);sign.position.set(x,y,z);group.add(sign)
   return sign
  }
- function mesh(n){
-  const m=new T.InstancedMesh(cube,paint,n)
+ function mesh(n,shape=cube,material=paint){
+  const m=new T.InstancedMesh(shape,material,n)
   m.count=0;m.frustumCulled=false;group.add(m)
   return m
  }
  function box(x,y,z,w,h,d,color,angle=0){
+  if(batch.count===batch.instanceMatrix.count)batch=mesh(4096)
+  instance(batch,x,y,z,w,h,d,color,angle)
+ }
+ function instance(batch,x,y,z,w,h,d,color,angle){
   transform.position.set(x,y,z);transform.scale.set(w,h,d);transform.rotation.y=angle
   transform.updateMatrix()
   batch.setMatrixAt(batch.count,transform.matrix)
   batch.setColorAt(batch.count++,tint.setHex(color))
  }
  let simulation,tracked,tracking=false,pin,winter=true,guests=[]
- let vendors,lines=[]
+ let vendors,passersby,lines=[]
  function blockLabel(b,index){return b.block+String(b.n).padStart(2,'0')+'ab'[index]}
  function line(b,count,seconds,index){
   const {x,z,dx,dz,seed}=b
@@ -130,7 +145,9 @@ export function festival(scene,world,go,solid,onGround=()=>true){
   }
  }
  function blocked(x,z,y){
-  if(!active||y>1||y< -1)return false
+  if(!active)return false
+  if(eventGrounds.blocked(x,z,y,minute))return true
+  if(y>1||y< -1)return false
   for(const b of grid.get(key(x,z))||[]){
    const a=x-b.x,c=z-b.z,f=a*b.dx+c*b.dz
    if(f> -1.32&&f<.68&&Math.abs(a*b.dz-c*b.dx)<1.14)return true
@@ -142,7 +159,7 @@ export function festival(scene,world,go,solid,onGround=()=>true){
   function part(f,s,y,w,h,d,color){
    box(x+dx*f-dz*s,y,z+dz*f+dx*s,dx?d:w,h,dx?w:d,color)
   }
-  const focus=b===selected
+  const focus=b===selected,range=Math.hypot(x-anchor.x,z-anchor.z),yaw=Math.atan2(dx,dz)
   const shops=[0,1].map(i=>{
    if(focus&&side===i&&example)return {}
    const {sold,pack}=closing(b,i,runCounts)
@@ -150,7 +167,15 @@ export function festival(scene,world,go,solid,onGround=()=>true){
   })
   b.packed=shops.every(s=>s.packed)
   part(0,0,.675,1.8,.05,.45,0xe0c9a6)
-  if(!b.packed)part(.215,0,.47,1.78,.42,.04,covers[seed%5])
+  if(!b.packed){
+   part(.215,0,.416,1.78,.57,.04,covers[seed%5])
+   if(range<19){
+    part(0,0,.707,1.78,.016,.45,covers[seed%5])
+    part(.239,0,.205,1.78,.031,.012,0xf2ede9)
+    part(-.24,0,.158,.49,.31,.37,0xb68a61)
+    part(-.24,0,.315,.082,.009,.37,0xe3c59a)
+   }
+  }
   for(const side of [-1,1]){
    const {sold,packed}=shops[side>0?1:0]
    part(0,.73*side,.325,.055,.65,.39,0x66666a)
@@ -160,17 +185,44 @@ export function festival(scene,world,go,solid,onGround=()=>true){
     part(-.93,.44*side,.68,.43,.39,.055,0x466487)
     for(const leg of [-1,1])part(-.72,.44*side+.18*leg,.22,.03,.44,.36,0x636769)
    }
-   if(sold&&!packed&&Math.hypot(x-anchor.x,z-anchor.z)<16)plate('完売',x-dz*.44*side,1.02,z+dx*.44*side,.4,'#98373d')
-   if(!packed)for(let i=0;i<(sold?1:2);i++)part(0,side*(.28+i*.32),sold?.71:.75,.22,sold?.02:.1,.3,covers[(seed+i+2)%5])
+   if(packed)continue
+   const u=side*.44
+   if(range<14||focus){
+    part(.217,u,.794,.31,.145,.026,0xfffbef)
+    const price=['¥500','¥700','¥800','¥1000'][(seed+(side>0?1:0))%4]
+    plate(sold?'完売':price,x+dx*.234-dz*u,.797,z+dz*.234+dx*u,.3,sold?'#98373d':'#28384d',yaw)
+   }
+   for(let i=0;i<(sold?1:2);i++){
+    const a=side*(.26+i*.34),h=sold?.016:.043+.134*noise(seed+side+i*7),color=covers[(seed+i+(side>0?2:4))%5]
+    part(-.015,a,.72+h/2,.23,h,.31,range<20?0xf5eddb:color)
+    if(range>=20)continue
+    part(-.015,a,.725+h,.236,.009,.315,color)
+    part(-.015,a+.109,.72+h/2,.019,h,.314,color)
+    const print=Math.floor(noise(seed*41+side*17+i)*24)
+    prints.put(print,x-dx*.015-dz*a,.732+h,z-dz*.015+dx*a,.227,yaw,true)
+   }
   }
-  if(seed%3===0&&!b.packed)part(-.16,0,1.035,.46,.67,.045,covers[(seed+1)%5])
+  if((seed%3===0||focus)&&!b.packed){
+   const along=focus?(side?-.62:.62):0
+   part(-.157,along,1.05,.43,.68,.041,covers[(seed+1)%5])
+   if(range<21){
+    part(-.132,along,1.083,.38,.55,.012,0xfff4e8)
+    const art=Math.floor(noise(seed*41+(focus&&side?17:-17))*24)
+    prints.put(art,x-dx*.118-dz*along,1.084,z-dz*.118+dx*along,.365,yaw)
+    plate('新刊',x-dx*.116-dz*along,1.344,z-dz*.116+dx*along,.225,0x98373d,yaw)
+   }
+  }
   if(minute>=450&&b.ids[0])for(const sign of [-1,1]){
    const a=x-dx*.7-dz*.44*sign,c=z-dz*.7+dx*.44*sign
    if(!shops[sign>0?1:0].packed&&(noise(seed*3+sign)<.85||focus)&&!solid(a,c,0)){
     vendors.person(a,0,c,Math.atan2(dx,dz),seed*3+sign,0,'sit',Math.hypot(x-anchor.x,z-anchor.z)<12)
    }
   }
-  if(focus||seed%11===0)plate(block+' '+String(n).padStart(2,'0')+(focus?'ab'[side]:''),x,1.75,z,focus ? .58 : .66,focus?'#0f62fe':'#272b39')
+  if((focus||seed%11===0)&&!b.packed){
+   const u=focus?(side?-.63:.63):.59
+   part(-.142,u,1.174,.021,.94,.021,0x535869)
+   plate(block+' '+String(n).padStart(2,'0')+(focus?'ab'[side]:''),x-dx*.12-dz*u,1.65,z-dz*.12+dx*u,.52,focus?'#0f62fe':'#272b39',yaw)
+  }
   if(minute<630||minute>=960||!b.ids[0])return 0
   let queued=0
   for(const index of [0,1]){
@@ -189,9 +241,10 @@ export function festival(scene,world,go,solid,onGround=()=>true){
  let distant=[],turn=0,rebuilt=0
  function walkSpeed(x,y,z,speed){
   if(!active)return speed
-  if(y>1)return pace(speed,flow.crowding(x,z,y))
-  if(y< -1||!positions.size)return speed
+  if(y< -1)return speed
   let nearby=0
+  for(const p of exhibitors)if(p.visible!==false&&Math.abs(p.y-y)<1&&Math.abs(p.x-x)<1.7)nearby+=Math.max(0,1-Math.hypot(p.x-x,p.z-z)/1.6)
+  if(y>1)return pace(speed,nearby+flow.crowding(x,z,y))
   for(let i=Math.floor(x-1.6);i<=Math.floor(x+1.6);i++){
    for(let j=Math.floor(z-1.6);j<=Math.floor(z+1.6);j++){
     for(const [a,c,gear,angle] of positions.get(i*10000+j)||[]){
@@ -510,11 +563,19 @@ export function festival(scene,world,go,solid,onGround=()=>true){
   earlier.live=anchor&&minute-rebuilt<6&&Math.hypot(anchor.x-x,anchor.z-z)<20
   rebuilt=minute;past=earlier
   clear();anchor={x,y,z,minute:Math.floor(minute/5)}
+  vehicles=mesh(3072);wheels=mesh(1024,rim)
   const near=plans.flatMap(p=>p.booths.filter(b=>Math.hypot(x-b.x,z-b.z)<68))
-  batch=mesh(near.length*20+400)
+  batch=mesh(near.length*19+1500)
   vendors=crowd(group,near.length*2+1,winter)
   let queued=near.includes(selected)?furnish(selected):0
   for(const b of near)if(b!==selected)queued+=furnish(b)
+  passersby=mass(group,4096)
+  let cartWheels,cartShadows
+  const vans=eventGrounds.sites.filter(s=>s.kind==='van').length
+  const wheel=(...args)=>instance(cartWheels??=mesh(vans*12,rim),...args)
+  const shadow=(...args)=>instance(cartShadows??=mesh(vans*5,contact,shade),...args)
+  exhibitors=eventGrounds.prepare(anchor,minute,participants,winter,box,plate,(a,c,h)=>!solid(a,c,h)&&onGround(a,c,h)&&!blocked(a,c,h)&&!flow.reserved(a,c,h),wheel,prints.put,shadow)
+  prints.finish(group)
   populate(near,queued,earlier)
   for(const p of plans)for(const [a,c,label] of p.marks){
    if(Math.hypot(a-x,c-z)>65)continue
@@ -523,9 +584,9 @@ export function festival(scene,world,go,solid,onGround=()=>true){
   }
   for(const [name,label] of [
    ['Entrance Plaza','西南 受付'],
-   ['East Outdoor Parking','東 受付'],
+   ['East Outdoor Parking',minute<720?'東 受付':'東７・８ ←'],
    ['Symbol Promenade Park','西南 待機列'],
-   ['Rooftop Exhibition Area','西南 早期入場'],
+   ['Rooftop Exhibition Area',minute<720?'西南 早期入場':minute<Math.min(990,eventGrounds.close)?'コスプレエリア':'西４ 南３・４'],
    ['West Atrium','西１・２'],
    ['East Galleria Crosswalk','東１〜３'],
    ['South Concourse','南１・２']
@@ -548,28 +609,33 @@ export function festival(scene,world,go,solid,onGround=()=>true){
   if(!waiting&&!selected&&minute<entry+15)plate('入場開始',origin[0]+origin[3]*6,origin[1]+3,origin[2]+origin[4]*6,3.4,'#003a6d')
   pin=tracking&&tracked?plate('V'+(tracked.seed-799999),tracked.x,tracked.y+2.2,tracked.z,.82,'#006c67'):null
   releaseLabels()
-  actors=crowd(group,moving.length+(parks.some(p=>p.line.near(x,z))?3000:1000)+lines.reduce((n,l)=>n+2*Math.max(l.slots.length,l.members.length)+4,1)+(simulation?.people.length||0),winter)
+  actors=crowd(group,exhibitors.length+moving.length+(parks.some(p=>p.line.near(x,z))?3000:1000)+lines.reduce((n,l)=>n+2*Math.max(l.slots.length,l.members.length)+4,1)+(simulation?.people.length||0),winter,false,day)
  }
  const advanceLine=({line,gate},dt)=>line.tick(minute,dt,m=>gate.enter(m.x,m.z,m.seed,m.lane),gate.prime)
  let lastX,lastZ,forwardX=0,forwardZ=1
  function frame(now,x,y,z){
   if(!active||dialog.open||now-previous<66)return false
-  if(anchor&&minute>=960&&anchor.minute===192&&!moving.length&&!simulation.people.length&&!flow.people.length&&distant.every(d=>!d.people.length)&&Math.hypot(anchor.x-x,anchor.z-z)<7)return false
   guests.forEach(unfile)
   guests=[]
   if(simulation&&!waiting)simulation.tick(minute,previous?Math.min(.35,(now-previous)/1000):0,16,
    (a,c,gear,angle)=>Math.hypot(a-x,c-z)<20&&overlaps(a,c,gear,angle))
   const dt=previous?Math.min(.16,(now-previous)/1000):0
+  roads.tick(dt,{x,y,z},flow.people)
   flow.tick(minute,dt,{x,z},(a,c,gear,angle)=>Math.hypot(a-x,c-z)<20&&overlaps(a,c,gear,angle),
-   simulation.people.filter(p=>p.y>.01),arrive)
+   simulation.people.filter(p=>p.y>.01),arrive,roads)
   for(const p of parks){
    p.view.group.visible=p.line.near(x,z)
    advanceLine(p,dt)
   }
-  if(previous)minute=Math.min(waiting?entry:960,minute+(now-previous)*speed/60000)
+  if(previous)minute=Math.min(waiting?entry:eventGrounds.close,minute+(now-previous)*speed/60000)
   previous=now
   if(waiting&&minute>=entry){waiting=false;anchor=null}
-  if(!anchor||Math.hypot(anchor.x-x,anchor.z-z)>7||anchor.minute!==Math.floor(minute/5))rebuild(x,y,z)
+  if(!anchor||Math.abs(anchor.y-y)>2||Math.hypot(anchor.x-x,anchor.z-z)>7||anchor.minute!==Math.floor(minute/5))rebuild(x,y,z)
+  vehicles.count=wheels.count=0
+  roads.draw({x,y,z},(...args)=>instance(vehicles,...args),(...args)=>instance(wheels,...args))
+  for(const mesh of [vehicles,wheels])if(mesh.count)for(const a of [mesh.instanceMatrix,mesh.instanceColor]){
+   a.clearUpdateRanges();a.addUpdateRange(0,mesh.count*a.itemSize);a.needsUpdate=true
+  }
   actors.reset()
   const time=now/1000,close=(a,c)=>Math.hypot(a-x,c-z)<12
   const travel=Math.hypot(x-lastX,z-lastZ)
@@ -577,7 +643,12 @@ export function festival(scene,world,go,solid,onGround=()=>true){
    forwardX=(x-lastX)/travel;forwardZ=(z-lastZ)/travel
   }
   lastX=x;lastZ=z
+  const looking=selected&&Math.abs(y)<1&&Math.hypot(x-selected.x,z-selected.z)<1.85
   function visitor(a,c,angle,id,phase,pose,h=0,gear=outfit(id,winter,haul(minute))){
+   if(looking&&Math.abs(h)<1){
+    const {dx,dz}=selected,f=(a-selected.x)*dx+(c-selected.z)*dz,u=(c-selected.z)*dx-(a-selected.x)*dz-(side?.44:-.44)
+    if(f>.18&&f<1.79&&Math.abs(u)<.51)return
+   }
    const dist=Math.hypot(a-x,c-z)
    const room=dist<1?.22+reach(gear,angle,(x-a)/(dist||1),(z-c)/(dist||1)):.46
    if(Math.abs(y-h)<1&&dist<room){
@@ -591,8 +662,14 @@ export function festival(scene,world,go,solid,onGround=()=>true){
    }
    actors.person(a,h,c,angle,id,phase,pose,close(a,c),time,gear)
   }
+  for(const p of exhibitors){
+   advanceCounter(p,minute,speed,winter)
+   if(p.visible===false)continue
+   const angle=p.angle+.08*Math.sin(time*.76+p.seed)
+   visitor(p.x,p.z,angle,p.seed,p.phase??0,p.walking?'walk':'stand',p.y,p.gear)
+  }
   for(const {line,view,name,tail} of parks)if(view.group.visible){
-   const empty=m=>m.gear??={...outfit(m.seed,winter,0),...m.staff&&{backpack:0,vest:0xf2c230,cap:0xf08cae}}
+   const empty=m=>m.gear??={...outfit(m.seed,winter,0),...m.staff&&{role:'staff',backpack:0,vest:0xf2c230,cap:0xf08cae}}
    view.draw(minute,x,z,flow.people.filter(p=>p.lane.flow===name&&!p.gone&&Math.hypot(p.x-x,p.z-z)>68),
     (m,pose)=>visitor(m.x,m.z,m.angle,m.seed,m.phase,m.walking?'walk':pose,m.y,empty(m)),
     m=>actors.person(m.x,m.y,m.z,m.angle,m.seed,m.phase,'walk',false,time,empty(m)))
@@ -615,8 +692,14 @@ export function festival(scene,world,go,solid,onGround=()=>true){
    guests.push(reserve(p.x,p.z,p.gear,p.angle))
    visitor(p.x,p.z,p.angle,p.seed,p.phase,p.moving?'walk':'stand',0,p.gear)
   }
+  passersby.reset()
   for(const p of flow.people){
-   if(p.gone||Math.hypot(p.x-x,p.z-z)>68)continue
+   if(p.gone)continue
+   const range=Math.hypot(p.x-x,p.z-z)
+   if(range>68){
+    if(range<315&&p.lane.trail)passersby.put(p.x,p.y,p.z,p.angle,p.look??=look(p.seed,winter))
+    continue
+   }
    if(p.y<.1)guests.push(reserve(p.x,p.z,p.gear,p.angle))
    visitor(p.x,p.z,p.angle,p.seed,p.phase,p.moving?'walk':'stand',p.y,p.gear)
   }
@@ -663,7 +746,7 @@ export function festival(scene,world,go,solid,onGround=()=>true){
    batch.people=batch.people.filter(gone)
    batch.elapsed=0;batch.ready=true;batch.models.flush()
   }
-  actors.flush()
+  actors.flush();passersby.flush()
   button.textContent='C109 · '+clock(minute)
   $('stamp').textContent='2026.12.'+(28+day)+' '+clock(minute)+':'+String(Math.floor(minute%1*60)).padStart(2,'0')
   return true
@@ -675,10 +758,11 @@ export function festival(scene,world,go,solid,onGround=()=>true){
   const surge=+$('surge').value||variation
   return {arrival,ticket,participants,surge,...admission(ticket,arrival,$('gate').value,season,participants,surge)}
  }
+ const walkable=(a,c,h)=>!solid(a,c,h)&&onGround(a,c,h)
  function configure(){
   clear()
   const s=scenario()
-  day=+$('day').value;entry=s.entry;example=+$('example').value
+  day=+$('day').value;eventGrounds=grounds(day);entry=s.entry;example=+$('example').value
   packing=+$('packing').value
   participants=s.participants;pressure=s.pressure;runCounts=counts;side=+$('side').value
   minute=s.arrival;previous=0;active=true;paid=null
@@ -696,7 +780,9 @@ export function festival(scene,world,go,solid,onGround=()=>true){
   winter=$('season').value==='winter'
   tracked=null;tracking=false
   simulation=visitors(plans,world.areas,(a,c)=>!blocked(a,c,0)&&!solid(a,c,0)&&onGround(a,c),runCounts,pressure,winter,Math.round(480*participants/130000),p=>flow.join(p.x,p.z,p.seed,p.gear))
-  flow=concourse((a,c,h)=>!solid(a,c,h)&&onGround(a,c,h),participants,winter)
+  prints??=printShop()
+  roads=roadTraffic()
+  flow=concourse(walkable,participants,winter,eventGrounds)
   for(const p of parks)p.view.dispose()
   const late=s.ticket==='pm'||s.arrival>=720,early=s.ticket==='early'&&!late
   parks=[
@@ -819,13 +905,14 @@ export function festival(scene,world,go,solid,onGround=()=>true){
     anchor=null;refresh();return
    }
    const {x,z,dx,dz}=selected
-   let a=x+dx*1.48,c=z+dz*1.48
-   for(const offset of [1.35,-1.35,0,2,-2,3,-3]){
-    const u=x+dx*1.48-dz*offset,v=z+dz*1.48+dx*offset
+   const target=index?.44:-.44
+   let a=x+dx*1.33,c=z+dz*1.33
+   for(const offset of [target,0,-target,1.35,-1.35,2,-2]){
+    const u=x+dx*1.33-dz*offset,v=z+dz*1.33+dx*offset
     if(!blocked(u,v,0)&&!solid(u,v,0)){a=u;c=v;break}
    }
    const floor=$('hall').selectedOptions[0],spot=' · '+b.block+' '+$('table').value+'ab'[index]
-   anchor=null;dialog.close();go(a,0,c,Math.atan2(a-x,c-z),-.18,()=>floor.text+spot)
+   anchor=null;dialog.close();go(a,0,c,Math.atan2(a-x+dz*target,c-z-dx*target),-.38,()=>floor.text+spot)
   }
  }
  $('counts').onchange=async()=>{
@@ -846,7 +933,7 @@ export function festival(scene,world,go,solid,onGround=()=>true){
   dialog.close();go(x,y,z,Math.atan2(-p,-q),-.08,site)
  }
  $('leave').onclick=()=>{
-  simulation=tracked=null;pacer.hidden=eyes.hidden=true;active=false;variation=roll();for(const p of parks)p.view.dispose();parks=[];clear();releaseLabels();grid.clear();plans=[];selected=null
+  simulation=tracked=null;pacer.hidden=eyes.hidden=true;active=false;variation=roll();for(const p of parks)p.view.dispose();parks=[];clear();releaseLabels();grid.clear();plans=[];selected=null;exhibitors=[];eventGrounds=null
   button.textContent='C109';button.classList.remove('active')
   dialog.close();go()
  }
@@ -871,5 +958,5 @@ export function festival(scene,world,go,solid,onGround=()=>true){
  $('cancelEvent').onclick=()=>dialog.close()
  dialog.onclose=()=>{previous=0;button.blur()}
  button.onclick=()=>{refresh();dialog.showModal();dialog.scrollTop=0}
- return {frame,blocked,walkSpeed,running:()=>active}
+ return {frame,blocked,walkSpeed,running:()=>active,light:()=>active?daylight(minute,winter,day):undefined}
 }

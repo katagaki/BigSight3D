@@ -8,6 +8,7 @@ public final class EventSession: @unchecked Sendable {
         public var running = false
         public var preparing = false
         public var minute = 0.0
+        public var daylight = EventDaylight()
         public var stamp = ""
         public var speed = 1.0
         public var clock: String { eventClock(minute) }
@@ -82,6 +83,7 @@ public final class EventSession: @unchecked Sendable {
             state.running = true
             state.preparing = false
             state.minute = f.minute
+            state.daylight = f.daylight
             state.stamp = f.time
             grid = f.tables
             shown = nil
@@ -117,13 +119,14 @@ public final class EventSession: @unchecked Sendable {
             guard let f = self.festival else { return }
             f.step(elapsed, x: x, y: y, z: z, zoom: zoom, time: time)
             if self.ground?.generation != f.generation { self.ground = (f.generation, EventSnapshot.Layer(f.fixed, self.device)) }
-            let next = EventSnapshot([self.ground!.layer, EventSnapshot.Layer(f.live, self.device)], self.atlas.texture)
+            let next = EventSnapshot([self.ground!.layer, EventSnapshot.Layer(f.live, self.device)], self.atlas, f.daylight)
             let crowd = f.crowding(x, y, z)
             self.locked {
                 guard self.state.running else { return }
                 self.shown = next
                 self.crowd = crowd
                 self.state.minute = f.minute
+                self.state.daylight = next.daylight
                 self.state.stamp = f.time
             }
         }
@@ -136,8 +139,9 @@ public final class EventSession: @unchecked Sendable {
 
     // Keeps the player from walking through tables.
     public func slide(from a: SIMD2<Float>, to b: SIMD2<Float>, y: Float) -> SIMD2<Float> {
-        guard let grid = locked({ grid }) else { return b }
-        func blocked(_ p: SIMD2<Float>) -> Bool { grid.blocked(Double(p.x), Double(p.y), Double(y)) }
+        let (current, minute) = locked { (grid, state.minute) }
+        guard let grid = current else { return b }
+        func blocked(_ p: SIMD2<Float>) -> Bool { grid.blocked(Double(p.x), Double(p.y), Double(y), minute) }
         if !blocked(b) || blocked(a) { return b }
         for p in [SIMD2(b.x, a.y), SIMD2(a.x, b.y)] where !blocked(p) { return p }
         return a

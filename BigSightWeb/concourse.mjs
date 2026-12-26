@@ -1,4 +1,5 @@
 import {curve} from './hall-density.mjs'
+import streets from '../BigSightEvent/Sources/BigSightEvent/Resources/routes.json' with {type:'json'}
 import {noise,outfit,reach,haul} from './outfits.mjs'
 import {marches} from './lot.mjs'
 import {climbs,deck} from './promenade.mjs'
@@ -71,13 +72,13 @@ const routes=[
 // The venue floor data has a half-metre seam across the North Concourse.
 const seam=(x,z,y)=>y===F&&x>162&&x<179&&Math.abs(x+z-107.5)<.8
 
-function lay(points,open){
+function lay(points,open,margin=0){
  const line=[]
  for(let i=1;i<points.length;i++){
   const a=points[i-1],b=points[i],n=Math.max(1,Math.round(Math.hypot(b[0]-a[0],b[1]-a[1])))
   for(let k=0;k<n;k++)line.push([0,1,2].map(j=>a[j]+(b[j]-a[j])*k/n).concat(a[2]!==b[2]&&!a[3],a[3]||0))
  }
- line.push([...points.at(-1).slice(0,3),false,false])
+ line.push([...points.at(-1).slice(0,3),false,margin?points.at(-1)[3]:0])
  const near=(i,r,f)=>line.slice(Math.max(0,i-r),i+r+1).map(f)
  const mean=list=>list.reduce((n,v)=>n+v,0)/list.length
  const flat=(i,r)=>near(i,r,p=>p[3]).every(s=>!s)
@@ -102,16 +103,47 @@ function lay(points,open){
   p.hi=p.slope?Math.min(.42,left):p.wide?Math.min(p.wide,left):left
  }
  return path.map((p,i)=>({...p,
-  lo:Math.max(...path.slice(Math.max(0,i-1),i+2).map(q=>q.lo)),
-  hi:Math.min(...path.slice(Math.max(0,i-1),i+2).map(q=>q.hi))
+  lo:Math.max(...path.slice(Math.max(0,i-1),i+2).map(q=>q.lo<0?Math.min(0,q.lo+margin):q.lo)),
+  hi:Math.min(...path.slice(Math.max(0,i-1),i+2).map(q=>Math.max(0,q.hi-margin)))
  }))
 }
 
-let paths
-export function concourse(ground,participants=130000,winter=true){
+const trails=streets.trails.flatMap(t=>t.both?[t,{...t,points:t.points.toReversed()}]:[t])
+const paths=new WeakMap()
+export function concourse(ground,participants=130000,winter=true,grounds){
  const open=(x,z,y)=>seam(x,z,y)||ground(x,z,y)
- paths??=routes.map(([,,points])=>lay(points,open))
- const lanes=routes.map(([rate,flow],i)=>({rate:rate*participants/130000,flow,path:paths[i],due:0}))
+ const close=grounds?.close??960
+ const walkable=(x,z,y)=>!grounds?.blocked(x,z,y,810)&&open(x,z,y)
+ const cached=paths.get(ground)
+ const base=cached?.base??routes.map(([,,points])=>lay(points,walkable))
+ const extra=grounds&&(cached?.extra??trails.map(t=>lay(t.points,walkable,.17)))
+ if(!cached||extra&&!cached.extra)paths.set(ground,{base,extra})
+ const lanes=routes.map(([rate,flow],i)=>({rate:rate*participants/130000,flow,path:base[i],due:0}))
+ if(extra)for(const [i,trail] of trails.entries()){
+  const {rate,profile:flow}=trail
+  const pulse=flow==='eastIn'||flow==='westIn'
+  lanes.push({rate:rate*participants/130000,flow,trail,pulse,path:extra[i],due:0})
+ }
+ const passage=new Map()
+ const sector=(x,z)=>Math.floor(x/5)*10000+Math.floor(z/5)
+ for(const {trail,path} of lanes)if(trail)for(const p of path){
+  const cell=sector(p.x,p.z)
+  if(!passage.has(cell))passage.set(cell,[])
+  passage.get(cell).push(p)
+ }
+ function reserved(x,z,y){
+  const cell=sector(x,z)
+  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+   const steps=passage.get(cell+i*10000+j)
+   if(!steps)continue
+   for(const p of steps){
+    if(Math.abs(p.y-y)>=1)continue
+    const dx=x-p.x,dz=z-p.z,off=dx*p.v-dz*p.u
+    if(Math.abs(dx*p.u+dz*p.v)<.87&&off>=p.lo-.58&&off<=p.hi+.58)return true
+   }
+  }
+  return false
+ }
  const people=[]
  let born=0,clock=-1,late=0,cells=new Map()
  const key=(x,z)=>Math.floor(x)*10000+Math.floor(z)
@@ -133,7 +165,7 @@ export function concourse(ground,participants=130000,winter=true){
   p.x=mix('x')+v/d*off;p.z=mix('z')-u/d*off;p.y=mix('y')
   p.u=u/d;p.v=v/d;p.slope=a.slope
  }
- function add(lane,s,seed=900000+born,lateral=noise(seed+5),gear=outfit(seed,winter,lane.flow==='home'||lane.flow==='across'?haul(clock):0)){
+ function add(lane,s,seed=900000+born,lateral=noise(seed+5),gear=outfit(seed,winter,lane.flow==='home'||lane.flow==='across'||lane.trail&&!lane.pulse?haul(clock):0)){
   const p={lane,s,seed,gear,speed:1.05+.4*noise(seed+3),lateral,aim:noise(seed+5),phase:seed,held:0,squeeze:0,moving:true}
   pose(p);p.angle=Math.atan2(p.u,p.v)
   born++
@@ -147,13 +179,21 @@ export function concourse(ground,participants=130000,winter=true){
   others.forEach(file)
  }
  function rate(lane,minute){
-  return minute<630?0:lane.rate*curve(flows[lane.flow]||[[0,0]],minute)*(minute>=960?Math.exp(-late/90):1)
+  if(lane.trail){
+   if(minute>=close&&lane.flow!=='railOut'&&lane.flow!=='walk')return 0
+   const tide=lane.pulse?.48+1.65*Math.max(0,Math.sin((minute+lane.path.length*.006)*Math.PI*.4)):1
+   return lane.rate*curve(streets.profiles[lane.flow],minute)*tide*(minute>=close?Math.exp(-late/72):1)
+  }
+  if(minute<630||!flows[lane.flow])return 0
+  return lane.rate*curve(flows[lane.flow],minute)*(minute>=960?Math.exp(-((minute-960)*60+late)/90):1)
  }
  function fill(minute){
   people.length=0;for(const g of Object.values(gates))g.files.length=0
   cells=new Map();late=0
-  if(minute<630||minute>=960)return
   for(const lane of lanes){
+   lane.due=0
+   if(minute>=close&&lane.flow!=='railOut'&&lane.flow!=='walk'&&lane.flow!=='home')continue
+   if(!lane.trail&&(minute<630||!lane.rate))continue
    for(let s=noise(born+lane.path.length)*4;s<lane.path.length-1;){
     // Nobody can have walked further than the time since doors opened allows.
     const r=rate(lane,minute-s/72)
@@ -164,11 +204,11 @@ export function concourse(ground,participants=130000,winter=true){
    }
   }
  }
- function tick(minute,dt,view,traffic=()=>false,others=[],arrive=()=>{}){
+ function tick(minute,dt,view,traffic=()=>false,others=[],arrive=()=>{},roads){
   const jumped=clock<0||Math.abs(minute-clock)>2
   clock=minute
   if(jumped)fill(minute)
-  if(minute>=960)late+=dt
+  if(minute>=close)late+=dt
   index(others)
   for(const lane of lanes){
    lane.due+=dt*rate(lane,minute)
@@ -179,9 +219,10 @@ export function concourse(ground,participants=130000,winter=true){
    let step=dt*(p.slope?.55:p.speed)
    p.moving=true
    if(leader&&(leader.gone||leader.lane!==p.lane&&leader.s>p.fork))p.leader=null
-   if(p.leader){
+   if(roads?.waiting(p))p.moving=false
+   else if(p.leader){
     step=Math.max(0,Math.min(step,leader.s-p.s-.8));p.moving=step>.001
-   }else if(near&&(p.squeeze-=dt)<=0){
+   }else if((near||roads?.approaching(p))&&(p.squeeze-=dt)<=0){
     const ahead=q=>{
      if(q===p)return false
      const dx=q.x-p.x,dz=q.z-p.z,d=Math.hypot(dx,dz)
@@ -190,13 +231,13 @@ export function concourse(ground,participants=130000,winter=true){
     if(around(p.x,p.z,p.y,ahead)||p.y<.1&&traffic(p.x+p.u*.2,p.z+p.v*.2,p.gear,p.angle)){
      p.moving=false;p.held+=dt
      if(p.held>.35)p.aim=noise(p.seed+Math.floor(p.s*3)+Math.floor(p.held*2))
-     if(p.held>2.5){p.squeeze=.8;p.held=0}
+     if(p.held>2.5&&!roads?.approaching(p)){p.squeeze=.8;p.held=0}
     }else p.held=Math.max(0,p.held-dt)
    }
    if(p.moving)p.s+=path[Math.floor(p.s)].climb?step*.78:step
    const drift=Math.max(-.35*dt,Math.min(.35*dt,p.aim-p.lateral))
    if(!p.slope)p.lateral+=drift
-   if(p.s>=path.length-1){p.gone=true;arrive(p);continue}
+   if(p.s>=path.length-1){p.gone=true;if(!p.lane.trail)arrive(p);continue}
    pose(p)
    const turn=Math.atan2(p.u,p.v)-p.angle
    p.angle+=Math.atan2(Math.sin(turn),Math.cos(turn))*Math.min(1,6*dt)
@@ -273,5 +314,5 @@ export function concourse(ground,participants=130000,winter=true){
   })
   return sum
  }
- return {tick,people,lanes,join,gates,crowding}
+ return {tick,people,lanes,join,gates,crowding,reserved}
 }

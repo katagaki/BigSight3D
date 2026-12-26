@@ -1,6 +1,6 @@
 import Foundation
 
-enum Flow: Int, CaseIterable { case east, west, across, home, lot, promenade, afternoon, circles, westCorporate, southCorporate, bands }
+enum Flow: Int, CaseIterable { case east, west, across, home, lot, promenade, afternoon, circles, westCorporate, southCorporate, bands, outdoors }
 
 final class Walker: Mover {
     unowned(unsafe) var lane: Concourse.Lane
@@ -41,8 +41,10 @@ final class Concourse {
         let rate: Double
         let flow: Flow
         let path: [Step]
+        let trail: Trail?
         var due = 0.0
-        init(rate: Double, flow: Flow, path: [Step]) {
+        init(rate: Double, flow: Flow, path: [Step], trail: Trail? = nil) {
+            self.trail = trail
             self.rate = rate
             self.flow = flow
             self.path = path
@@ -113,7 +115,7 @@ final class Concourse {
         return list
     }()
 
-    static func lay(_ points: [Pin], _ open: Openness) -> [Step] {
+    static func lay(_ points: [Pin], margin: Double = 0, _ open: Openness) -> [Step] {
         var line: [Step] = []
         for i in 1..<points.count {
             let a = points[i - 1], b = points[i], n = max(1, rounded(hypot2(b.x - a.x, b.z - a.z)))
@@ -123,7 +125,7 @@ final class Concourse {
             }
         }
         let end = points[points.count - 1]
-        line.append(Step(x: end.x, z: end.z, y: end.y, slope: false, wide: 0))
+        line.append(Step(x: end.x, z: end.z, y: end.y, slope: false, wide: margin == 0 ? 0 : end.wide))
         var path = line
         for i in path.indices {
             let p = line[i]
@@ -154,8 +156,8 @@ final class Concourse {
         return path.indices.map { i in
             let near = path[max(0, i - 1)...min(path.count - 1, i + 1)]
             var p = path[i]
-            p.lo = near.map(\.lo).max()!
-            p.hi = near.map(\.hi).min()!
+            p.lo = near.map { $0.lo < 0 ? min(0, $0.lo + margin) : $0.lo }.max()!
+            p.hi = near.map { max(0, $0.hi - margin) }.min()!
             return p
         }
     }
@@ -164,13 +166,43 @@ final class Concourse {
     private(set) var people: [Walker] = []
     private(set) var gates: [Flow: Checkpoint] = [:]
     private let winter: Bool
+    private let close: Double
     private var born = 0, clock = -1.0, late = 0.0
     private let cells = CellGrid<Mover>()
+    private var passage: [Int: [Step]] = [:]
 
-    init(_ ground: @escaping Openness, participants: Double = 130000, winter: Bool = true, paths: [[Step]]? = nil) {
+    private static func sector(_ x: Double, _ z: Double) -> Int {
+        whole(x / 5) * 10000 + whole(z / 5)
+    }
+
+    func reserved(_ x: Double, _ z: Double, _ y: Double) -> Bool {
+        let cell = Self.sector(x, z)
+        for i in -1...1 {
+            for j in -1...1 {
+                guard let steps = passage[cell + i * 10000 + j] else { continue }
+                for p in steps where abs(p.y - y) < 1 {
+                    let dx = x - p.x, dz = z - p.z, off = dx * p.v - dz * p.u
+                    if abs(dx * p.u + dz * p.v) < 0.87 && off >= p.lo - 0.58 && off <= p.hi + 0.58 { return true }
+                }
+            }
+        }
+        return false
+    }
+
+    init(_ ground: @escaping Openness, participants: Double = 130000, winter: Bool = true, paths: [[Step]]? = nil, grounds: Grounds? = nil) {
         self.winter = winter
-        let paths = paths ?? Self.paths(ground)
-        lanes = zip(Self.routes, paths).map { Lane(rate: $0.0 * participants / 130000, flow: $0.1, path: $1) }
+        close = grounds?.close ?? 960
+        let paths = paths ?? Self.paths(ground, grounds: grounds)
+        var built = zip(Self.routes, paths).map { Lane(rate: $0.0 * participants / 130000, flow: $0.1, path: $1) }
+        if grounds != nil {
+            for (trail, path) in zip(Trail.all, paths.dropFirst(Self.routes.count)) {
+                built.append(Lane(rate: trail.rate * participants / 130000, flow: .outdoors, path: path, trail: trail))
+            }
+        }
+        lanes = built
+        for lane in built where lane.trail != nil {
+            for p in lane.path { passage[Self.sector(p.x, p.z), default: []].append(p) }
+        }
         func pick(_ v: Double, _ list: [Double]) -> Int { list.firstIndex { v < $0 }! }
         // Six files turn into East 3 and spread over East 1-3. Two carry on to East 7.
         gates[.lot] = Checkpoint(self, .lot, 60, [(0, 6), (6, 8)]) { k, seed in k > 5 ? 3 : noise(seed + 21) < 0.45 ? 0 : noise(seed + 22) < 0.55 ? 1 : 2 }
@@ -185,8 +217,14 @@ final class Concourse {
     }
 
     // The venue floor data has a half-metre seam across the North Concourse.
-    static func paths(_ ground: Openness) -> [[Step]] {
-        routes.map { lay($0.2) { x, z, y in y == f && x > 162 && x < 179 && abs(x + z - 107.5) < 0.8 || ground(x, z, y) } }
+    static func paths(_ ground: Openness, grounds: Grounds? = nil) -> [[Step]] {
+        func open(_ x: Double, _ z: Double, _ y: Double) -> Bool {
+            if grounds?.blocked(x, z, y, 810) == true { return false }
+            return y == f && x > 162 && x < 179 && abs(x + z - 107.5) < 0.8 || ground(x, z, y)
+        }
+        var result = routes.map { lay($0.2, open) }
+        if grounds != nil { result += Trail.all.map { lay($0.points, margin: 0.17, open) } }
+        return result
     }
 
     private func file(_ p: Mover) { cells.insert(CellGrid<Mover>.key(p.x, p.z), p) }
@@ -205,7 +243,7 @@ final class Concourse {
 
     fileprivate func add(_ lane: Lane, _ s: Double, seed: Int? = nil, lateral: Double? = nil, gear: Gear? = nil) -> Walker? {
         let seed = seed ?? 900000 + born
-        let p = Walker(lane, s, seed, lateral ?? noise(seed + 5), gear ?? Gear(seed, winter: winter, load: lane.flow == .home || lane.flow == .across ? haul(clock) : 0))
+        let p = Walker(lane, s, seed, lateral ?? noise(seed + 5), gear ?? Gear(seed, winter: winter, load: lane.flow == .home || lane.flow == .across || lane.trail?.pulse == false ? haul(clock) : 0))
         pose(p)
         p.angle = atan2(p.u, p.v)
         born += 1
@@ -216,8 +254,14 @@ final class Concourse {
     }
 
     private func rate(_ lane: Lane, _ minute: Double) -> Double {
+        if let trail = lane.trail {
+            if minute >= close && !trail.departing { return 0 }
+            let phase = (minute + Double(lane.path.count) * 0.006) * Double.pi * 0.4
+            let pulse = trail.pulse ? 0.48 + 1.65 * max(0, sin(phase)) : 1
+            return lane.rate * curve(trail.profile, minute) * pulse * (minute >= close ? exp(-late / 72) : 1)
+        }
         guard minute >= 630, let flow = Self.flows[lane.flow] else { return 0 }
-        return lane.rate * curve(flow, minute) * (minute >= 960 ? exp(-late / 90) : 1)
+        return lane.rate * curve(flow, minute) * (minute >= 960 ? exp(-((minute - 960) * 60 + late) / 90) : 1)
     }
 
     private func fill(_ minute: Double) {
@@ -225,8 +269,10 @@ final class Concourse {
         people.removeAll()
         for g in gates.values { g.files = [:] }
         late = 0
-        if minute < 630 || minute >= 960 { return }
         for lane in lanes {
+            lane.due = 0
+            if minute >= close && lane.trail?.departing != true && lane.flow != .home { continue }
+            if lane.trail == nil && (minute < 630 || lane.rate == 0) { continue }
             var s = noise(born + lane.path.count) * 4
             while s < Double(lane.path.count - 1) {
                 // Nobody can have walked further than the time since doors opened allows.
@@ -239,10 +285,10 @@ final class Concourse {
     }
 
     func tick(_ minute: Double, _ dt: Double, view: Waypoint, traffic: (Double, Double, Gear, Double) -> Bool = { _, _, _, _ in false },
-              others: [Visitor] = [], arrive: (Walker) -> Void = { _ in }) {
+              others: [Visitor] = [], arrive: (Walker) -> Void = { _ in }, roads: RoadTraffic? = nil) {
         if clock < 0 || abs(minute - clock) > 2 { clock = minute; fill(minute) }
         clock = minute
-        if minute >= 960 { late += dt }
+        if minute >= close { late += dt }
         cells.removeAll()
         people.forEach(file)
         others.forEach(file)
@@ -255,10 +301,12 @@ final class Concourse {
             var step = dt * (p.slope ? 0.55 : p.speed)
             p.moving = true
             if let leader = p.leader, leader.gone || leader.lane !== p.lane && leader.s > p.fork { p.leader = nil }
-            if let leader = p.leader {
+            if roads?.waiting(p) == true {
+                p.moving = false
+            } else if let leader = p.leader {
                 step = max(0, min(step, leader.s - p.s - 0.8))
                 p.moving = step > 0.001
-            } else if near {
+            } else if near || roads?.approaching(p) == true {
                 p.squeeze -= dt
                 if p.squeeze <= 0 {
                     let blocked = cells.around(p.x, p.z, 1) { q in
@@ -270,13 +318,17 @@ final class Concourse {
                         p.moving = false
                         p.held += dt
                         if p.held > 0.35 { p.aim = noise(p.seed + whole(p.s * 3) + whole(p.held * 2)) }
-                        if p.held > 2.5 { p.squeeze = 0.8; p.held = 0 }
+                        if p.held > 2.5 && roads?.approaching(p) != true { p.squeeze = 0.8; p.held = 0 }
                     } else { p.held = max(0, p.held - dt) }
                 }
             }
             if p.moving { p.s += path[whole(p.s)].climb ? step * 0.78 : step }
             if !p.slope { p.lateral += clamp(p.aim - p.lateral, -0.35 * dt, 0.35 * dt) }
-            if p.s >= Double(path.count - 1) { p.gone = true; arrive(p); continue }
+            if p.s >= Double(path.count - 1) {
+                p.gone = true
+                if p.lane.trail == nil { arrive(p) }
+                continue
+            }
             pose(p)
             p.angle += turned(p.angle, atan2(p.u, p.v)) * min(1, 6 * dt)
             if p.slope { p.moving = false } else if p.moving { p.phase += step * 7 }

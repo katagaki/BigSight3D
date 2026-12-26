@@ -1,11 +1,11 @@
 import CoreText
 import Foundation
-import Metal
+import MetalKit
 
 // Sign lettering, one array slice per text. Unused slices are recycled each time the surroundings are rebuilt.
 final class SignAtlas: @unchecked Sendable {
     static let width = 288, height = 96, capacity = 256, levels = 4
-    let texture: MTLTexture
+    let texture, prints: MTLTexture
     private var slices: [String: Int] = [:], used = Set<String>(), free = Array((0..<capacity).reversed())
     private let font: CTFont
 
@@ -18,7 +18,10 @@ final class SignAtlas: @unchecked Sendable {
         d.arrayLength = Self.capacity
         d.mipmapLevelCount = Self.levels
         d.usage = .shaderRead
-        guard let texture = device.makeTexture(descriptor: d) else { return nil }
+        let url = Bundle.module.url(forResource: "prints", withExtension: "png")!
+        guard let texture = device.makeTexture(descriptor: d),
+              let prints = try? MTKTextureLoader(device: device).newTexture(URL: url, options: [.SRGB: true, .generateMipmaps: true]) else { return nil }
+        self.prints = prints
         self.texture = texture
         font = CTFontCreateUIFontForLanguage(.emphasizedSystem, 64, "ja" as CFString)!
     }

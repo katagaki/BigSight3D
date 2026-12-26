@@ -10,7 +10,7 @@ struct Scene { float4x4 viewProjection; float4 eye; float4 right; float4 up; };
 struct Vertex { packed_float3 position; packed_float3 normal; float part; };
 struct Part { packed_float3 position; float yaw; packed_float3 size; float pitch; uint color; };
 struct Figure { packed_float3 position; float yaw; float width; float height; uint tints[4]; };
-struct Sign { packed_float3 position; float width; uint color; uint slice; };
+struct Sign { packed_float3 position; float width; uint color; uint slice; float yaw; };
 
 struct Out {
     float4 position [[position]];
@@ -29,6 +29,9 @@ static Out finish(float3 world, float3 n, float3 albedo, float daylight, constan
     float3 direct = float3(1.0, 0.89, 0.75) * 1.05 * saturate(dot(n, sun)) * mix(0.12, 1.0, daylight);
     Out out;
     out.position = scene.viewProjection * float4(world, 1);
+    float dusk = (1.0 - scene.eye.w) * daylight;
+    ambient *= mix(float3(1.0), float3(0.28, 0.35, 0.53), dusk);
+    direct *= (1.0 - 0.94 * dusk) * mix(float3(1.0), float3(1.0, 0.57, 0.28), scene.right.w * daylight);
     out.color = albedo * (ambient + direct);
     float haze = saturate((distance(world, scene.eye.xyz) - 700.0) / 2800.0);
     out.fog = haze * haze * 0.85;
@@ -97,7 +100,11 @@ vertex SignOut event_sign_vertex(uint id [[vertex_id]], uint instance [[instance
                                  constant Scene &scene [[buffer(2)]]) {
     Sign p = signs[instance];
     float2 q = float2(id & 1, id >> 1);
-    float3 world = float3(p.position) + scene.right.xyz * (q.x - 0.5) * p.width + scene.up.xyz * (q.y - 0.5) * p.width / 3.0;
+    float3 right = p.yaw < 9.0 ? float3(cos(p.yaw), 0, -sin(p.yaw)) : scene.right.xyz;
+    float3 up = p.yaw < 9.0 ? float3(0, 1, 0) : scene.up.xyz;
+    if (p.slice >= 288) up = float3(-sin(p.yaw), 0, -cos(p.yaw));
+    float height = p.width * (p.slice >= 256 ? 4.0 : 1.0) / 3.0;
+    float3 world = float3(p.position) + right * (q.x - 0.5) * p.width + up * (q.y - 0.5) * height;
     SignOut out;
     out.position = scene.viewProjection * float4(world, 1);
     out.uv = float2(q.x, 1 - q.y);
@@ -106,8 +113,13 @@ vertex SignOut event_sign_vertex(uint id [[vertex_id]], uint instance [[instance
     return out;
 }
 
-fragment float4 event_sign_fragment(SignOut in [[stage_in]], texture2d_array<float> text [[texture(0)]]) {
+fragment float4 event_sign_fragment(SignOut in [[stage_in]], texture2d_array<float> text [[texture(0)]], texture2d<float> prints [[texture(1)]]) {
     constexpr sampler smp(filter::linear, mip_filter::linear, max_anisotropy(4));
+    if (in.slice >= 256) {
+        uint art = in.slice & 31;
+        float2 uv = (float2(art % 8, art / 8) + mix(float2(0.012, 0.009), float2(0.988, 0.991), in.uv)) / float2(8, 3);
+        return float4(prints.sample(smp, uv, bias(-0.25)).rgb, 1);
+    }
     return float4(mix(in.color, float3(0.92), text.sample(smp, in.uv, in.slice).r), 1);
 }
 """
@@ -223,9 +235,12 @@ public final class EventSnapshot: @unchecked Sendable {
         }
     }
     let layers: [Layer]
-    let atlas: MTLTexture
+    let atlas: SignAtlas
 
-    init(_ layers: [Layer], _ atlas: MTLTexture) {
+    let daylight: EventDaylight
+
+    init(_ layers: [Layer], _ atlas: SignAtlas, _ daylight: EventDaylight) {
+        self.daylight = daylight
         self.layers = layers
         self.atlas = atlas
     }
@@ -292,7 +307,8 @@ public final class EventRenderer {
     }
 
     public func draw(_ snapshot: EventSnapshot, view: View, in encoder: MTLRenderCommandEncoder) {
-        var scene = Scene(viewProjection: view.viewProjection, eye: SIMD4(view.eye, 1), right: SIMD4(view.right, 0), up: SIMD4(view.up, 0))
+        var scene = Scene(viewProjection: view.viewProjection, eye: SIMD4(view.eye, snapshot.daylight.light),
+                          right: SIMD4(view.right, snapshot.daylight.warmth), up: SIMD4(view.up, 0))
         encoder.setVertexBytes(&scene, length: MemoryLayout<Scene>.stride, index: 2)
         encoder.setFrontFacing(.counterClockwise)
         encoder.setCullMode(.back)
@@ -313,7 +329,8 @@ public final class EventRenderer {
         encoder.setRenderPipelineState(figures)
         for l in snapshot.layers { for (batch, shape) in zip(l.figures, people) { draw(batch, shape) } }
         encoder.setRenderPipelineState(signs)
-        encoder.setFragmentTexture(snapshot.atlas, index: 0)
+        encoder.setFragmentTexture(snapshot.atlas.texture, index: 0)
+        encoder.setFragmentTexture(snapshot.atlas.prints, index: 1)
         encoder.setCullMode(.none)
         for l in snapshot.layers {
             guard let batch = l.signs else { continue }

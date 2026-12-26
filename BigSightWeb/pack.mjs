@@ -8,6 +8,7 @@ import { gzipSync } from 'node:zlib'
 const execFileAsync = promisify(execFile)
 const MAGIC_BST2 = 0x32545342
 const world = JSON.parse(fs.readFileSync('raw/world.json'))
+fs.copyFileSync('../BigSightEvent/Sources/BigSightEvent/Resources/prints.png','public/prints.png')
 const tiles = new Map()
 const maxJobs = Math.max(1, Math.floor(os.cpus().length / 2))
 

@@ -321,8 +321,22 @@ To reproduce the context from `BigSight`, use Python 3.12 with NumPy 2.5.5, Shap
 ```sh
 cp Shared/Resources/context.json /tmp/ariake-context.json
 python3 Checks/Registration/ariake.py 13108_koto-ku_pref_2023_citygml_2_op.zip /tmp/ariake-context.json
+python3 Checks/Registration/district.py 13108_koto-ku_pref_2023_citygml_2_op.zip /tmp/ariake-context.json
 cmp Shared/Resources/context.json /tmp/ariake-context.json
+python3 Checks/Registration/traffic.py /tmp/ariake-context.json /tmp/ariake-traffic.json
+cmp ../BigSightEvent/Sources/BigSightEvent/Resources/traffic.json /tmp/ariake-traffic.json
+cp ../BigSightEvent/Sources/BigSightEvent/Resources/district.json /tmp/ariake-guide.json
+python3 Checks/Registration/locator.py /tmp/ariake-context.json /tmp/ariake-guide.json
+cmp ../BigSightEvent/Sources/BigSightEvent/Resources/district.json /tmp/ariake-guide.json
 ```
+
+The district pass selects 329 additional building footprints and heights and 307 road surfaces from [Koto-ku 2023](https://www.geospatial.jp/ckan/dataset/plateau-13108-koto-ku-2023). It omits overlaps with the detailed model. Facades and service yards are approximate. [Entrance plaza](https://www.tokyorinkai-koen.jp/map/entrance.php) and [heliport](https://www.tokyorinkai-koen.jp/map/heliport.php) photos guide the park’s mast, fountain and seven numbered bays. The [Aomi arena map](https://www.toyota-arena-tokyo.jp/about-the-arena/arena-map/) takes precedence over the older building footprints there.
+
+The west side of the station shows the [former Panasonic Center demolition site](https://www.kensetsunews.com/sokuho/1245001) during winter 2026. The two buses show the [Toei 門19 destinations](https://www.kotsu.metro.tokyo.jp/bus/noriba/kokusaitenji.html). The works gate, machinery and waiting vehicles are approximate. Check that the path from the concourse to the promenade stays open beside the bus bays and construction fence.
+
+The traffic generator uses feature indices in the shipped OpenStreetMap extract. Check the lane joins and offsets if that extract changes. Run `node ../BigSightWeb/grounds-test.mjs` after exporting the updated model to check the road and pedestrian paths against the new collision geometry. The locator map, landmark outlines and shortcut groups use the same metre grid in [district.json](../../BigSightEvent/Sources/BigSightEvent/Resources/district.json).
+
+The locator generator replaces only the `city` section. It simplifies building outlines, street surfaces and elevated rail tracks for the Mac and web maps. The surveyed canal banks, paths and newer sites such as the arena stay in the hand-drawn layers.
 
 ### Ariake Park Building
 

@@ -7,6 +7,8 @@ struct Bag {
 }
 
 struct Gear {
+    enum Role { case visitor, staff, costume, camera }
+    var role: Role = .visitor
     var width: Double
     var padding: Double
     var backpack: Double
@@ -33,6 +35,7 @@ struct Gear {
     static func steward(_ seed: Int, winter: Bool) -> Gear {
         var g = Gear(seed, winter: winter, load: 0)
         g.backpack = 0
+        g.role = .staff
         g.vest = 0xf2c230
         g.cap = 0xf08cae
         return g
@@ -42,7 +45,11 @@ struct Gear {
         let s = sin(angle), c = cos(angle)
         let side = c * dx - s * dz, front = s * dx + c * dz
         let bag = side > 0 ? right : left
-        let carried = bag.map { (0.3 + 0.078 * $0.size) * width * abs(side) + 0.17 * $0.span * abs(front) } ?? 0
+        var carried = 0.0
+        if let bag {
+            let edge = (0.3 + 0.078 * bag.size) * width
+            carried = edge * abs(side) + 0.17 * bag.span * abs(front)
+        }
         return max(radius, carried, backpack > 0 ? -front * (0.215 + 0.12 * backpack) : 0)
     }
 }

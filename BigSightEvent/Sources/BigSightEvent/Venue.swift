@@ -59,7 +59,7 @@ public final class EventVenue: @unchecked Sendable {
     private var starts: [Int32] = [], ids: [Int32] = []
     private var indoors: [[UInt8]] = []
     // Walking routes never change, so only the first event works them out. Used on the event queue alone.
-    private(set) lazy var paths = Concourse.paths(open)
+    private(set) lazy var paths = Concourse.paths(open, grounds: Grounds(day: 1))
 
     public init(areas: [EventArea], stops: [EventStop], solids: [EventSolid]) {
         self.areas = areas

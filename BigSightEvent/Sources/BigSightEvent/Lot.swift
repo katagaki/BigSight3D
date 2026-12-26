@@ -102,5 +102,6 @@ enum Lot {
 // A corner of a walking route: x, z, height and an optional half-width that also marks it as open floor.
 struct Pin: ExpressibleByArrayLiteral {
     var x, z, y, wide: Double
-    init(arrayLiteral v: Double...) { (x, z, y, wide) = (v[0], v[1], v[2], v.count > 3 ? v[3] : 0) }
+    init(arrayLiteral v: Double...) { self.init(v) }
+    init(_ v: [Double]) { (x, z, y, wide) = (v[0], v[1], v[2], v.count > 3 ? v[3] : 0) }
 }
