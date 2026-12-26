@@ -1,3 +1,4 @@
+import BigSightEvent
 import BigSightPack
 import SwiftUI
 
@@ -74,7 +75,8 @@ final class ExplorerModel: ObservableObject {
         let session = view.session
         let stream = session.streamer.statistics
         let area = session.area
-        place = soak?.phase ?? [area?.name, area?.floor].compactMap { $0 }.joined(separator: " · ")
+        let nearby = DistrictGuide.shared.place(at: session.walker.position, in: area?.name, duringEvent: event?.running == true)
+        place = soak?.phase ?? [nearby?.name ?? area?.name, area?.floor].compactMap { $0 }.joined(separator: " · ")
         statistics = String(format: "%.0f ms · %d MB assets · %d MB app", view.frameTimes.percentile(0.5),
                             stream.residentBytes >> 20, PackMemory.footprint >> 20)
         if soak == nil { view.resetFrameTimes() }

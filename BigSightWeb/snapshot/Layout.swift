@@ -25418,6 +25418,16 @@ extension World {
             Teleport(name:"East 1 Lobby Stairs",pos:V3(eastX(281.05),0,16.04),yaw:.pi,pitch:0.03),
             Teleport(name:"East 1 Galleria Entrance",pos:V3(eastX(275.4),0,-0.4),yaw:-2.44,pitch:0.44),
             Teleport(name:"East 1 Loading Yard",pos:V3(eastX(290),0,129),yaw:0.46,pitch:0.34),
+            Teleport(name:"East 2 Loading Yard",pos:V3(397,0,136),yaw:2.76,pitch:0.015),
+            Teleport(name:"East 7 Antenna Area",pos:V3(604,0,-144),yaw:-0.06,pitch:-0.01),
+            Teleport(name:"East 8 Photo Area",pos:V3(566,0,51),yaw:2.55,pitch:-0.032),
+            Teleport(name:"West 4B Truck Yard",pos:V3(43,u,205),yaw:2.62,pitch:-0.01),
+            Teleport(name:"Restaurant Avenue Garden",pos:V3(108,0,-94),yaw:0.2,pitch:0.01),
+            Teleport(name:"Tokyo Rinkai Disaster Prevention Park",pos:V3(420,0,-438),yaw:1.511,pitch:0.086),
+            Teleport(name:"Sona Area Tokyo",pos:V3(329.3,0,-450.8),yaw:-0.114,pitch:0.19),
+            Teleport(name:"Aomi Bridge Landing",pos:V3(-1191,0,-381.7),yaw:-2.37,pitch:0.066),
+            Teleport(name:"Toyota Arena Tokyo",pos:V3(-1062,0,-330),yaw:-2.695,pitch:0.315),
+            Teleport(name:"Ariake East Quay",pos:V3(886,0,-151.4),yaw:-1.67,pitch:-0.01),
             Teleport(name:"East 1 End Wall",pos:V3(261,0,52),yaw:1.94,pitch:0.21),
             Teleport(name:"East 5 Exhibition Floor",pos:V3(406,0,-67),yaw:0.27,pitch:0.18)
         ]

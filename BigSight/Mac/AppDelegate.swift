@@ -45,12 +45,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let goItem = NSMenuItem()
         let goMenu = NSMenu(title: "Go")
-        for (index, teleport) in World.shared.teleports.enumerated() {
-            let item = NSMenuItem(title: teleport.name, action: #selector(GameView.teleportFromMenu(_:)),
-                                  keyEquivalent: "")
+        let stops = World.shared.teleports, guide = DistrictGuide.shared
+        func destination(_ index: Int) -> NSMenuItem {
+            let item = NSMenuItem(title: stops[index].name, action: #selector(GameView.teleportFromMenu(_:)), keyEquivalent: "")
             item.tag = index
-            goMenu.addItem(item)
+            return item
         }
+        for (title, names) in [("Around Big Sight", guide.around), ("Comiket Areas", guide.event)] {
+            let group = NSMenu(title: title)
+            for name in names {
+                if let index = stops.firstIndex(where: { $0.name == name }) { group.addItem(destination(index)) }
+            }
+            goMenu.addItem(withTitle: title, action: nil, keyEquivalent: "").submenu = group
+        }
+        goMenu.addItem(.separator())
+        for index in stops.indices { goMenu.addItem(destination(index)) }
         goItem.submenu = goMenu
         main.addItem(goItem)
 

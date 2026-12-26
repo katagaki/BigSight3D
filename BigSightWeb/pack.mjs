@@ -194,9 +194,10 @@ for (let m = 0; m < world.mats.length; m++) {
     if (detail && key !== 'base' && (v * d - w * h) ** 2 + (w * l - u * d) ** 2 + (u * h - v * l) ** 2 < 0.36)
       key += '~'
     // City towers stay visible beyond the streaming radius.
-    if (skyline.has(world.mats[m].name) || Math.max(Math.abs(v), Math.abs(h), Math.abs(v - h)) > 48 ||
+    if (x >= 950 && z > -490 || skyline.has(world.mats[m].name) || Math.max(Math.abs(v), Math.abs(h), Math.abs(v - h)) > 48 ||
         Math.min(a[p + 1], a[q + 1], a[r + 1]) > 66) key = 'base'
     if (world.mats[m].name === 'promenadeTree') key = 'promenade'
+    if (world.mats[m].name === 'districtTree') key = 'base'
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key).push(idx[i], idx[i + 1], idx[i + 2])
   }

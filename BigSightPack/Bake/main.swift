@@ -38,7 +38,7 @@ for folder in ["tiles", "textures"] + (web ? ["textures-bc"] : []) {
 
 _ = NSApplication.shared
 let world = World(contextData: try Data(contentsOf: URL(fileURLWithPath: arguments[0])))
-let scene = SceneBuilder.makeScene(world: world)
+let scene = SceneBuilder.makeScene(world: world, instanceEvergreens: true)
 log("Built the scene")
 
 let textures = TextureStore(surfaceLimit: surfaceLimit, signLimit: signLimit)

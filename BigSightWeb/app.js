@@ -1,10 +1,12 @@
+import {daylightUniform} from './event-lighting.js'
 import {festival} from './festival.js'
 import {t,localize,onLanguage} from './locale.mjs'
 import {drawU11} from './u11-map.js'
 import {stationEscalators} from './station-escalators.js'
 import {stationMap,compass} from './station-map.js'
 import {controls} from './input.js'
-import {contains} from './hall-density.mjs'
+import {venue} from './venue.mjs'
+import district from '../BigSightEvent/Sources/BigSightEvent/Resources/district.json' with {type:'json'}
 import * as T from 'three'
 const $=id=>document.getElementById(id)
 const view=$('view'),place=$('place'),mode=$('mode'),status=$('status'),ctx=$('map').getContext('2d')
@@ -84,7 +86,7 @@ function material(m){
   opts.emissiveIntensity=m.emissionIntensity??1
  }
  const surface=m.lit?new T.MeshStandardMaterial(opts):new T.MeshBasicMaterial(opts)
- const finish=finishes[m.name]
+ const finish=m.facade?skyline(m.facade.replace(/\bfloat([234])\b/g,'vec$1').replace(/\bp\./g,'site.').replace(/\bn\./g,'axis.')):finishes[m.name]
  let shade
  if(m.multiply){
   const key=m.multiply+':'+m.multiplyClamp
@@ -111,6 +113,10 @@ function material(m){
      '#include <emissivemap_fragment>\n'+townShader())
    }
    if(finish){
+    if(finish.includes('eventLight')){
+     shader.uniforms.eventLight=daylightUniform
+     shader.fragmentShader='uniform vec4 eventLight;\n'+shader.fragmentShader
+    }
     varying+='varying vec3 site,axis;\n'
     vertex+='site=position; axis=normal;\n'
     fragment+='{'+finish+'}\n'
@@ -214,8 +220,51 @@ const skyline=body=>`
   float along=dot(site.xz,vec2(axis.z,-axis.x));
   vec3 finish;
 `+body+`
-  outgoingLight=finish*(outgoingLight/max(diffuseColor.rgb,vec3(.05))+.24);`
+  outgoingLight=finish*(outgoingLight/max(diffuseColor.rgb,vec3(.05))+.24);
+  if(eventLight.x<1.){
+   float night=1.-eventLight.x;
+   outgoingLight*=mix(vec3(.23,.3,.43),vec3(1.),eventLight.x);
+   vec2 bay=vec2(along/3.33,site.y/3.6),win=abs(fract(bay)-.5),pixel=fwidth(bay);
+   float openBay=step(.85,fract(sin(dot(floor(bay),vec2(31.36,17.53)))*1729.37));
+   vec2 pane=1.-smoothstep(vec2(.28,.18),vec2(.39,.3)+min(pixel,vec2(.19)),win);
+   float lit=pane.x*pane.y*openBay*(1.-smoothstep(.45,1.3,length(pixel)))*(1.-abs(axis.y));
+   outgoingLight+=night*lit*vec3(.56,.35,.165);
+  }`
 const finishes={
+ water:`
+  vec3 ray=normalize(site-cameraPosition);
+  vec2 wind=vec2(dot(site.xz,vec2(.54,.19)),dot(site.xz,vec2(-.09,.25)));
+  float pixel=length(fwidth(site.xz));
+  vec3 wave=vec3(0.);
+  for(int i=0;i<3;i++){
+   vec2 v=fract(wind); v=v*v*(3.-2.*v);
+   vec4 s=fract((dot(floor(wind),vec2(1.,157.))+vec4(0.,1.,157.,158.))*.1031);
+   s*=s+33.33; s=fract(s*s*2.)*2.-1.;
+   wave[i]=mix(mix(s.x,s.y,v.x),mix(s.z,s.w,v.x),v.y);
+   wind=mat2(2.43,-1.92,1.92,2.43)*wind;
+  }
+  wave*=1.-smoothstep(vec3(1.4,.29,.08),vec3(7.5,1.46,.36),vec3(pixel));
+  float ripple=dot(wave,vec3(.08,.12,.17));
+  float bearing=dot(ray.xz,vec2(19.,-13.));
+  float streak=sin(1060.*ray.y+bearing+1.4*sin(247.*ray.y-2.1*bearing))+.6*sin(641.*ray.y-3.7*bearing);
+  float grazing=1.-smoothstep(.008,.48,-ray.y+.24*ripple);
+  vec3 deep=vec3(.014,.084,.107);
+  vec3 sky=mix(vec3(.095,.26,.39),vec3(.32,.51,.68),grazing);
+  outgoingLight=mix(deep,sky,.14+.6*grazing)*(1.+ripple+streak*.078*grazing);
+  outgoingLight+=vec3(.44,.48,.51)*smoothstep(.194,.29,ripple)*grazing;
+  if(eventLight.x<1.){
+   float toward=max(0.,dot(ray.xz,eventLight.zw));
+   outgoingLight*=mix(vec3(.04,.07,.15),vec3(1.),eventLight.x);
+   outgoingLight+=vec3(.36,.145,.044)*eventLight.y*pow(toward,8.)*grazing*(1.+.11*streak+.32*ripple);
+  }`,
+ skylineBalcony:skyline(`
+  vec2 cell=vec2(along/3.25,(site.y-2.2)/3.45);
+  vec2 uv=abs(fract(cell)-.5),aa=min(fwidth(cell),vec2(.18));
+  vec2 pane=1.-smoothstep(vec2(.47,.36)-aa,vec2(.485,.39)+aa,uv);
+  float variation=fract(sin(dot(floor(cell),vec2(16.34,74.79)))*851.3);
+  vec3 glass=mix(vec3(.046,.086,.128),vec3(.21,.37,.50),smoothstep(0.,90.,site.y));
+  vec3 stone=vec3(.74,.74,.71)*(.68+.32*pane.x);
+  finish=mix(stone,glass*(.84+.22*variation),pane.x*pane.y*(.57+.43*pane.y));`),
  channelTower:skyline(`
   float across = abs(site.z+286.94);
   vec2 local = site.xz-vec2(-596.3,site.z < -286.94 ? -314.6 : -259.0);
@@ -713,11 +762,11 @@ function buildGroup(key,data){
  group.matrixAutoUpdate=false
  const addMesh=(id,g)=>{
   const mat=tileMaterial(key,id)
-  if(key==='promenade'){
-   const trees=world.station.trees[world.mats[id].variant]
+  if(key==='promenade'||world.mats[id].name==='districtTree'){
+   const trees=world.station.trees[world.mats[id].variant],cell=key==='base'?180:64
    const rows=new Map()
    for(const t of trees){
-    const row=Math.floor(t[12]/64)+','+Math.floor(t[14]/64)
+    const row=Math.floor(t[12]/cell)+','+Math.floor(t[14]/cell)
     if(!rows.has(row))rows.set(row,[])
     rows.get(row).push(t)
    }
@@ -864,7 +913,7 @@ function pump(){
  updateStatus()
 }
 let drawStation,escalators
-const b1Ramps=[]
+let b1Ramps,surface
 let u11
 // The lots are emptied for the event. Cars are merged into the tiles, so hide triangles by footprint.
 let vacant=false,cars=[],lotShade
@@ -928,7 +977,6 @@ function clearLots(on){
  vacant=on;dirty=true
  for(const group of tiles.values())if(group&&group.isObject3D)park(group)
 }
-const grid=new Map(),cell=v=>Math.floor(v/8)
 function index(){
  for(const key of world.tiles){
   let m
@@ -948,51 +996,14 @@ function index(){
   if(!signGrid.has(key))signGrid.set(key,[])
   signGrid.get(key).push(s)
  }
- const lots=world.areas.filter(([name])=>name.endsWith('Parking'))
- for(const s of world.solids){
-  const [lo,hi,,,p]=s
-  if(p.length!==8||Math.abs(hi-lo-1.37)>.03)continue
-  const x=(p[0]+p[4])/2,z=(p[1]+p[5])/2
-  if(!lots.some(([,,q])=>contains(q,x,z)))continue
-  const a=Math.hypot(p[2]-p[0],p[3]-p[1])/2,b=Math.hypot(p[4]-p[2],p[5]-p[3])/2
-  cars.push({x,z,u:(p[2]-p[0])/a/2,v:(p[3]-p[1])/a/2,l:a+.2,w:b+.2});s[5]=true
- }
- for(const s of world.solids){
-  if(s[3].length && s[3][1]< -530 && s[0]< -7 && s[1]===0)b1Ramps.push(s)
-  const xs=s[4].filter((_,i)=>!(i%2)),zs=s[4].filter((_,i)=>i%2)
-  for(let a=cell(Math.min(...xs)-.4);a<=cell(Math.max(...xs)+.4);a++)
-   for(let b=cell(Math.min(...zs)-.4);b<=cell(Math.max(...zs)+.4);b++){
-    const key=a+','+b
-    if(!grid.has(key))grid.set(key,[])
-    grid.get(key).push(s)
-   }
- }
-}
-function touches(p,a,b,r){
- let inside=false
- for(let i=0,j=p.length-2;i<p.length;j=i,i+=2){
-  const u=p[j],v=p[j+1],dx=p[i]-u,dz=p[i+1]-v
-  if((v>b)!=(p[i+1]>b)&&a<u+dx*(b-v)/dz)inside=!inside
-  const t=clamp(((a-u)*dx+(b-v)*dz)/(dx*dx+dz*dz||1),0,1)
-  if((a-u-dx*t)**2+(b-v-dz*t)**2<r*r)return true
- }
- return inside
+ const model=venue(world)
+ cars=model.cars
+ b1Ramps=model.b1Ramps
+ surface=model.ground
 }
 function ground(a,b,blocking,yLevel=y,venueOnly=false,radius=.12){
  if(blocking&&!venueOnly&&eventMode?.blocked(a,b,yLevel))return true
- let best=-1000
- for(const [lo,hi,depth,r,p,car] of grid.get(cell(a)+','+cell(b))||[]){
-  if(car&&vacant)continue
-  let top=hi
-  if(r.length){
-   const dx=r[2]-r[0],dz=r[3]-r[1]
-   top=r[4]+(r[5]-r[4])*clamp(((a-r[0])*dx+(b-r[1])*dz)/(dx*dx+dz*dz),0,1)
-  }
-  if(blocking){
-   if(top>yLevel+.5&&(depth?top-depth:lo)<yLevel+1.7&&touches(p,a,b,.34))return true
-  }else if(top>best&&top<=yLevel+.51&&touches(p,a,b,radius))best=top
- }
- return blocking?false:best
+ return surface(a,b,blocking,yLevel,vacant,radius)
 }
 function stationFlaps({size,hinge,faces,edge,pairs}){
  const panel=new T.BoxGeometry(...size),blue=material(edge)
@@ -1086,13 +1097,15 @@ function zoom(lens){
 }
 const stopMap=new Map()
 function stopGroup(name){
+ if(district.event.includes(name))return 'Comiket Areas'
+ if(district.around.includes(name))return 'Around Big Sight'
  if(/^Rooftop\b|^West\b|South Concourse · West/.test(name))return 'West Exhibition Halls'
  if(/^TFT\b|Promenade|Tsudoi Bridge|Yume-no-Ohashi|Ariake (Park|Frontier|Skyline)/.test(name))return 'TFT Building & Promenade'
  if(/^East\b|^Galleria\b|Tokyo Bay Kitchen|Royal Cafeteria|Tsukiji Shokudo|C&C|FamilyMart Galleria|Le Parc/.test(name))return 'East Exhibition Halls'
  if(/^South\b|^P3\b|FOOD SQUARE|Terrace Lift/.test(name))return 'South Exhibition Halls'
  if(/Conference|Reception|Speaker Room|Cloakroom|^(6F|7F|8F|60\d|61\d|80\d)\b|Al Porto|^Tower\b/.test(name))return 'Conference Tower'
  if(name==='Information Terminal')return 'Entrance & Plaza'
- if(/Station|Rinkai|Yagura|Ariake|Water Bus|Terminal|Pier|Palm Walk|Garden|Covered Drive|Waterfront (Turnaround|Driveway)/.test(name))return 'Stations & Waterfront'
+ if(/Station|Rinkai|Yagura|Ariake|Aomi|Sona Area|Water Bus|Terminal|Pier|Palm Walk|Garden|Covered Drive|Waterfront (Turnaround|Driveway)/.test(name))return 'Stations & Waterfront'
  if(/Entrance|Plaza|Information|Visitor|Service Corner|LAWSON|PRONTO|Tully|Waterfront Terrace|North Concourse|North Exterior|Restaurant Street|Mermaid|Starbucks|Daikichi|Matsumotoro|Hall End|Hall Glass|Canopy|Connecting Bridge|Aerial View/.test(name))return 'Entrance & Plaza'
  return 'Other'
 }
@@ -1131,9 +1144,25 @@ function move(dt){
   if(y===floor)vy=0
   if(y< -18)jump()
  }
+ const near=clamp((y-155)*.16,.09,72)
+ if(camera.near!==near){camera.near=near;camera.updateProjectionMatrix()}
  camera.position.set(x,y+1.58,z);camera.rotation.set(pitch,yaw,0,'YXZ')
 }
 const arrowPath=new Path2D('M0 -18 L12 12 L0 7 L-12 12Z')
+const districtMap=[
+ [district.water,'#214868'],[district.green,'#315e49'],[district.yards,'#38424f'],
+ [district.city.asphalt,'#495461'],[district.roads,'#495461',8],
+ [district.city.blocks,'#637383'],[district.buildings,'#637383'],
+ [district.city.rail,'#85c2e0',2.5],[district.paths,'#ffd58b',4]
+].map(([features,color,width])=>{
+ const path=new Path2D()
+ for(const p of features){
+  path.moveTo(p[0],p[1])
+  for(let i=2;i<p.length;i+=2)path.lineTo(p[i],p[i+1])
+  if(!width)path.closePath()
+ }
+ return {path,color,width}
+})
 let mapX=Infinity,mapY=Infinity,mapZ=Infinity,mapYaw=Infinity,mapFly=null
 function map(force=false){
  if(!force&&mapFly===fly&&mapX===x&&mapY===y&&mapZ===z&&mapYaw===yaw)return
@@ -1146,14 +1175,21 @@ function map(force=false){
  const level=onPlatform?'3F':y< -4&&z< -530?'B1':inTFT&&y>30?'9F':inTFT&&y>=11?'3F':y<4?'1F':y<12?'2F':'4F'
  if(!fly&&drawStation(ctx,x,z,yaw,level))return
  ctx.save();ctx.translate(180,180)
- ctx.strokeStyle='#78a9ffcc';ctx.lineWidth=2;ctx.fillStyle='#4589ff33'
- function polygon(p){
+ function trace(p){
   ctx.beginPath()
   for(let i=0;i<p.length;i+=2)ctx.lineTo(p[i]-x,p[i+1]-z)
-  ctx.closePath();ctx.fill();ctx.stroke()
  }
+ if(x< -260||z< -302||(x>810&&z< -90)){
+  ctx.save();ctx.translate(-x,-z);ctx.lineJoin='round'
+  for(const {path,color,width} of districtMap){
+   if(width){ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke(path)}
+   else{ctx.fillStyle=color;ctx.fill(path)}
+  }
+  ctx.restore()
+ }
+ ctx.strokeStyle='#78a9ffcc';ctx.lineWidth=2;ctx.fillStyle='#4589ff33'
  for(const [,floor,p] of world.areas){
-  if(fly||floor===level)polygon(p)
+  if(fly||floor===level){trace(p);ctx.closePath();ctx.fill();ctx.stroke()}
  }
  ctx.rotate(-yaw);ctx.fillStyle='#ffffff';ctx.fill(arrowPath);ctx.restore()
  ctx.fillStyle='#fff';const size=mobile?Math.round(3600/($('map').clientWidth||112)):22
@@ -1212,13 +1248,16 @@ async function start(){
   lift.dwell=0
   syncLift(lift)
  }
- const groups=new Map(['Entrance & Plaza','East Exhibition Halls','West Exhibition Halls','South Exhibition Halls','Conference Tower','Stations & Waterfront','TFT Building & Promenade','Other'].map(k=>[k,[]]))
+ const groups=new Map(['Entrance & Plaza','Comiket Areas','Around Big Sight','East Exhibition Halls','West Exhibition Halls','South Exhibition Halls','Conference Tower','Stations & Waterfront','TFT Building & Promenade','Other'].map(k=>[k,[]]))
  for(const stop of world.stops){
   const [label]=stop
   stopMap.set(label,stop)
   groups.get(stopGroup(label)).push(label)
  }
  const stations=groups.get('Stations & Waterfront')
+ for(const [key,order] of [['Comiket Areas',district.event],['Around Big Sight',district.around]]){
+  groups.get(key).sort((a,b)=>order.indexOf(a)-order.indexOf(b))
+ }
  const stationFirst=n=>n.includes('Station')||n.startsWith('Rinkai ')?0:1
  stations.sort((a,b)=>stationFirst(a)-stationFirst(b))
  for(const [key,labels] of groups){

@@ -1,3 +1,4 @@
+import BigSightEvent
 import BigSightPack
 import SwiftUI
 
@@ -5,6 +6,51 @@ struct PackViewHost: UIViewRepresentable {
     let view: PackExplorerView
     func makeUIView(context: Context) -> PackExplorerView { view }
     func updateUIView(_ uiView: PackExplorerView, context: Context) {}
+}
+
+private struct DestinationMenu: View, Equatable {
+    let model: ExplorerModel
+    private var session: PackSession { model.session! }
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.model === rhs.model }
+
+    private func destinations(_ title: String, _ names: [String]) -> some View {
+        Menu(title) {
+            ForEach(names, id: \.self) { name in
+                if let spawn = session.pack.spawn(named: name) {
+                    Button(name) { model.go(spawn) }
+                }
+            }
+        }
+    }
+
+    var body: some View {
+        Menu {
+            destinations("Around Big Sight", DistrictGuide.shared.around)
+            destinations("Comiket Areas", DistrictGuide.shared.event)
+            Section("Entrances") {
+                ForEach(Array(session.pack.entrances.enumerated()), id: \.offset) { _, spawn in
+                    Button(spawn.name) { model.go(spawn) }
+                }
+            }
+            Section("Guided walks") {
+                ForEach(Array(session.pack.manifest.navigation.routes.enumerated()), id: \.offset) { _, route in
+                    Button(route.name) {
+                        model.event?.leaveCamera(returning: false)
+                        session.follow(route)
+                    }
+                }
+            }
+            Section("All places") {
+                ForEach(Array(session.pack.manifest.spawnPoints.enumerated()), id: \.offset) { _, spawn in
+                    Button(spawn.name) { model.go(spawn) }
+                }
+            }
+        } label: {
+            Label("Go to", systemImage: "mappin.and.ellipse").padding(10)
+                .background(.ultraThinMaterial, in: Capsule())
+        }
+    }
 }
 
 struct ExplorerScreen: View {
@@ -29,7 +75,7 @@ struct ExplorerScreen: View {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(model.place.isEmpty ? "Tokyo Big Sight" : model.place).font(.headline)
-                        Text(model.statistics).font(.caption.monospacedDigit())
+                        Text(model.statistics).font(.caption.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.8)
                         if model.loading { Text("Loading nearby halls…").font(.caption) }
                     }
                     .padding(10)
@@ -52,29 +98,7 @@ struct ExplorerScreen: View {
                         Image(systemName: "rectangle.split.2x1").padding(10).background(.ultraThinMaterial, in: Capsule())
                             .accessibilityLabel("Partitions, shutters and shades")
                     }
-                    Menu {
-                        Section("Entrances") {
-                            ForEach(Array(session.pack.entrances.enumerated()), id: \.offset) { _, spawn in
-                                Button(spawn.name) { model.go(spawn) }
-                            }
-                        }
-                        Section("Guided walks") {
-                            ForEach(Array(session.pack.manifest.navigation.routes.enumerated()), id: \.offset) { _, route in
-                                Button(route.name) {
-                                    event.leaveCamera(returning: false)
-                                    session.follow(route)
-                                }
-                            }
-                        }
-                        Section("All places") {
-                            ForEach(Array(session.pack.manifest.spawnPoints.enumerated()), id: \.offset) { _, spawn in
-                                Button(spawn.name) { model.go(spawn) }
-                            }
-                        }
-                    } label: {
-                        Label("Go to", systemImage: "mappin.and.ellipse").padding(10)
-                            .background(.ultraThinMaterial, in: Capsule())
-                    }
+                    DestinationMenu(model: model).equatable()
                 }
                 EventBar(event: event)
                 Spacer()

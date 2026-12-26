@@ -1163,7 +1163,7 @@ enum SceneBuilder {
         return pieces
     }
 
-    static func makeScene(world: World) -> SCNScene {
+    static func makeScene(world: World, instanceEvergreens: Bool = false) -> SCNScene {
         bitmapCache.removeAll(keepingCapacity: true)
         defer { bitmapCache.removeAll() }
         let scene = SCNScene()
@@ -1338,7 +1338,11 @@ enum SceneBuilder {
             else { builder(p.mat).prism(p.pts, y0: p.y0, y1: p.y1, bottom: p.y0 > 0.5) }
         }
         for (i, p) in world.plazaTrees.enumerated() { MeshBuilder.plazaTree(at:p,index:i,builder:builder) }
-        for (i,p) in world.evergreens.enumerated() { MeshBuilder.evergreen(at:p.base,spread:p.spread,height:p.height,index:i,builder:builder) }
+        if instanceEvergreens {
+            root.addChildNode(evergreenNodes(world.evergreens))
+        } else {
+            for (i,p) in world.evergreens.enumerated() { MeshBuilder.evergreen(at:p.base,spread:p.spread,height:p.height,index:i,builder:builder) }
+        }
         for p in world.receptionChairs { MeshBuilder.receptionChair(p, builder: builder) }
         for (a,b,c,d,mat) in world.towerFaces { builder(mat).quad(a,b,c,d) }
         for sign in world.signs where sign.text == entranceName {
@@ -6650,9 +6654,11 @@ enum SceneBuilder {
             _surface.diffuse.rgb = finish;
             _surface.emission.rgb += finish*(0.16+0.34*mask);
             """]
-        case .cityGlass: panel(rgb(0.36, 0.46, 0.54), rgb(0.62, 0.65, 0.68), size: 4, lineWidth: 6, noise: 0.018,
-                               roughness: 0.15, metalness: 0.7)
-        case .cityConcrete: panel(rgb(0.74, 0.72, 0.68), rgb(0.3, 0.35, 0.4), size: 4, lineWidth: 10, noise: 0.0225)
+        case .cityGlass, .cityConcrete:
+            m.roughness.contents = mat == .cityGlass ? 0.31 : 0.76
+            m.metalness.contents = mat == .cityGlass ? 0.18 : 0.035
+            m.diffuse.contents = rgb(0.72,0.74,0.76)
+            m.shaderModifiers = [.surface:skylineShader(mat)]
         case .roof: panel(rgb(0.6, 0.62, 0.64), rgb(0.5, 0.52, 0.54), size: 6, lineWidth: 2, noise: 0.0225,
                           roughness: 0.6, metalness: 0.3)
         case .slab: panel(rgb(0.66, 0.66, 0.65), rgb(0.58, 0.58, 0.57), size: 3, lineWidth: 2, noise: 0.0135)
@@ -16715,8 +16721,48 @@ enum SceneBuilder {
         return node
     }
 
+    private static func evergreenNodes(_ trees: [(base:V3,spread:Float,height:Float)]) -> SCNNode {
+        let group = SCNNode()
+        var templates: [Int:SCNNode] = [:]
+        for (index,tree) in trees.enumerated() {
+            let variant = tree.height > 2.4 ? 4+index%3 : 7
+            if templates[variant] == nil {
+                let template = SCNNode()
+                template.name = "Tree " + String(variant)
+                for (mesh,material) in treeMeshes(variant) {
+                    let geometry = mesh.geometry()
+                    geometry.materials = [material]
+                    template.addChildNode(SCNNode(geometry:geometry))
+                }
+                templates[variant] = template
+            }
+            guard let node = templates[variant]?.clone() else { continue }
+            let radius = tree.spread/1.85
+            node.simdScale = V3(radius,tree.height/(variant == 7 ? 1.55 : 4.1),radius)
+            node.simdEulerAngles.y = Float(index)*2.4
+            node.simdPosition = tree.base
+            group.addChildNode(node)
+        }
+        return group
+    }
+
     // Variants 0 and 1 are round evergreens, 2 and 3 are light trees with several stems.
     static func treeMeshes(_ variant:Int) -> [(MeshBuilder,SCNMaterial)] {
+        if variant>=4 {
+            var parts: [Mat:MeshBuilder] = [:]
+            MeshBuilder.evergreen(at:.zero,spread:1.85,height:variant == 7 ? 1.55 : 4.1,index:variant) { mat in
+                if let part = parts[mat] { return part }
+                let part = MeshBuilder()
+                parts[mat] = part
+                return part
+            }
+            return parts.keys.sorted { $0.rawValue < $1.rawValue }.compactMap { key in
+                guard let part = parts[key], !part.isEmpty else { return nil }
+                let surface = material(for:key)
+                surface.isDoubleSided = true
+                return (part,surface)
+            }
+        }
         let branch = MeshBuilder(), leaves = [MeshBuilder(),MeshBuilder()], turn = Float(variant)*0.94
         func way(_ a:Float) -> V3 { V3(cos(a),0,sin(a)) }
         func leaf(_ q:V3,_ out:V3,_ seed:Float,_ size:Float,_ tone:Int) {
@@ -16818,6 +16864,34 @@ enum SceneBuilder {
 extension SceneBuilder {
     // Facade rhythms are read from the Commons views of 1 January 2019 and
     // the park operator's promenade photographs. Colours are estimates.
+    static func streetFacade(_ glass: Bool) -> String {
+        """
+        float2 sheet = float2(along/\(glass ? "1.83" : "3.43"),(p.y-0.24)/\(glass ? "3.92" : "3.38"));
+        float2 gap = abs(fract(sheet)-0.5);
+        float2 aa = clamp(fwidth(sheet)*0.54,float2(0.001),float2(0.28));
+        float2 pane = 1.0-smoothstep(\(glass ? "float2(0.479,0.365)" : "float2(0.327,0.254)")-aa,
+                                      \(glass ? "float2(0.479,0.365)" : "float2(0.327,0.254)")+aa,gap);
+        float shade = fract(sin(dot(floor(sheet),float2(12.47,34.36)))*571.42);
+        float3 sky = mix(float3(0.047,0.089,0.122),float3(0.26,0.43,0.56),smoothstep(3.0,84.0,p.y));
+        float3 wall = \(glass ? "float3(0.43,0.48,0.50)" : "float3(0.68,0.66,0.61)");
+        float ledge = smoothstep(0.413-aa.y,0.413+aa.y,gap.y);
+        finish = mix(wall*(1.0-0.26*ledge),sky*(0.81+0.38*shade),pane.x*pane.y);
+        float2 door = abs(float2(fract(along/9.4)-0.5,p.y-2.96));
+        float2 soften = clamp(fwidth(float2(along/9.4,p.y)),float2(0.002),float2(0.24));
+        float2 opening = 1.0-smoothstep(float2(0.254,2.36)-soften,float2(0.254,2.36)+soften,door);
+        if ((p.x>840.0 && p.z > -530.0) || (p.x>175.0 && p.z>183.0) || (p.x < -420.0 && p.z>0.0)) {
+            float shutter = 0.27+0.036*sin(39.27*p.y)*(1.0-smoothstep(0.02,0.12,soften.y));
+            float3 dock = mix(float3(0.52,0.54,0.54),float3(shutter),opening.x*opening.y);
+            float slit = 1.0-smoothstep(0.74-soften.y,0.74+soften.y,abs(p.y-8.17));
+            dock = mix(dock,sky,slit*pane.x);
+            finish = mix(dock,finish,smoothstep(10.47,10.53,p.y));
+        } else if (p.y<3.61) {
+            finish = mix(wall,sky,(1.0-smoothstep(0.31,0.33,abs(p.y-1.82)*0.21))*pane.x);
+        }
+        if (abs(n.y)>0.6) { finish = float3(0.53,0.55,0.56); }
+        """
+    }
+
     static func skylineShader(_ mat:Mat) -> String {
         let finish:String
         switch mat {
@@ -16858,6 +16932,8 @@ extension SceneBuilder {
             float joint = max(smoothstep(0.47-aa.x,0.5,uv.x),smoothstep(0.47-aa.y,0.5,uv.y));
             finish = mix(stone*(1.0-0.13*joint),float3(0.15,0.19,0.22),pane);
             """
+        case .cityGlass, .cityConcrete:
+            finish = streetFacade(mat == .cityGlass)
         case .skylineOffice:
             finish = """
             float2 cell = float2(along/1.8,(p.y-1.0)/4.3);

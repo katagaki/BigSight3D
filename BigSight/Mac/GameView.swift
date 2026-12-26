@@ -396,7 +396,7 @@ final class GameView: SCNView, SCNSceneRendererDelegate, NSMenuItemValidation {
             SceneBuilder.syncEastGates(world,root:root,eye:cameraNode.simdPosition)
         }
         cameraNode.simdEulerAngles = V3(player.pitch, player.yaw, 0)
-        hud.update(player: player)
+        hud.update(player: player, duringEvent: status.running)
         hud.update(event: status, camera: camera)
     }
 

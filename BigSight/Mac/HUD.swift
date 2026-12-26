@@ -24,7 +24,13 @@ final class HUDScene: SKScene {
     private var lastArea = "-"
     private var lastLevel = -1
 
-    private let minX: CGFloat = -270, maxX: CGFloat = 970, minZ: CGFloat = -310, maxZ: CGFloat = 460
+    private static let venue = CGRect(x: -270, y: -310, width: 1240, height: 770)
+    private static let ariake = CGRect(x: -450, y: -704, width: 1500, height: 932)
+    private static let aomi = CGRect(x: -1550, y: -704, width: 1500, height: 932)
+    private var bounds = HUDScene.venue
+    private var mapFrame: CGRect {
+        CGRect(x: 0, y: 0, width: bounds.width * mapScale, height: bounds.height * mapScale)
+    }
 
     init(world: World) {
         self.world = world
@@ -51,7 +57,6 @@ final class HUDScene: SKScene {
         prompt.horizontalAlignmentMode = .center
         prompt.text = "Click to look around with the mouse"
 
-        mapBackground.fillColor = SKColor(white: 0.05, alpha: 0.78)
         mapBackground.strokeColor = SKColor(white: 1, alpha: 0.3)
         mapRoot.addChild(mapBackground)
         layers.forEach { mapRoot.addChild($0) }
@@ -143,8 +148,17 @@ final class HUDScene: SKScene {
         viewPlate = plate
     }
 
-    func update(player: Player) {
+    func update(player: Player, duringEvent: Bool) {
+        let x = player.pos.x, z = player.pos.z
+        let district = x < -260 || z < -302 || (x > 810 && z < -90)
+        let region = x < -395 ? Self.aomi : district ? Self.ariake : Self.venue
+        if bounds != region {
+            bounds = region
+            rebuildMap()
+            layout()
+        }
         let area = world.area(at: player.pos)
+        let nearby = DistrictGuide.shared.place(at: player.pos, in: area?.name, duringEvent: duringEvent)
         var lift:String?
         if let car = world.elevators.first(where: { $0.bankNumber != nil && $0.containsRider(player) }),
            let n = car.bankNumber {
@@ -167,7 +181,8 @@ final class HUDScene: SKScene {
         }
         let west = world.elevators.first { $0.westArrival && $0.containsRider(player) }
         if let car = west { lift = "West   "+(car.moving ? "→ " : "")+Area.floorNames[car.at] }
-        let key = (lift ?? "") + (area?.name ?? "") + (area?.floorLabel ?? "") + (player.flying ? "f" : "")
+        let location = nearby?.name ?? area?.name ?? "Tokyo Big Sight"
+        let key = (lift ?? "") + location + (area?.floorLabel ?? "") + (player.flying ? "f" : "")
         if key != lastArea {
             lastArea = key
             if let lift {
@@ -175,13 +190,14 @@ final class HUDScene: SKScene {
                 let southHint = south?.stops.first == World.deck ? "E  ↑   Q  ↓     2F コンコース   4F 南3·4" : "E  ↑   Q  ↓     1F 展示ホール   2F バルコニー"
                 let arrivalHint = arrival?.stops.count == 2 ? "E  ↑   Q  ↓     2F イベントプラザ   3F 屋上テラス" : "E  ↑   Q  ↓     2F · 3F · 4F"
                 subLabel.text = arrival != nil ? arrivalHint : south != nil ? southHint : yagura != nil ? "E  ↑   Q  ↓     1F 国際展示場駅   2F やぐら橋" : west != nil ? "E  ↑   Q  ↓     1F 西1·2   2F 連絡通路   4F 西3·4" : ship != nil ? "E  ↑   Q  ↓     1F 桟橋   2F 待合所   3F 連絡橋" : garage != nil ? "E  ↑   Q  ↓     2F → 南1·2    5F → 南3·4" : "E  ↑   Q  ↓     1F · 2F · 6F · 7F · 8F"
-            } else if let area {
+            } else if let area, nearby == nil {
                 areaLabel.text = area.name
                 subLabel.text = "\(area.jp) · \(area.floorLabel)"
             } else {
-                areaLabel.text = "Tokyo Big Sight"
-                subLabel.text = player.flying ? "東京ビッグサイト · Fly mode" : "東京ビッグサイト"
+                areaLabel.text = location
+                subLabel.text = (nearby?.jp ?? "東京ビッグサイト") + (player.flying ? " · Fly mode" : "")
             }
+            fitTitle()
         }
         let level = area?.level ?? (player.pos.y < 57 ? World.level(forHeight: player.pos.y) : 0)
         if level != lastLevel {
@@ -193,12 +209,13 @@ final class HUDScene: SKScene {
         }
         let floor = area?.floorLabel ?? Area.floorNames[level]
         if levelLabel.text != floor { levelLabel.text = floor }
-        marker.position = mapPoint(x: CGFloat(player.pos.x), z: CGFloat(player.pos.z))
+        marker.position = mapPoint(x: min(max(CGFloat(x), bounds.minX), bounds.maxX),
+                                   z: min(max(CGFloat(z), bounds.minY), bounds.maxY))
         marker.zRotation = CGFloat(player.yaw)
     }
 
     private func mapPoint(x: CGFloat, z: CGFloat) -> CGPoint {
-        CGPoint(x: (min(max(x, minX), maxX) - minX) * mapScale, y: (maxZ - min(max(z, minZ), maxZ)) * mapScale)
+        CGPoint(x: (x - bounds.minX) * mapScale, y: (bounds.maxY - z) * mapScale)
     }
 
     private func color(for zone: Zone) -> SKColor {
@@ -215,7 +232,7 @@ final class HUDScene: SKScene {
     private let partitionLayer = SKNode()
     func syncPartitions() {
         suiteLayer.removeAllChildren()
-        if world.southSuiteDivided {
+        if world.southSuiteDivided && bounds == Self.venue {
             let path = CGMutablePath(), x = CGFloat(SouthSuite.split)
             path.move(to:mapPoint(x:x,z:CGFloat(SouthSuite.rear)))
             path.addLine(to:mapPoint(x:x,z:CGFloat(SouthSuite.front)))
@@ -226,6 +243,7 @@ final class HUDScene: SKScene {
             suiteLayer.addChild(line)
         }
         partitionLayer.removeAllChildren()
+        guard bounds != Self.aomi else { return }
         for i in world.closedEast {
             let wall = world.eastPartitions[i]
             let path = CGMutablePath()
@@ -239,13 +257,62 @@ final class HUDScene: SKScene {
         }
     }
 
+    private func addDistrict(clip: CGPath) {
+        let guide = DistrictGuide.shared
+        func draw(_ features: [[Float]], _ color: SKColor, stroke: CGFloat = 0) {
+            let path = CGMutablePath()
+            for points in features {
+                for i in stride(from: 0, to: points.count, by: 2) {
+                    let p = mapPoint(x: CGFloat(points[i]), z: CGFloat(points[i+1]))
+                    if i == 0 { path.move(to: p) } else { path.addLine(to: p) }
+                }
+                if stroke == 0 { path.closeSubpath() }
+            }
+            let node: SKShapeNode
+            if stroke > 0 {
+                node = SKShapeNode(path: path.lineIntersection(clip))
+                node.strokeColor = color
+                node.lineWidth = bigMap ? stroke * 1.6 : stroke
+                node.lineJoin = .round
+            } else {
+                node = SKShapeNode(path: path.intersection(clip, using: .winding))
+                node.fillColor = color
+                node.strokeColor = .clear
+            }
+            layers[0].addChild(node)
+        }
+        draw(guide.water, SKColor(red: 0.12, green: 0.27, blue: 0.42, alpha: 1))
+        draw(guide.green, SKColor(red: 0.19, green: 0.38, blue: 0.29, alpha: 1))
+        draw(guide.yards, SKColor(red: 0.22, green: 0.26, blue: 0.31, alpha: 1))
+        let road = SKColor(red: 0.29, green: 0.33, blue: 0.38, alpha: 1)
+        draw(guide.city.asphalt, road)
+        draw(guide.roads, road, stroke: 2.5)
+        draw(guide.city.blocks + guide.buildings, SKColor(red: 0.39, green: 0.45, blue: 0.51, alpha: 1))
+        draw(guide.city.rail, SKColor(red: 0.52, green: 0.76, blue: 0.88, alpha: 1), stroke: 0.8)
+        draw(guide.paths, SKColor(red: 1, green: 0.83, blue: 0.53, alpha: 1), stroke: 1.5)
+        for place in guide.places {
+            guard let p = place.label else { continue }
+            let label = SKLabelNode(fontNamed: "HiraginoSans-W6")
+            label.text = place.jp
+            label.fontSize = bigMap ? 12 : 9
+            label.verticalAlignmentMode = .center
+            label.position = mapPoint(x: CGFloat(p[0]), z: CGFloat(p[1]))
+            label.zPosition = 2
+            if mapFrame.contains(label.frame) { layers[0].addChild(label) }
+        }
+    }
+
     private func rebuildMap() {
-        let width = maxX - minX, height = maxZ - minZ
-        mapScale = bigMap ? min((size.width - 80) / width, (size.height - 170) / height) : 0.24
+        let width = bounds.width, height = bounds.height
+        mapScale = bigMap ? min((size.width - 80) / width, (size.height - 170) / height) : min(298, size.width * 0.41) / width
         layers.forEach { $0.removeAllChildren() }
+        mapBackground.fillColor = bounds == Self.venue ? SKColor(white: 0.05, alpha: 0.78)
+            : SKColor(red: 0.1, green: 0.14, blue: 0.18, alpha: 0.93)
         mapBackground.path = CGPath(roundedRect: CGRect(x: -8, y: -8, width: width * mapScale + 16,
                                                         height: height * mapScale + 16),
                                     cornerWidth: 8, cornerHeight: 8, transform: nil)
+        let clip = CGPath(rect: mapFrame, transform: nil)
+        if bounds != Self.venue { addDistrict(clip: clip) }
         for area in world.areas.reversed() {
             let path = CGMutablePath()
             for (i, p) in area.pts.enumerated() {
@@ -253,12 +320,15 @@ final class HUDScene: SKScene {
                 if i == 0 { path.move(to: q) } else { path.addLine(to: q) }
             }
             path.closeSubpath()
-            let node = SKShapeNode(path: path)
+            let box = path.boundingBoxOfPath
+            guard mapFrame.intersects(box) else { continue }
+            let node = SKShapeNode(path: mapFrame.contains(box) ? path : path.intersection(clip))
             node.fillColor = color(for: area.zone).withAlphaComponent(0.85)
             node.strokeColor = SKColor(white: 1, alpha: 0.8)
             node.lineWidth = 1
             layers[area.level].addChild(node)
 
+            guard mapFrame.contains(box) else { continue }
             if area.name == EastLot.name {
                 guard bigMap else { continue }
                 let route = CGMutablePath()
@@ -305,8 +375,15 @@ final class HUDScene: SKScene {
         compass.position = CGPoint(x: width * mapScale - 12, y: 16)
     }
 
+    private func fitTitle() {
+        areaLabel.setScale(1)
+        let available = size.width - (bigMap ? 48 : mapFrame.width + 72)
+        if areaLabel.frame.width > available { areaLabel.setScale(available / areaLabel.frame.width) }
+    }
+
     private func layout() {
-        let width = (maxX - minX) * mapScale, height = (maxZ - minZ) * mapScale
+        let width = mapFrame.width, height = mapFrame.height
+        fitTitle()
         mapRoot.position = bigMap
             ? CGPoint(x: (size.width - width) / 2, y: (size.height - height) / 2)
             : CGPoint(x: size.width - width - 24, y: size.height - height - 24)

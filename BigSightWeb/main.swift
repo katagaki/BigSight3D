@@ -42,6 +42,7 @@ func material(_ m:SCNMaterial, _ name:String, limit:CGFloat = 768) -> [String:An
   info["multiplyClamp"]=m.multiply.wrapS != .repeat && m.multiply.wrapT != .repeat
  }
  if let mat=Mat.allCases.first(where:{ String(describing:$0)==name }),let polish=SceneBuilder.townFinish[mat] { info["town"]=polish }
+ if name=="cityGlass" || name=="cityConcrete" { info["facade"]=SceneBuilder.streetFacade(name=="cityGlass") }
  if m.lightingModel != .constant {
   info["metalness"]=(m.metalness.contents as? NSNumber)?.doubleValue ?? 0
   info["roughness"]=(m.roughness.contents as? NSNumber)?.doubleValue ?? 0.6
@@ -68,11 +69,11 @@ func mesh(_ b:MeshBuilder,_ m:SCNMaterial,_ name:String) {
 }
 _ = NSApplication.shared
 let w=World(contextData:try! Data(contentsOf:URL(fileURLWithPath:"snapshot/Resources/context.json")))
-let scene=SceneBuilder.makeScene(world:w)
-var promenadeTrees = Array(repeating:[[Float]](),count:4)
+let scene=SceneBuilder.makeScene(world:w,instanceEvergreens:true)
+var promenadeTrees = Array(repeating:[[Float]](),count:8)
 scene.rootNode.enumerateChildNodes { node,_ in
  if let name=node.name, name.hasPrefix("Tree "),let variant=Int(name.dropFirst(5)),
-    ((-520 ... -275).contains(node.position.z) && abs(node.position.x)<43)
+    variant>=4 || ((-520 ... -275).contains(node.position.z) && abs(node.position.x)<43)
      || ((-430 ... -339).contains(node.position.z) && (-545 ... -36).contains(node.position.x)) {
   let t=node.simdWorldTransform
   promenadeTrees[variant].append([t.columns.0,t.columns.1,t.columns.2,t.columns.3].flatMap { [$0.x,$0.y,$0.z,$0.w] })
@@ -92,7 +93,7 @@ scene.rootNode.enumerateChildNodes { node,_ in
 }
 for variant in promenadeTrees.indices {
  for (builder,surface) in SceneBuilder.treeMeshes(variant) {
-  mesh(builder,surface,"promenadeTree")
+  mesh(builder,surface,variant>=4 ? "districtTree" : "promenadeTree")
   mats[mats.count-1]["variant"]=variant
  }
 }

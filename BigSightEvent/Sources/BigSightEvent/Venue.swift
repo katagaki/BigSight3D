@@ -54,7 +54,7 @@ public final class EventVenue: @unchecked Sendable {
         var ya, rise: Double
         func top(_ q: SIMD2<Double>) -> Double { d == .zero ? y1 : ya + rise * min(max(simd_dot(q - a, d), 0), 1) }
     }
-    private static let cell = 4.0, west = -1300.0, north = -640.0, columns = 550, rows = 280
+    private static let cell = 4.0, west = -1500.0, north = -640.0, columns = 600, rows = 280
     private var blocks: [Block] = [], points: [SIMD2<Double>] = []
     private var starts: [Int32] = [], ids: [Int32] = []
     private var indoors: [[UInt8]] = []
